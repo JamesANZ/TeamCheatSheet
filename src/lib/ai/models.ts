@@ -1,0 +1,134 @@
+import { anthropic } from "@ai-sdk/anthropic";
+import { google } from "@ai-sdk/google";
+import { openai } from "@ai-sdk/openai";
+import { xai } from "@ai-sdk/xai";
+import { embed, embedMany } from "ai";
+
+export const EMBEDDING_DIMENSIONS = 1536;
+
+export function getPrimaryChatModel() {
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return google("gemini-2.5-flash");
+  }
+  if (process.env.XAI_API_KEY) {
+    return xai("grok-3-mini");
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return openai("gpt-5.4-mini");
+  }
+  return anthropic("claude-sonnet-5-5");
+}
+
+export function getFastStructuredModel() {
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return google("gemini-2.5-flash");
+  }
+  if (process.env.XAI_API_KEY) {
+    return xai("grok-3-mini");
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return openai("gpt-5.4-mini");
+  }
+  return anthropic("claude-haiku-5-5");
+}
+
+/**
+ * Deterministic fallback vector only used if network/API is unreachable,
+ * ensuring Neo4j vector dimensions (1536) always remain consistent.
+ */
+function fallbackHashEmbedding(text: string): number[] {
+  const vec = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const token of tokens) {
+    let hash = 2166136261;
+    for (let i = 0; i < token.length; i++) {
+      hash ^= token.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const idx = Math.abs(hash) % EMBEDDING_DIMENSIONS;
+    const sign = (hash & 1) === 0 ? 1 : -1;
+    vec[idx] += sign;
+  }
+  const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+  return vec.map((v) => v / norm);
+}
+
+export async function embedText(value: string): Promise<number[]> {
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    try {
+      const { embedding } = await embed({
+        model: google.embedding("gemini-embedding-001"),
+        value,
+        dimensions: EMBEDDING_DIMENSIONS,
+      });
+      return embedding;
+    } catch {
+      // fall through
+    }
+  }
+
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const { embedding } = await embed({
+        model: openai.embedding("text-embedding-3-small"),
+        value,
+        dimensions: EMBEDDING_DIMENSIONS,
+      });
+      return embedding;
+    } catch {
+      // fall through
+    }
+  }
+
+  return fallbackHashEmbedding(value);
+}
+
+export async function embedTexts(values: string[]): Promise<number[][]> {
+  if (values.length === 0) return [];
+
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    try {
+      const { embeddings } = await embedMany({
+        model: google.embedding("gemini-embedding-001"),
+        values,
+        dimensions: EMBEDDING_DIMENSIONS,
+      });
+      return embeddings;
+    } catch {
+      // fall through
+    }
+  }
+
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const { embeddings } = await embedMany({
+        model: openai.embedding("text-embedding-3-small"),
+        values,
+        dimensions: EMBEDDING_DIMENSIONS,
+      });
+      return embeddings;
+    } catch {
+      // fall through
+    }
+  }
+
+  return values.map(fallbackHashEmbedding);
+}
+
+export function cosineSim(a?: number[], b?: number[]): number {
+  if (!a || !b || a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+}
