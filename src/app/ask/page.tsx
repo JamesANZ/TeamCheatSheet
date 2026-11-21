@@ -1,3 +1,7 @@
+/**
+ * @title Multi-Card Grounded Q&A Workspace
+ * @notice Lets employees combine authorized Capability Cards and sync them with Claude, ChatGPT, or Copilot.
+ */
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +39,9 @@ interface McpSyncBundle {
   portableInstructionsPack: string;
 }
 
+/**
+ * @notice Interactive Q&A workspace combining selected Capability Cards with Neo4j context filtering.
+ */
 function AskWorkspaceContent() {
   const { status: authStatus } = useSession();
   const router = useRouter();
@@ -48,7 +55,6 @@ function AskWorkspaceContent() {
   const [loadingCards, setLoadingCards] = useState(true);
   const [input, setInput] = useState("");
 
-  // External Work AI Sync Drawer
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [mcpBundle, setMcpBundle] = useState<McpSyncBundle | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -104,7 +110,6 @@ function AskWorkspaceContent() {
     transport,
   });
 
-  // Auto-run starter question when arriving with ?q=...
   useEffect(() => {
     if (
       !loadingCards &&
@@ -155,15 +160,13 @@ function AskWorkspaceContent() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Sidebar: Active Cards Combiner */}
         <aside className="space-y-4 lg:col-span-4">
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-indigo-600" />
                 <h2 className="text-sm font-bold text-slate-900">
-                  Active Capability Cards ({selectedCardIds.length}/
-                  {cards.length})
+                  Active Cards ({selectedCardIds.length}/{cards.length})
                 </h2>
               </div>
               {cards.length > 1 && (
@@ -186,8 +189,8 @@ function AskWorkspaceContent() {
             </div>
 
             <p className="mt-1 text-xs text-slate-500">
-              Turn on multiple cards together (for example Engineering + Legal +
-              Business Development) to investigate cross-team questions.
+              Enable multiple cards (e.g. Engineering + Legal + BD) to answer
+              cross-team questions.
             </p>
 
             <div className="mt-4 space-y-2">
@@ -214,7 +217,7 @@ function AskWorkspaceContent() {
                         {card.title}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {card.department} • Maintained by {card.ownerName}
+                        {card.department} • {card.ownerName}
                       </div>
                     </div>
                   </button>
@@ -225,12 +228,11 @@ function AskWorkspaceContent() {
             <div className="mt-4 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
               <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                 <Network className="h-3.5 w-3.5 text-indigo-600" />
-                Neo4j Context Window Filter Active
+                Focused Neo4j Context
               </div>
               <p className="mt-1 text-[11px] leading-relaxed">
-                Instead of stuffing every card into the prompt, Neo4j vector +
-                relationship links pull only the matching concepts, rules, and
-                tools for each question.
+                Vector and relationship links retrieve only the concepts, rules,
+                and tools relevant to each question.
               </p>
             </div>
 
@@ -245,7 +247,6 @@ function AskWorkspaceContent() {
           </div>
         </aside>
 
-        {/* Right Main Q&A Panel */}
         <section className="flex h-[680px] flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-8">
           <div className="space-y-4 overflow-y-auto pr-2">
             {messages.length === 0 ? (
@@ -253,15 +254,14 @@ function AskWorkspaceContent() {
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
                     <Sparkles className="h-3.5 w-3.5" />
-                    Grounded Organizational Q&A
+                    Grounded Q&amp;A
                   </span>
                   <h1 className="mt-2 text-xl font-bold text-slate-900">
-                    Ask anything across your active Capability Cards
+                    Ask across your active Capability Cards
                   </h1>
                   <p className="mt-1 text-xs text-slate-500">
-                    Answers are written in plain language, cite which card and
-                    maintainer grounded each point, and never bypass tool
-                    permissions.
+                    Plain-English answers citing each card and maintainer while
+                    respecting your tool permissions.
                   </p>
                 </div>
 
@@ -276,7 +276,7 @@ function AskWorkspaceContent() {
                     className="w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 text-left transition hover:border-indigo-400"
                   >
                     <div className="text-[11px] font-bold tracking-wider text-indigo-700 uppercase">
-                      Try Combining Multiple Department Cards
+                      Cross-Team Example
                     </div>
                     <div className="mt-1 text-sm font-bold text-slate-900">
                       “Why is onboarding our new banking partner taking longer
@@ -288,7 +288,7 @@ function AskWorkspaceContent() {
 
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-700">
-                    Starter Questions From Your Active Cards:
+                    Starter Questions:
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {starterQuestions.map((sq) => (
@@ -351,7 +351,7 @@ function AskWorkspaceContent() {
             {(chatStatus === "submitted" || chatStatus === "streaming") && (
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                Traversing Neo4j concepts & checking tool permissions...
+                Checking Neo4j concepts and tool permissions...
               </div>
             )}
           </div>
@@ -400,18 +400,17 @@ function AskWorkspaceContent() {
         </section>
       </div>
 
-      {/* Sync to Claude Enterprise / ChatGPT / Copilot Modal */}
       {syncModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="max-h-[85vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  Use Your Active Cards in Claude Enterprise, ChatGPT & Copilot
+                  Use Active Cards in Claude, ChatGPT &amp; Copilot
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Connect once so your existing work AI knows which tools to
-                  check and stays synced as card owners publish updates.
+                  Connect once so your work AI knows which tools to check and
+                  stays synced when cards update.
                 </p>
               </div>
               <button
@@ -425,14 +424,13 @@ function AskWorkspaceContent() {
 
             {!mcpBundle ? (
               <div className="py-8 text-center text-xs text-slate-500">
-                Loading your personal connection...
+                Loading personal connection...
               </div>
             ) : (
               <div className="space-y-5">
-                {/* Step 1: Tool Connectors to Enable */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                   <div className="text-xs font-bold text-slate-900">
-                    1. Enable These Recommended Tool Connectors in Your Work AI
+                    1. Recommended Tool Connectors
                   </div>
                   <div className="mt-2.5 space-y-2">
                     {mcpBundle.recommendedConnectors.map((rc, idx) => (
@@ -445,7 +443,7 @@ function AskWorkspaceContent() {
                             {rc.name} ({rc.requirement})
                           </span>
                           <span className="text-[11px] text-slate-400">
-                            from {rc.cardTitle}
+                            {rc.cardTitle}
                           </span>
                         </div>
                         {rc.resources.length > 0 && (
@@ -458,16 +456,13 @@ function AskWorkspaceContent() {
                   </div>
                 </div>
 
-                {/* Step 2: Live Remote MCP URL */}
                 <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
                   <div className="text-xs font-bold text-slate-900">
-                    2. Option A — Live Remote MCP URL (Claude Enterprise &
-                    ChatGPT Connectors)
+                    2. Live Remote MCP URL (Claude &amp; ChatGPT Connectors)
                   </div>
                   <p className="mt-1 text-xs text-slate-600">
-                    Paste this personal URL into Claude Enterprise / ChatGPT
-                    Custom MCP Connectors. It exposes all{" "}
-                    {mcpBundle.activeCardsCount} of your authorized cards live:
+                    Add this personal URL in Custom MCP Connectors to expose all{" "}
+                    {mcpBundle.activeCardsCount} authorized cards live:
                   </p>
                   <div className="mt-2.5 flex gap-2">
                     <input
@@ -490,17 +485,15 @@ function AskWorkspaceContent() {
                   </div>
                 </div>
 
-                {/* Step 3: Portable Instructions Pack */}
                 <div className="rounded-2xl border border-slate-200 p-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-xs font-bold text-slate-900">
-                        3. Option B — Copy Setup Pack (Claude Projects, Custom
-                        GPTs & Microsoft Copilot)
+                        3. Copy Setup Pack (Projects, Custom GPTs &amp; Copilot)
                       </div>
                       <p className="text-xs text-slate-500">
-                        Ready-to-paste instructions containing your approved
-                        card knowledge and lookup rules.
+                        Portable instructions containing your card context and
+                        rules.
                       </p>
                     </div>
                     <button
@@ -515,7 +508,7 @@ function AskWorkspaceContent() {
                       ) : (
                         <Copy className="h-3.5 w-3.5" />
                       )}
-                      {copiedKey === "pack" ? "Copied Pack" : "Copy Pack"}
+                      {copiedKey === "pack" ? "Copied" : "Copy Pack"}
                     </button>
                   </div>
                 </div>
@@ -528,12 +521,15 @@ function AskWorkspaceContent() {
   );
 }
 
+/**
+ * @notice Q&A route entry point wrapped in `Suspense`.
+ */
 export default function AskPage() {
   return (
     <Suspense
       fallback={
         <div className="p-12 text-center text-sm text-slate-500">
-          Loading Q&A Workspace...
+          Loading Q&amp;A...
         </div>
       }
     >

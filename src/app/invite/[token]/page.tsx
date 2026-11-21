@@ -1,3 +1,7 @@
+/**
+ * @title Guided Recipient Setup Checklist Page
+ * @notice Walks invited coworkers through identity check, AI assistant selection, tool connectors, and MCP sync.
+ */
 "use client";
 
 import { use, useEffect, useState } from "react";
@@ -63,6 +67,10 @@ interface InvitePageData {
   };
 }
 
+/**
+ * @notice Renders the 4-step recipient onboarding wizard for a private Capability Card invite.
+ * @param props Dynamic route params containing invite `token`.
+ */
 export default function GuidedInviteSetupPage({
   params,
 }: {
@@ -78,7 +86,6 @@ export default function GuidedInviteSetupPage({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [requestedIds, setRequestedIds] = useState<string[]>([]);
 
-  // Live GitHub repo permission check state
   const [checkingGh, setCheckingGh] = useState(false);
   const [ghRepoResults, setGhRepoResults] = useState<
     Array<{ repo: string; accessible: boolean; reason: string }>
@@ -177,7 +184,7 @@ export default function GuidedInviteSetupPage({
           <ShieldAlert className="h-6 w-6" />
         </div>
         <h1 className="mt-4 text-xl font-bold text-slate-900">
-          Private Invitation Unavailable
+          Invitation Unavailable
         </h1>
         <p className="mt-2 text-sm text-slate-600">{error}</p>
         <Link
@@ -200,12 +207,11 @@ export default function GuidedInviteSetupPage({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
-      {/* Invitation Header */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
             <Lock className="h-3.5 w-3.5" />
-            Private Capability Card Invitation • {cardPreview.department}
+            Private Invitation • {cardPreview.department}
           </span>
           <span className="text-xs text-slate-500">
             Shared by <strong>{invitation.invitedByName}</strong>
@@ -213,13 +219,12 @@ export default function GuidedInviteSetupPage({
         </div>
 
         <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl">
-          {cardPreview.title} — Guided Setup
+          {cardPreview.title}: Guided Setup
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           {cardPreview.summary}
         </p>
 
-        {/* Identity Verification Gate */}
         {!emailMatches && (
           <div className="mt-6 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
             <div className="flex items-start gap-3">
@@ -227,14 +232,14 @@ export default function GuidedInviteSetupPage({
               <div className="space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-amber-950">
-                    Verify Your Work Identity to Open This Card
+                    Verify Your Work Identity
                   </h3>
                   <p className="mt-1 text-xs text-amber-900">
-                    This private invitation was sent specifically to{" "}
-                    <strong>{invitation.invitedEmail}</strong>.{" "}
+                    Sent privately to <strong>{invitation.invitedEmail}</strong>
+                    .{" "}
                     {signedInEmail
-                      ? `You are currently signed in as ${signedInEmail}.`
-                      : "You are not signed in yet."}
+                      ? `Currently signed in as ${signedInEmail}.`
+                      : "Not signed in yet."}
                   </p>
                 </div>
                 <button
@@ -248,7 +253,7 @@ export default function GuidedInviteSetupPage({
                   }
                   className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                 >
-                  Sign in as {invitation.invitedEmail} to Verify
+                  Sign in as {invitation.invitedEmail}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -257,10 +262,8 @@ export default function GuidedInviteSetupPage({
         )}
       </div>
 
-      {/* Guided Onboarding Checklist (Shown once verified as recipient) */}
       {emailMatches && (
         <div className="space-y-5">
-          {/* Step 1: Accept Invitation */}
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
@@ -295,21 +298,19 @@ export default function GuidedInviteSetupPage({
             </div>
           </div>
 
-          {/* Step 2: Choose Where You Want to Use This Card */}
           <div
             className={`rounded-3xl border border-slate-200 bg-white p-6 shadow-sm ${
-              !accepted ? "opacity-60 pointer-events-none" : ""
+              !accepted ? "pointer-events-none opacity-60" : ""
             }`}
           >
             <div className="text-xs font-bold tracking-wider text-slate-400 uppercase">
               Step 2 of 4
             </div>
             <h2 className="mt-0.5 text-base font-bold text-slate-900">
-              Which AI assistant do you use at work?
+              Choose your work AI assistant
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              We will tailor the tool connector steps below to match your AI
-              assistant.
+              Tailors the tool connector checklist below to your assistant.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -343,10 +344,9 @@ export default function GuidedInviteSetupPage({
             </div>
           </div>
 
-          {/* Step 3: Recommended Tool Connectors & Permission Check */}
           <div
             className={`rounded-3xl border border-slate-200 bg-white p-6 shadow-sm ${
-              !accepted ? "opacity-60 pointer-events-none" : ""
+              !accepted ? "pointer-events-none opacity-60" : ""
             }`}
           >
             <div className="text-xs font-bold tracking-wider text-slate-400 uppercase">
@@ -356,21 +356,21 @@ export default function GuidedInviteSetupPage({
               Turn On Recommended Tool Connectors
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {cardPreview.ownerName} recommends connecting these tools in{" "}
+              Recommended by {cardPreview.ownerName} for{" "}
               <strong>
                 {
                   WORK_AI_PLATFORMS.find((p) => p.key === selectedPlatform)
                     ?.shortLabel
                 }
               </strong>
-              . Even if an optional tool is not connected yet, this card&apos;s
-              built-in knowledge already works right away.
+              . Built-in card context already works even before optional tools
+              are connected.
             </p>
 
             {cardPreview.toolConnectors.length === 0 ? (
               <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-xs text-emerald-800">
-                No external tool connectors needed—all knowledge is built right
-                into this card!
+                No external tool connectors needed. All context is built into
+                this card.
               </div>
             ) : (
               <div className="mt-4 space-y-4">
@@ -411,30 +411,25 @@ export default function GuidedInviteSetupPage({
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = isDone
-                                ? invitation.completedConnectorIds.filter(
-                                    (id) => id !== conn.id,
-                                  )
-                                : [
-                                    ...invitation.completedConnectorIds,
-                                    conn.id,
-                                  ];
-                              updateSetup({ completedConnectorIds: next });
-                            }}
-                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                              isDone
-                                ? "bg-emerald-600 text-white"
-                                : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-                            }`}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            {isDone ? "Connected" : "Mark Connected"}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = isDone
+                              ? invitation.completedConnectorIds.filter(
+                                  (id) => id !== conn.id,
+                                )
+                              : [...invitation.completedConnectorIds, conn.id];
+                            updateSetup({ completedConnectorIds: next });
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                            isDone
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {isDone ? "Connected" : "Mark Connected"}
+                        </button>
                       </div>
 
                       <p className="mt-2 text-xs text-slate-600">
@@ -444,7 +439,7 @@ export default function GuidedInviteSetupPage({
                       {conn.resources.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           <span className="text-[11px] font-semibold text-slate-500">
-                            Relevant sources:
+                            Sources:
                           </span>
                           {conn.resources.map((resName) => (
                             <code
@@ -457,21 +452,19 @@ export default function GuidedInviteSetupPage({
                         </div>
                       )}
 
-                      {/* Step-by-step instructions for selected AI tool */}
                       <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-slate-700">
                         {steps.map((step, sIdx) => (
                           <li key={sIdx}>{step}</li>
                         ))}
                       </ol>
 
-                      {/* Live GitHub Repo Permission Verification */}
                       {conn.toolKey === "github" &&
                         conn.resources.length > 0 && (
                           <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                                 <GitBranch className="h-3.5 w-3.5" />
-                                Verify Your GitHub Repository Access
+                                Check Repository Read Access
                               </div>
                               <button
                                 type="button"
@@ -507,17 +500,16 @@ export default function GuidedInviteSetupPage({
                           </div>
                         )}
 
-                      {/* Missing Permission Help */}
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 text-xs">
                         <span className="text-slate-500">
-                          Missing permission to open these{" "}
+                          Missing access to these{" "}
                           {conn.toolKey === "github" ? "repos" : "folders"}?
                         </span>
                         {isMissingPerm ? (
                           <span className="font-semibold text-amber-800">
-                            Access request sent to{" "}
+                            Requested from{" "}
                             {conn.accessContactEmail || cardPreview.ownerEmail}{" "}
-                            — Card&apos;s built-in answers are still active!
+                            (built-in card answers remain active)
                           </span>
                         ) : (
                           <button
@@ -537,37 +529,31 @@ export default function GuidedInviteSetupPage({
             )}
           </div>
 
-          {/* Step 4: Activate & Ask First Question */}
           <div
             className={`rounded-3xl border border-indigo-200 bg-white p-6 shadow-sm ${
-              !accepted ? "opacity-60 pointer-events-none" : ""
+              !accepted ? "pointer-events-none opacity-60" : ""
             }`}
           >
             <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-indigo-600 uppercase">
               <Sparkles className="h-4 w-4" />
-              Step 4 of 4 — Ready to Use
+              Step 4 of 4: Ready to Use
             </div>
             <h2 className="mt-1 text-lg font-bold text-slate-900">
-              Activate Capabilities & Ask Your First Question
+              Activate &amp; Ask Your First Question
             </h2>
 
             {selectedPlatform !== "builtin" && mcpUrl && (
               <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <div className="text-xs font-bold text-slate-800">
-                  Connect Workbase Once to{" "}
+                  Personal MCP URL for{" "}
                   {
                     WORK_AI_PLATFORMS.find((p) => p.key === selectedPlatform)
                       ?.name
                   }
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Add your personal Workbase MCP URL once so{" "}
-                  {
-                    WORK_AI_PLATFORMS.find((p) => p.key === selectedPlatform)
-                      ?.shortLabel
-                  }{" "}
-                  automatically receives this card (plus any other cards you
-                  activate) while respecting your permissions:
+                  Add once to sync all your authorized cards while respecting
+                  your permissions:
                 </p>
                 <div className="mt-2.5 flex items-center gap-2">
                   <input
@@ -599,7 +585,7 @@ export default function GuidedInviteSetupPage({
 
             <div className="mt-5">
               <div className="text-xs font-bold text-slate-700">
-                Click a Starter Question to Ask Right Now:
+                Starter Questions:
               </div>
               <div className="mt-2.5 space-y-2">
                 {cardPreview.exampleQuestions.map((q) => (
@@ -621,14 +607,14 @@ export default function GuidedInviteSetupPage({
                 href={`/cards/${cardPreview.id}`}
                 className="text-xs font-semibold text-slate-600 hover:text-slate-900"
               >
-                View Full Card Details →
+                View Card Details →
               </Link>
               <Link
                 href={`/ask?cardId=${cardPreview.id}`}
                 onClick={() => updateSetup({ activated: true })}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
               >
-                Open Built-in Q&A Workspace
+                Open Q&amp;A Workspace
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

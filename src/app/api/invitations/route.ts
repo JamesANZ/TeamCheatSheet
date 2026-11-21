@@ -1,3 +1,7 @@
+/**
+ * @title Card Invitations API
+ * @notice Creates private coworker invitations and handles instant owner revocations.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -5,6 +9,11 @@ import {
   revokeCardInvitation,
 } from "@/lib/neo4j/graph-repository";
 
+/**
+ * @notice Creates a private invitation for a coworker email address.
+ * @param req Incoming JSON request with `cardId`, `invitedEmail`, and optional `invitedName`.
+ * @return Created `CardInvitation` JSON response.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -19,7 +28,7 @@ export async function POST(req: Request) {
 
   if (!body.cardId || !body.invitedEmail?.includes("@")) {
     return NextResponse.json(
-      { error: "Valid cardId and coworker work email are required." },
+      { error: "Valid cardId and coworker email are required." },
       { status: 400 },
     );
   }
@@ -40,6 +49,11 @@ export async function POST(req: Request) {
   }
 }
 
+/**
+ * @notice Revokes an invitation immediately and removes Neo4j card access.
+ * @param req Incoming DELETE request with `?id=<invitationId>`.
+ * @return Revoked `CardInvitation` JSON response.
+ */
 export async function DELETE(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {

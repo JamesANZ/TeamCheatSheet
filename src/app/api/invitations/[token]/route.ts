@@ -1,3 +1,7 @@
+/**
+ * @title Invitation Token & Setup Checklist API
+ * @notice Verifies recipient identity against private invite tokens and saves checklist progress.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -6,6 +10,12 @@ import {
 } from "@/lib/neo4j/graph-repository";
 import { WorkAIPlatform } from "@/lib/types";
 
+/**
+ * @notice Fetches invitation metadata, withholding sensitive connector details until email identity matches.
+ * @param _req Incoming GET request.
+ * @param context Route params containing invitation `token`.
+ * @return Invitation state and identity-scoped card preview.
+ */
 export async function GET(
   _req: Request,
   context: { params: Promise<{ token: string }> },
@@ -35,7 +45,6 @@ export async function GET(
     Boolean(user) &&
     user!.email.toLowerCase() === invitation.invitedEmail.toLowerCase();
 
-  // Only return full card connector details once signed in as the invited recipient
   return NextResponse.json({
     invitation: {
       id: invitation.id,
@@ -80,6 +89,12 @@ export async function GET(
   });
 }
 
+/**
+ * @notice Accepts an invitation or updates recipient tool-connector checklist progress.
+ * @param req Incoming PATCH request with checklist fields.
+ * @param context Route params containing invitation `token`.
+ * @return Updated `CardInvitation` JSON response.
+ */
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ token: string }> },
@@ -88,7 +103,7 @@ export async function PATCH(
   if (!user) {
     return NextResponse.json(
       {
-        error: "Please sign in with your work email to accept this invitation.",
+        error: "Sign in with your work email to accept this invitation.",
       },
       { status: 401 },
     );

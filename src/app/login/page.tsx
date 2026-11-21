@@ -1,3 +1,7 @@
+/**
+ * @title Work Identity Sign-In Page
+ * @notice Introduces Workbase via the real Slack inspiration message and handles NextAuth sign-in.
+ */
 "use client";
 
 import { Suspense, useState } from "react";
@@ -19,7 +23,7 @@ const DEMO_TEAMMATES: Array<{
     role: "Banking Partnerships & Operations Lead",
     department: "Business Development",
     storyHint:
-      "Asked the original smart-contract Slack question — has Engineering, Legal & BD cards ready to use.",
+      "Asked the original Slack question. Has Engineering, Legal, and BD cards ready.",
   },
   {
     name: "James Sangalli",
@@ -27,7 +31,7 @@ const DEMO_TEAMMATES: Array<{
     role: "Staff Smart Contract & Platform Engineer",
     department: "Engineering",
     storyHint:
-      "Maintains the Bank Smart Contracts Card — can review suggestions, invite teammates & scan GitHub.",
+      "Maintains the Smart Contracts Card. Reviews suggestions, invites, and GitHub repos.",
   },
   {
     name: "Alex Rivera",
@@ -35,7 +39,7 @@ const DEMO_TEAMMATES: Array<{
     role: "Chief Executive Officer",
     department: "Executive",
     storyHint:
-      "Has a new private invitation waiting from Engineering to walk through the Guided Setup Checklist.",
+      "Has a pending Engineering invitation ready for the Guided Setup Checklist.",
   },
   {
     name: "Sarah Chen",
@@ -43,7 +47,7 @@ const DEMO_TEAMMATES: Array<{
     role: "General Counsel",
     department: "Legal",
     storyHint:
-      "Maintains the Banking Partner Legal Card covering MCSA clauses and reserve segregation rules.",
+      "Maintains the Banking Partner Legal Card covering MCSA and reserve rules.",
   },
   {
     name: "Marcus Vance",
@@ -51,7 +55,7 @@ const DEMO_TEAMMATES: Array<{
     role: "VP Finance & Controller",
     department: "Accounting & Finance",
     storyHint:
-      "Maintains the Spend Approvals & Treasury Controls Card ($5k / $25k / $100k approval tiers).",
+      "Maintains the Spend Approvals & Treasury Card ($5k / $25k / $100k tiers).",
   },
 ];
 
@@ -66,6 +70,9 @@ const DEPARTMENTS: Department[] = [
   "Custom",
 ];
 
+/**
+ * @notice Inner sign-in view reading `callbackUrl` from search params.
+ */
 function LoginContent() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/";
@@ -104,44 +111,40 @@ function LoginContent() {
 
   return (
     <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-12 lg:px-8">
-      {/* Left: Product Story & Real Slack Inspiration */}
-      <div className="space-y-6 lg:col-span-7">
+      <div className="space-y-5 lg:col-span-7">
         <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700">
           <Sparkles className="h-3.5 w-3.5" />
-          Workbase — AI Capability Cards
+          Workbase: AI Capability Cards
         </div>
 
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          One teammate teaches the AI what they know. Everyone else gets
-          reliable answers.
+          Share the tools and context coworkers need to get more out of AI.
         </h1>
 
         <p className="text-base leading-relaxed text-slate-600">
-          Companies already give employees <strong>Claude Enterprise</strong>,{" "}
-          <strong>ChatGPT</strong>, and <strong>Microsoft Copilot</strong>—yet
-          coworkers still ping experts on Slack all day because they do not know{" "}
-          <em>which tool connectors to turn on</em>,{" "}
-          <em>which repos or folders matter</em>, or{" "}
+          Teams already have <strong>Claude Enterprise</strong>,{" "}
+          <strong>ChatGPT</strong>, and <strong>Microsoft Copilot</strong>, yet
+          still ask basic cross-team questions on Slack because nobody knows{" "}
+          <em>which tools to connect</em>, <em>which folders matter</em>, or{" "}
           <em>what unwritten rules apply</em>.
         </p>
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 p-4 shadow-lg">
           <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
             <span className="font-medium text-indigo-300">
-              The real Slack question that sparked Workbase
+              The Slack message that sparked Workbase
             </span>
-            <span>Engineering ↔ Partnerships</span>
+            <span>Engineering &amp; Partnerships</span>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/inspiration-slack-question.png"
-            alt="Jeanne Bardin asking on Slack whether each bank uses one smart contract or separate contracts and how upgrades are secured"
+            alt="Slack message asking whether each bank uses one smart contract or separate contracts and how upgrades are secured"
             className="w-full rounded-xl border border-slate-800"
           />
           <p className="mt-3 text-xs leading-relaxed text-slate-300">
-            Our work AI could have answered this in 5 seconds—if an engineer had
-            packaged the right GitHub repo pointers and plain-English
-            architecture context into a shareable{" "}
+            Work AI can answer this in seconds once an engineer shares the right
+            GitHub repo pointers and plain-English context in an{" "}
             <strong>Engineering Capability Card</strong>.
           </p>
         </div>
@@ -150,27 +153,26 @@ function LoginContent() {
           <div className="rounded-xl border border-slate-200 bg-white p-3.5">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
               <Lock className="h-4 w-4 text-indigo-600" />
-              Private & Permission-Safe
+              Private &amp; Permission-Safe
             </div>
             <p className="mt-1 text-xs text-slate-600">
-              Invite-only by default. Cards never bypass GitHub, Google Drive,
-              or SharePoint permissions.
+              Invite-only by default. Never bypasses GitHub, Drive, or
+              SharePoint access.
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              Works Across Every Department
+              Built for Every Team
             </div>
             <p className="mt-1 text-xs text-slate-600">
-              Built for Legal, Marketing, Business Development, Accounting,
-              Leadership, and Engineering alike.
+              Works across Engineering, Legal, BD, Finance, Marketing, and
+              Leadership.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Right: NextAuth Sign-In Card */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8 lg:col-span-5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
@@ -181,14 +183,14 @@ function LoginContent() {
               Sign in with Work Identity
             </h2>
             <p className="text-xs text-slate-500">
-              Secured by NextAuth + Neo4j Graph Access Control
+              NextAuth + Neo4j Graph Access Control
             </p>
           </div>
         </div>
 
         <div className="mt-5">
           <div className="mb-2 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-            Instant Demo Sign-In (Pick a Teammate)
+            Instant Demo Sign-In
           </div>
           <div className="space-y-2">
             {DEMO_TEAMMATES.map((person) => (
@@ -220,9 +222,7 @@ function LoginContent() {
 
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-xs text-slate-400">
-            or sign in with any work email
-          </span>
+          <span className="text-xs text-slate-400">or use any work email</span>
           <div className="h-px flex-1 bg-slate-200" />
         </div>
 
@@ -297,6 +297,9 @@ function LoginContent() {
   );
 }
 
+/**
+ * @notice Entry page component wrapped in `Suspense` for search param access.
+ */
 export default function LoginPage() {
   return (
     <Suspense

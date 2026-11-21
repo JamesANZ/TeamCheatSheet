@@ -1,3 +1,7 @@
+/**
+ * @title Capability Cards Collection API
+ * @notice Returns the signed-in user's workspace overview and publishes newly created cards.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -13,6 +17,10 @@ import {
   ReferenceDoc,
 } from "@/lib/types";
 
+/**
+ * @notice Returns owned cards, accepted shared cards, pending invitations, and safe requestable stubs.
+ * @return Workspace overview JSON payload.
+ */
 export async function GET() {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -35,6 +43,11 @@ export async function GET() {
   });
 }
 
+/**
+ * @notice Publishes a human-reviewed Capability Card and indexes its concepts in Neo4j.
+ * @param req Incoming JSON payload with card metadata, concepts, rules, questions, and connectors.
+ * @return Newly created `CapabilityCard` JSON response.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -70,7 +83,7 @@ export async function POST(req: Request) {
     summary: body.summary?.trim() || "",
     outOfScope:
       body.outOfScope?.trim() ||
-      `Reach out directly to ${user.name} (${user.email}) for formal sign-offs or sensitive exceptions.`,
+      `Contact ${user.name} (${user.email}) directly for formal sign-offs or policy exceptions.`,
     visibility: body.visibility || "private",
     concepts: body.concepts || [],
     rules: body.rules || [],

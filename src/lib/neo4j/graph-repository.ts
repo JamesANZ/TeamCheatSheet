@@ -1,3 +1,8 @@
+/**
+ * @title Neo4j Capability Card Graph Repository
+ * @notice Persists users, cards, invitations, versions, and 1536-dim concept embeddings in Neo4j Aura.
+ * @dev Maintains a resilient local/serverless state mirror so queries stay fast and offline-safe.
+ */
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -38,7 +43,9 @@ interface PersistedGraphState {
   syncedToAuraAt?: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR = process.env.VERCEL
+  ? "/tmp/workbase-data"
+  : path.join(process.cwd(), ".data");
 const STATE_FILE = path.join(DATA_DIR, "local-graph.json");
 
 declare global {
@@ -46,6 +53,10 @@ declare global {
   var __workbaseGraphCache: PersistedGraphState | undefined;
 }
 
+/**
+ * @notice Loads graph state from memory cache, disk mirror, or initial seed data.
+ * @return Hydrated `PersistedGraphState` instance.
+ */
 function loadGraphState(): PersistedGraphState {
   if (global.__workbaseGraphCache) {
     return global.__workbaseGraphCache;
@@ -75,6 +86,10 @@ function loadGraphState(): PersistedGraphState {
   return initial;
 }
 
+/**
+ * @notice Persists updated graph state to memory and disk mirror when writable.
+ * @param state Updated `PersistedGraphState`.
+ */
 function saveGraphState(state: PersistedGraphState): void {
   global.__workbaseGraphCache = state;
   try {
@@ -87,6 +102,11 @@ function saveGraphState(state: PersistedGraphState): void {
   }
 }
 
+/**
+ * @notice Converts a human-readable title into a URL-safe slug.
+ * @param value Raw card title.
+ * @return Lowercase hyphenated slug.
+ */
 function slugify(value: string): string {
   return value
     .toLowerCase()
@@ -96,8 +116,8 @@ function slugify(value: string): string {
 }
 
 /**
- * Syncs a single CapabilityCard and all its connected Concept, Rule, ExampleQuestion,
- * ToolConnector, ReferenceDoc, and RELATES_TO edges into Neo4j Aura when online.
+ * @notice Writes a Capability Card and all linked Concepts, Rules, Questions, and Connectors to Neo4j.
+ * @param card Capability Card to upsert into Neo4j Aura.
  */
 async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
   await withNeo4jSession(async (session) => {
@@ -282,6 +302,10 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
   });
 }
 
+/**
+ * @notice Writes an invitation node and `INVITED_TO` access edge into Neo4j Aura.
+ * @param inv Invitation record to sync.
+ */
 async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
@@ -333,6 +357,10 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
   });
 }
 
+/**
+ * @notice Syncs all users, Capability Cards, concept embeddings, and invitations to Neo4j Aura.
+ * @return Connectivity status and counts of synced cards and invitations.
+ */
 export async function syncFullGraphToNeo4jAura(): Promise<{
   online: boolean;
   syncedCards: number;
@@ -418,6 +446,11 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 // Users & Auth Helpers
 // ============================================================================
 
+/**
+ * @notice Creates or updates a workplace user and syncs the node to Neo4j.
+ * @param input User identity fields and optional GitHub OAuth credentials.
+ * @return Upserted `WorkUser` record.
+ */
 export async function upsertWorkUser(input: {
   email: string;
   name?: string;
@@ -488,6 +521,11 @@ export async function upsertWorkUser(input: {
   return user;
 }
 
+/**
+ * @notice Looks up a user by case-insensitive email address.
+ * @param email Employee email address.
+ * @return Matching `WorkUser` or `undefined`.
+ */
 export function getUserByEmail(email: string): WorkUser | undefined {
   const state = loadGraphState();
   return state.users.find(
@@ -495,11 +533,20 @@ export function getUserByEmail(email: string): WorkUser | undefined {
   );
 }
 
+/**
+ * @notice Resolves a user from their personal remote MCP bearer token.
+ * @param token Personal MCP token (`wb_mcp_*`).
+ * @return Matching `WorkUser` or `undefined`.
+ */
 export function getUserByMcpToken(token: string): WorkUser | undefined {
   const state = loadGraphState();
   return state.users.find((u) => u.personalMcpToken === token.trim());
 }
 
+/**
+ * @notice Lists non-sensitive user profiles for quick demo persona switching.
+ * @return Array of public user profile summaries.
+ */
 export function listDemoUsers(): Array<
   Pick<WorkUser, "id" | "name" | "email" | "role" | "department">
 > {
@@ -517,6 +564,13 @@ export function listDemoUsers(): Array<
 // Cards, Invitations & Strict Graph Access Control
 // ============================================================================
 
+/**
+ * @notice Evaluates whether a user owns or holds an accepted invitation to a Capability Card.
+ * @param cardId Card ID or slug.
+ * @param userEmail Signed-in user email.
+ * @param userId Optional signed-in user ID.
+ * @return Card record and resolved authorization flags.
+ */
 export function getCardAccessForUser(
   cardId: string,
   userEmail: string,
@@ -547,6 +601,12 @@ export function getCardAccessForUser(
   return { card, allowed, isOwner, invitation };
 }
 
+/**
+ * @notice Builds the dashboard view of owned cards, shared cards, pending invites, and stubs.
+ * @param userEmail Signed-in user email.
+ * @param userId Optional signed-in user ID.
+ * @return Categorized workspace overview for the user.
+ */
 export function getWorkspaceOverviewForUser(
   userEmail: string,
   userId?: string,
@@ -622,6 +682,12 @@ export function getWorkspaceOverviewForUser(
   };
 }
 
+/**
+ * @notice Lists all Capability Cards the user is currently authorized to query.
+ * @param userEmail Signed-in user email.
+ * @param userId Optional signed-in user ID.
+ * @return Authorized `CapabilityCard` list.
+ */
 export function getAuthorizedCardsForUser(
   userEmail: string,
   userId?: string,
@@ -630,6 +696,11 @@ export function getAuthorizedCardsForUser(
   return [...overview.ownedCards, ...overview.sharedCards.map((s) => s.card)];
 }
 
+/**
+ * @notice Creates a new Capability Card, computes concept embeddings, records v1, and syncs Neo4j.
+ * @param input Card metadata, extracted concepts, rules, questions, connectors, and docs.
+ * @return Newly published `CapabilityCard`.
+ */
 export async function createCapabilityCard(input: {
   owner: WorkUser;
   title: string;
@@ -750,6 +821,11 @@ export async function createCapabilityCard(input: {
   return card;
 }
 
+/**
+ * @notice Updates an existing Capability Card, increments its version, and re-embeds modified concepts.
+ * @param input Card ID, owner user, change summary, and partial field patch.
+ * @return Updated `CapabilityCard` or `null` when not found.
+ */
 export async function updateCapabilityCard(input: {
   cardId: string;
   editor: WorkUser;
@@ -862,6 +938,11 @@ export async function updateCapabilityCard(input: {
   return card;
 }
 
+/**
+ * @notice Fetches a card together with its invitations, version history, suggestions, and access requests.
+ * @param cardId Card ID or slug.
+ * @return Card bundle or `null` when not found.
+ */
 export function getCardDetailsBundle(cardId: string) {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
@@ -883,6 +964,11 @@ export function getCardDetailsBundle(cardId: string) {
 // Invitations & Guided Setup Progress
 // ============================================================================
 
+/**
+ * @notice Creates or re-opens a private recipient invitation for a Capability Card.
+ * @param input Target card ID, recipient email/name, and card owner.
+ * @return Created or refreshed `CardInvitation`.
+ */
 export async function createCardInvitation(input: {
   cardId: string;
   invitedEmail: string;
@@ -938,6 +1024,11 @@ export async function createCardInvitation(input: {
   return inv;
 }
 
+/**
+ * @notice Looks up an invitation and its parent Capability Card by invite token or ID.
+ * @param token Invitation token or ID.
+ * @return Matching invitation and card when found.
+ */
 export function getInvitationByToken(token: string): {
   invitation?: CardInvitation;
   card?: CapabilityCard;
@@ -951,6 +1042,11 @@ export function getInvitationByToken(token: string): {
   return { invitation, card };
 }
 
+/**
+ * @notice Updates recipient setup progress, selected AI assistant, and invitation acceptance.
+ * @param input Invitation token/ID, recipient email, and checklist state updates.
+ * @return Updated `CardInvitation`.
+ */
 export async function updateInvitationProgress(input: {
   tokenOrId: string;
   userEmail: string;
@@ -997,6 +1093,11 @@ export async function updateInvitationProgress(input: {
   return inv;
 }
 
+/**
+ * @notice Revokes a recipient's invitation and deletes their `INVITED_TO` edge in Neo4j.
+ * @param input Invitation ID and card owner performing the revocation.
+ * @return Revoked `CardInvitation`.
+ */
 export async function revokeCardInvitation(input: {
   invitationId: string;
   owner: WorkUser;
@@ -1035,6 +1136,11 @@ export async function revokeCardInvitation(input: {
   return inv;
 }
 
+/**
+ * @notice Records a request for a private card invite or missing workplace tool permission.
+ * @param input Card ID, requester details, and request type.
+ * @return Created `AccessRequestItem`.
+ */
 export function createAccessRequest(input: {
   cardId: string;
   requesterEmail: string;
@@ -1071,6 +1177,11 @@ export function createAccessRequest(input: {
 // Living Cards: Suggestions & Owner Review
 // ============================================================================
 
+/**
+ * @notice Queues a suggested concept, rule, or example question for maintainer review.
+ * @param input Target card ID and proposed addition details.
+ * @return Created pending `UpdateSuggestion`.
+ */
 export function createCardSuggestion(input: {
   cardId: string;
   title: string;
@@ -1100,6 +1211,11 @@ export function createCardSuggestion(input: {
   return item;
 }
 
+/**
+ * @notice Approves or dismisses a suggested card improvement, creating a new card version on approval.
+ * @param input Suggestion ID, review action, and card owner.
+ * @return Updated suggestion and optional new `CapabilityCard` version.
+ */
 export async function reviewCardSuggestion(input: {
   suggestionId: string;
   action: "approve" | "dismiss";
@@ -1168,6 +1284,12 @@ export async function reviewCardSuggestion(input: {
 // Neo4j Vector + 1-Hop Relationship Context Assembler (Focused Context Window)
 // ============================================================================
 
+/**
+ * @notice Computes normalized keyword overlap between a user query and candidate text.
+ * @param query User question string.
+ * @param target Candidate concept text.
+ * @return Overlap score in [0, 1].
+ */
 function lexicalOverlapScore(query: string, target: string): number {
   const qWords = query
     .toLowerCase()
@@ -1183,6 +1305,11 @@ function lexicalOverlapScore(query: string, target: string): number {
   return hits / qWords.length;
 }
 
+/**
+ * @notice Assembles a tight AI context window across authorized cards via Neo4j vector + 1-hop traversal.
+ * @param input Question string, signed-in user identity, and optional active card filter.
+ * @return Grounded `GraphContextPacket` containing matched concepts, rules, connectors, and docs.
+ */
 export async function assembleGraphContextForQuestion(input: {
   question: string;
   userEmail: string;

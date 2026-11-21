@@ -1,3 +1,7 @@
+/**
+ * @title External Work AI MCP Server & Setup Pack API
+ * @notice Serves personal remote MCP JSON-RPC 2.0 calls and setup packs for Claude, ChatGPT, and Copilot.
+ */
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
 import { getPrimaryChatModel } from "@/lib/ai/models";
@@ -9,6 +13,11 @@ import {
 } from "@/lib/neo4j/graph-repository";
 import { TOOL_CONNECTOR_CATALOG } from "@/lib/catalog/templates-and-tools";
 
+/**
+ * @notice Authenticates a remote MCP client from `?token=` or `Authorization: Bearer`.
+ * @param req Incoming HTTP request.
+ * @return Matching `WorkUser` or `null`.
+ */
 function resolveMcpUserFromRequest(req: Request) {
   const { searchParams } = new URL(req.url);
   const queryToken = searchParams.get("token");
@@ -23,9 +32,9 @@ function resolveMcpUserFromRequest(req: Request) {
 }
 
 /**
- * GET /api/mcp
- * Returns the signed-in user's personal Workbase connection config + platform-specific
- * setup packs for Claude Enterprise, ChatGPT Enterprise, and Microsoft 365 Copilot.
+ * @notice Returns the signed-in user's personal MCP URL, JSON config, and portable instructions pack.
+ * @param req Incoming GET request.
+ * @return Setup pack payload for Claude Enterprise, ChatGPT, and Copilot.
  */
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
@@ -51,35 +60,33 @@ export async function GET(req: Request) {
     ).values(),
   );
 
-  const portableInstructionsPack = `# Workbase Capability Cards — Personal AI Pack for ${user.name}
+  const portableInstructionsPack = `# Workbase Capability Cards: Personal AI Pack for ${user.name}
 Generated for: ${user.email} (${user.role})
 Active Cards (${cards.length}): ${cards.map((c) => `${c.title} (${c.department})`).join(", ")}
 
-## 1. Recommended Tool Connectors to Enable First
+## 1. Recommended Tool Connectors
 ${
   consolidatedConnectors.length > 0
     ? consolidatedConnectors
         .map(
           ({ cardTitle, connector }) =>
-            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): Connect ${connector.resources.join(", ")} — ${connector.whyNeeded}`,
+            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): Connect ${connector.resources.join(", ")} (${connector.whyNeeded})`,
         )
         .join("\n")
     : "- No external tool connectors required; all knowledge is embedded."
 }
 
-## 2. Approved Organizational Knowledge & Investigation Rules
+## 2. Approved Team Knowledge & Rules
 ${cards
   .map(
-    (
-      card,
-    ) => `### ${card.title} (${card.department} — Maintained by ${card.ownerName})
+    (card) => `### ${card.title} (${card.department}, Maintained by ${card.ownerName})
 Summary: ${card.summary}
 Out of Scope: ${card.outOfScope}
 
 Key Concepts:
 ${card.concepts.map((c) => `- **${c.name}**: ${c.summary} ${c.details}`).join("\n")}
 
-Investigation Rules:
+Rules:
 ${card.rules.map((r) => `- **${r.title}**: ${r.instruction}`).join("\n")}`,
   )
   .join("\n\n")}
@@ -115,9 +122,9 @@ ${card.rules.map((r) => `- **${r.title}**: ${r.instruction}`).join("\n")}`,
 }
 
 /**
- * POST /api/mcp
- * Authentic JSON-RPC 2.0 MCP Server endpoint so Claude Enterprise / ChatGPT / Cursor
- * can query the user's active Neo4j-backed Capability Cards live.
+ * @notice Handles JSON-RPC 2.0 MCP methods (`initialize`, `tools/list`, `tools/call`).
+ * @param req Incoming MCP JSON-RPC POST request.
+ * @return JSON-RPC 2.0 response scoped strictly to the authenticated user's cards.
  */
 export async function POST(req: Request) {
   const mcpUser =
@@ -166,7 +173,7 @@ export async function POST(req: Request) {
           {
             name: "list_active_capability_cards",
             description:
-              "List all private organizational Capability Cards this employee is authorized to use, including which tool connectors (GitHub, Drive, SharePoint, Slack, HubSpot, etc.) are recommended.",
+              "List private Capability Cards this user is authorized to query, including recommended tool connectors.",
             inputSchema: {
               type: "object",
               properties: {},
@@ -175,13 +182,13 @@ export async function POST(req: Request) {
           {
             name: "investigate_with_capability_cards",
             description:
-              "Query Neo4j-connected concepts, unwritten departmental rules, and grounded context across the employee's authorized Capability Cards to answer an organizational question accurately.",
+              "Query Neo4j-linked concepts and rules across authorized Capability Cards to answer a workplace question.",
             inputSchema: {
               type: "object",
               properties: {
                 question: {
                   type: "string",
-                  description: "The question the employee is asking.",
+                  description: "Workplace question to investigate.",
                 },
               },
               required: ["question"],
@@ -234,7 +241,7 @@ export async function POST(req: Request) {
 
       const { text } = await generateText({
         model: getPrimaryChatModel(),
-        prompt: `Answer "${question}" in clear, plain English for ${mcpUser.name} using ONLY these authorized Capability Cards:
+        prompt: `Answer "${question}" concisely in plain English for ${mcpUser.name} using ONLY these authorized Capability Cards. Do not use em-dashes.
 Cards: ${JSON.stringify(packet.cardsUsed)}
 Matched Neo4j Concepts: ${JSON.stringify(packet.matchedConcepts)}
 Rules: ${JSON.stringify(packet.matchedRules)}

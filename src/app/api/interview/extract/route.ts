@@ -1,3 +1,7 @@
+/**
+ * @title Capability Card Graph Extractor API
+ * @notice Converts an interview transcript and attached notes into structured Concepts, Rules, and Questions.
+ */
 import { NextResponse } from "next/server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
@@ -26,41 +30,27 @@ const toolKeysEnum = z.enum([
 const extractedCardSchema = z.object({
   title: z
     .string()
-    .describe(
-      "Clear, plain-English card title, e.g. 'Banking Partner Legal Card' or 'Payment Smart Contracts Card'",
-    ),
+    .describe("Concise plain-English card title, e.g. 'Banking Partner Legal Card'"),
   tagline: z
     .string()
-    .describe(
-      "One crisp sentence explaining what this card helps coworkers understand",
-    ),
+    .describe("One short sentence explaining what this card helps coworkers do"),
   summary: z
     .string()
-    .describe(
-      "2-3 plain-English sentences summarizing what this card covers and why it exists",
-    ),
+    .describe("2 concise plain-English sentences summarizing what this card covers"),
   outOfScope: z
     .string()
-    .describe(
-      "Clear note on what this card does NOT cover or when a coworker must speak directly to a human",
-    ),
+    .describe("Brief note on what requires direct human sign-off"),
   concepts: z
     .array(
       z.object({
-        name: z
-          .string()
-          .describe("Short, clear concept name (used as a node in Neo4j)"),
-        summary: z.string().describe("1-2 sentence plain-English takeaway"),
+        name: z.string().describe("Short concept name stored as a Neo4j node"),
+        summary: z.string().describe("1 sentence plain-English takeaway"),
         details: z
           .string()
-          .describe(
-            "Detailed, grounded explanation capturing nuances and unwritten context",
-          ),
+          .describe("Clear explanation capturing practical nuances and rules"),
         relatedConceptNames: z
           .array(z.string())
-          .describe(
-            "Names of other concepts in this list (or cross-team topics like 'Banking Partner Onboarding') that connect to this concept",
-          ),
+          .describe("Names of related concepts in this card or across teams"),
       }),
     )
     .min(2)
@@ -68,20 +58,14 @@ const extractedCardSchema = z.object({
   rules: z
     .array(
       z.object({
-        title: z.string().describe("Plain-English rule title"),
+        title: z.string().describe("Short rule title"),
         instruction: z
           .string()
-          .describe(
-            "How an AI assistant should investigate or frame answers on this topic",
-          ),
+          .describe("How an AI assistant should check or frame answers"),
         authoritySource: z
           .string()
-          .describe(
-            "Which folder, repo, policy, or team rule is authoritative",
-          ),
-        conceptNames: z
-          .array(z.string())
-          .describe("Concept names this rule governs"),
+          .describe("Authoritative folder, repo, or policy"),
+        conceptNames: z.array(z.string()),
       }),
     )
     .min(1)
@@ -91,13 +75,11 @@ const extractedCardSchema = z.object({
       z.object({
         question: z
           .string()
-          .describe(
-            "Realistic question a coworker in another department would ask",
-          ),
-        whyItMatters: z.string().describe("Why this question is helpful"),
+          .describe("Realistic question a coworker in another team would ask"),
+        whyItMatters: z.string().describe("Short reason this question matters"),
         investigationHint: z
           .string()
-          .describe("Which concepts and tools to check to answer it"),
+          .describe("Which concepts and tools answer it"),
         conceptNames: z.array(z.string()),
       }),
     )
@@ -107,20 +89,19 @@ const extractedCardSchema = z.object({
     z.object({
       toolKey: toolKeysEnum,
       requirement: z.enum(["required", "optional"]),
-      resources: z
-        .array(z.string())
-        .describe(
-          "Specific repos, folders, Slack channels, or workspaces mentioned",
-        ),
+      resources: z.array(z.string()),
       whyNeeded: z
         .string()
-        .describe(
-          "Plain-English reason a coworker should connect this tool in Claude Enterprise, ChatGPT, or Copilot",
-        ),
+        .describe("Short reason to connect this tool in Claude, ChatGPT, or Copilot"),
     }),
   ),
 });
 
+/**
+ * @notice Extracts a draft Capability Card from interview messages, notes, and selected connectors.
+ * @param req Incoming JSON payload with `department`, `transcript`, `referenceDocs`, and `preselectedConnectors`.
+ * @return Structured draft card ready for human review.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -146,27 +127,27 @@ export async function POST(req: Request) {
   const connectorsBlock = (body.preselectedConnectors || [])
     .map(
       (c) =>
-        `- ${TOOL_CONNECTOR_CATALOG[c.toolKey]?.name || c.toolKey} (${c.requirement}): resources=[${c.resources.join(", ")}] — ${c.whyNeeded}`,
+        `- ${TOOL_CONNECTOR_CATALOG[c.toolKey]?.name || c.toolKey} (${c.requirement}): resources=[${c.resources.join(", ")}] - ${c.whyNeeded}`,
     )
     .join("\n");
 
   const { output } = await generateText({
     model: getFastStructuredModel(),
     output: Output.object({ schema: extractedCardSchema }),
-    prompt: `Extract a clear, well-structured AI Capability Card from this ${body.department} expert's interview and notes.
+    prompt: `Extract a concise, plain-English AI Capability Card from this ${body.department} interview and notes.
 
 Creator: ${user.name} (${user.role}, ${body.department})
 
 Interview Transcript:
-${body.transcript || "No conversation text yet—infer sensible starter structure from attached docs and connectors."}
+${body.transcript || "No conversation text yet. Infer sensible starter structure from attached docs and connectors."}
 
-${docsBlock ? `Attached Reference Documents / Notes:\n${docsBlock}\n` : ""}
-${connectorsBlock ? `Creator's Selected Tool Connectors:\n${connectorsBlock}\n` : ""}
+${docsBlock ? `Attached Notes:\n${docsBlock}\n` : ""}
+${connectorsBlock ? `Selected Tool Connectors:\n${connectorsBlock}\n` : ""}
 
-IMPORTANT GUIDELINES:
-- Write everything in clear, plain business English so nontechnical coworkers immediately understand it.
-- Connect related concepts via \`relatedConceptNames\` so Neo4j can traverse linked concepts cleanly and keep AI context windows small and relevant.
-- Preserve any creator-selected tool connectors and add any other workplace tools explicitly mentioned in the transcript (marking external tools 'optional' unless strictly required, since cards must still be helpful from built-in knowledge alone).`,
+GUIDELINES:
+- Write concisely in plain business English. Never use em-dashes.
+- Link related concepts via \`relatedConceptNames\` for Neo4j traversal.
+- Keep creator-selected tool connectors and mark external tools 'optional' unless strictly required.`,
   });
 
   const hydratedConnectors = output.recommendedConnectors.map((c) => ({

@@ -1,3 +1,8 @@
+/**
+ * @title Neo4j Aura Driver & Health Manager
+ * @notice Manages singleton Neo4j Aura connections, database selection, and schema initialization.
+ * @dev Caches connectivity checks briefly so paused Aura instances never block requests.
+ */
 import neo4j, { Driver, Session } from "neo4j-driver";
 import { EMBEDDING_DIMENSIONS } from "@/lib/ai/models";
 
@@ -17,10 +22,18 @@ declare global {
 
 const RECHECK_COOLDOWN_MS = 20_000;
 
+/**
+ * @notice Resolves the configured Neo4j target database name.
+ * @return Database name from `NEO4J_DATABASE` or `"neo4j"`.
+ */
 export function getNeo4jDatabaseName(): string {
   return process.env.NEO4J_DATABASE || "neo4j";
 }
 
+/**
+ * @notice Returns a singleton Neo4j driver when credentials are present.
+ * @return Configured Neo4j `Driver` or `null` when env vars are missing.
+ */
 export function getNeo4jDriver(): Driver | null {
   const uri = process.env.NEO4J_URI;
   const username = process.env.NEO4J_USERNAME;
@@ -45,6 +58,11 @@ export function getNeo4jDriver(): Driver | null {
   return global.__workbaseNeo4jDriver;
 }
 
+/**
+ * @notice Verifies Neo4j Aura connectivity and initializes constraints on first connect.
+ * @param force Bypass the 20-second health check cooldown when true.
+ * @return Connectivity status, URI, database name, and last error if offline.
+ */
 export async function checkNeo4jHealth(force = false): Promise<{
   online: boolean;
   uri: string | null;
@@ -60,7 +78,7 @@ export async function checkNeo4jHealth(force = false): Promise<{
       online: false,
       uri,
       database,
-      lastError: "NEO4J_URI / credentials not configured",
+      lastError: "NEO4J_URI or credentials not configured",
     };
   }
 
@@ -106,6 +124,10 @@ export async function checkNeo4jHealth(force = false): Promise<{
   }
 }
 
+/**
+ * @notice Creates idempotent node uniqueness constraints and the Neo4j vector index.
+ * @param existingSession Optional active Neo4j session to reuse.
+ */
 export async function ensureNeo4jSchema(
   existingSession?: Session,
 ): Promise<void> {
@@ -138,6 +160,11 @@ export async function ensureNeo4jSchema(
   }
 }
 
+/**
+ * @notice Executes a callback inside a managed Neo4j session when Aura is online.
+ * @param fn Async callback receiving an open Neo4j `Session`.
+ * @return Callback result, or `null` if Neo4j is unreachable.
+ */
 export async function withNeo4jSession<T>(
   fn: (session: Session) => Promise<T>,
 ): Promise<T | null> {

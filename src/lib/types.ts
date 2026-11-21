@@ -1,3 +1,8 @@
+/**
+ * @title Workbase Domain Types
+ * @notice Core TypeScript interfaces for Capability Cards, Neo4j nodes, private invitations, and context packets.
+ */
+
 export type Department =
   | "Engineering"
   | "Legal"
@@ -9,7 +14,10 @@ export type Department =
   | "Custom";
 
 export type WorkAIPlatform =
-  "claude_enterprise" | "chatgpt" | "copilot" | "builtin";
+  | "claude_enterprise"
+  | "chatgpt"
+  | "copilot"
+  | "builtin";
 
 export type ToolKey =
   | "github"
@@ -25,6 +33,9 @@ export type ToolKey =
   | "accounting_erp"
   | "custom_mcp";
 
+/**
+ * @notice Authenticated workplace employee stored in Neo4j.
+ */
 export interface WorkUser {
   id: string;
   name: string;
@@ -38,6 +49,9 @@ export interface WorkUser {
   createdAt: string;
 }
 
+/**
+ * @notice Catalog metadata and per-platform setup steps for a workplace tool connector.
+ */
 export interface ToolCatalogItem {
   key: ToolKey;
   name: string;
@@ -50,6 +64,9 @@ export interface ToolCatalogItem {
   platformGuides: Record<WorkAIPlatform, string[]>;
 }
 
+/**
+ * @notice Tool connector attached to a Capability Card with Required or Optional status.
+ */
 export interface CardToolConnector {
   id: string;
   toolKey: ToolKey;
@@ -60,6 +77,9 @@ export interface CardToolConnector {
   accessContactEmail?: string;
 }
 
+/**
+ * @notice Domain concept node stored in Neo4j with a 1536-dim vector embedding.
+ */
 export interface CardConcept {
   id: string;
   name: string;
@@ -69,6 +89,9 @@ export interface CardConcept {
   embedding?: number[];
 }
 
+/**
+ * @notice Explicit operational or compliance rule linked to one or more concepts.
+ */
 export interface CardRule {
   id: string;
   title: string;
@@ -77,6 +100,9 @@ export interface CardRule {
   conceptNames: string[];
 }
 
+/**
+ * @notice Clickable starter question demonstrating what a Capability Card can answer.
+ */
 export interface ExampleQuestion {
   id: string;
   question: string;
@@ -85,6 +111,9 @@ export interface ExampleQuestion {
   conceptNames: string[];
 }
 
+/**
+ * @notice Inline note, policy, or summary attached directly to a card.
+ */
 export interface ReferenceDoc {
   id: string;
   title: string;
@@ -93,6 +122,9 @@ export interface ReferenceDoc {
   addedAt: string;
 }
 
+/**
+ * @notice Complete AI Capability Card packaging team context, rules, and tool connectors.
+ */
 export interface CapabilityCard {
   id: string;
   slug: string;
@@ -117,6 +149,9 @@ export interface CapabilityCard {
   updatedAt: string;
 }
 
+/**
+ * @notice Private recipient invitation and guided setup checklist state.
+ */
 export interface CardInvitation {
   id: string;
   token: string;
@@ -137,6 +172,9 @@ export interface CardInvitation {
   revokedAt?: string;
 }
 
+/**
+ * @notice Request for a private card invitation or underlying tool permission.
+ */
 export interface AccessRequestItem {
   id: string;
   cardId: string;
@@ -151,6 +189,9 @@ export interface AccessRequestItem {
   createdAt: string;
 }
 
+/**
+ * @notice Immutable version snapshot recorded when a card is created or updated.
+ */
 export interface CardVersion {
   id: string;
   cardId: string;
@@ -171,6 +212,9 @@ export interface CardVersion {
   createdAt: string;
 }
 
+/**
+ * @notice Proposed card update surfaced from uncovered questions or coworker feedback.
+ */
 export interface UpdateSuggestion {
   id: string;
   cardId: string;
@@ -199,6 +243,9 @@ export interface UpdateSuggestion {
   createdAt: string;
 }
 
+/**
+ * @notice Focused context packet assembled via Neo4j vector search and 1-hop traversal.
+ */
 export interface GraphContextPacket {
   cardsUsed: Array<{
     id: string;

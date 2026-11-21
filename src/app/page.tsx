@@ -1,3 +1,7 @@
+/**
+ * @title Workspace Dashboard Page
+ * @notice Displays pending invitations, shared cards, maintained cards, and safe requestable stubs.
+ */
 "use client";
 
 import { useEffect, useState } from "react";
@@ -60,6 +64,9 @@ interface OverviewResponse {
   openAccessRequests: AccessRequestItem[];
 }
 
+/**
+ * @notice Main authenticated dashboard listing Capability Cards and invitations.
+ */
 export default function HomePage() {
   const { status } = useSession();
   const router = useRouter();
@@ -83,6 +90,10 @@ export default function HomePage() {
     }
   }, [status, router]);
 
+  /**
+   * @notice Requests an invitation from a card maintainer for an unshared card stub.
+   * @param cardId Target card identifier.
+   */
   const handleRequestCardInvite = async (cardId: string) => {
     await fetch("/api/access-requests", {
       method: "POST",
@@ -116,20 +127,18 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      {/* Top Hero Banner */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:flex-row lg:items-center">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
             <Shield className="h-4 w-4" />
-            Private Workspace • Signed in as {data.user.name} ({data.user.role})
+            Private Workspace • {data.user.name} ({data.user.role})
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Your AI Capability Cards
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Package what your team knows and which tool connectors to turn on—or
-            use cards shared by colleagues across Engineering, Legal, Business
-            Development, Marketing, and Finance inside{" "}
+            Share the tools and context coworkers need to work smoothly with
+            your team inside{" "}
             <strong>Claude Enterprise, ChatGPT, Microsoft Copilot</strong>, or
             right here.
           </p>
@@ -151,21 +160,19 @@ export default function HomePage() {
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
           >
             <PlusCircle className="h-4 w-4" />
-            Create a Capability Card
+            Create Card
           </Link>
         </div>
       </div>
 
-      {/* Pending Private Invitations */}
       {data.pendingInvitations.length > 0 && (
         <section className="rounded-3xl border-2 border-indigo-300 bg-indigo-50/70 p-6">
           <div className="flex items-center gap-2 text-sm font-bold text-indigo-950">
             <MailCheck className="h-5 w-5 text-indigo-600" />
-            You have {data.pendingInvitations.length} private card{" "}
+            {data.pendingInvitations.length} pending card{" "}
             {data.pendingInvitations.length === 1
               ? "invitation"
-              : "invitations"}{" "}
-            waiting
+              : "invitations"}
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {data.pendingInvitations.map((inv) => (
@@ -185,14 +192,14 @@ export default function HomePage() {
                     {inv.cardTitle}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Invited privately by {inv.invitedByName}
+                    Shared by {inv.invitedByName}
                   </p>
                 </div>
                 <Link
                   href={`/invite/${inv.token}`}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  Start Guided Setup
+                  Start Setup
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -201,7 +208,6 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Owner Review Alerts (Suggestions & Access Requests) */}
       {(data.pendingSuggestionCount > 0 ||
         data.openAccessRequests.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
@@ -210,9 +216,9 @@ export default function HomePage() {
             <span>
               <strong>Maintainer Inbox:</strong>{" "}
               {data.pendingSuggestionCount > 0 &&
-                `${data.pendingSuggestionCount} AI-suggested card improvement${data.pendingSuggestionCount > 1 ? "s" : ""} ready for your review. `}
+                `${data.pendingSuggestionCount} suggested card update${data.pendingSuggestionCount > 1 ? "s" : ""}. `}
               {data.openAccessRequests.length > 0 &&
-                `${data.openAccessRequests.length} coworker access request${data.openAccessRequests.length > 1 ? "s" : ""}.`}
+                `${data.openAccessRequests.length} access request${data.openAccessRequests.length > 1 ? "s" : ""}.`}
             </span>
           </div>
           {data.ownedCards[0] && (
@@ -220,13 +226,12 @@ export default function HomePage() {
               href={`/cards/${data.ownedCards[0].id}?tab=updates`}
               className="text-xs font-bold text-amber-900 underline hover:text-amber-700"
             >
-              Review on your card →
+              Review →
             </Link>
           )}
         </div>
       )}
 
-      {/* Cards Shared With Me */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -234,8 +239,7 @@ export default function HomePage() {
               Cards Shared With Me ({data.sharedCards.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Private departmental expertise you are authorized to activate and
-              query.
+              Team context and tool setups you are authorized to use.
             </p>
           </div>
           {data.sharedCards.length > 1 && (
@@ -243,15 +247,14 @@ export default function HomePage() {
               href="/ask"
               className="text-xs font-semibold text-indigo-600 hover:underline"
             >
-              Combine multiple cards in Q&A →
+              Combine cards in Q&amp;A →
             </Link>
           )}
         </div>
 
         {data.sharedCards.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            No shared cards accepted yet. Check pending invitations above or
-            create your own card to invite colleagues.
+            No shared cards accepted yet.
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -270,11 +273,11 @@ export default function HomePage() {
                       {card.department}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      v{card.version} • by {card.ownerName}
+                      v{card.version} • {card.ownerName}
                     </span>
                   </div>
 
-                  <Link href={`/cards/${card.id}`} className="group block mt-3">
+                  <Link href={`/cards/${card.id}`} className="group mt-3 block">
                     <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600">
                       {card.title}
                     </h3>
@@ -301,7 +304,7 @@ export default function HomePage() {
                       className="mt-4 block rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50"
                     >
                       <span className="font-semibold text-indigo-600">
-                        Try asking:{" "}
+                        Try:{" "}
                       </span>
                       “{card.exampleQuestions[0].question}”
                     </Link>
@@ -313,14 +316,13 @@ export default function HomePage() {
                     href={`/invite/${invitation.token}`}
                     className="text-xs font-medium text-slate-600 hover:text-indigo-600"
                   >
-                    Setup Checklist (
-                    {invitation.selectedPlatform.replace("_", " ")})
+                    Setup ({invitation.selectedPlatform.replace("_", " ")})
                   </Link>
                   <Link
                     href={`/cards/${card.id}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
                   >
-                    Open Card
+                    Open
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -330,7 +332,6 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Cards I Maintain */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -338,15 +339,14 @@ export default function HomePage() {
               Cards I Maintain ({data.ownedCards.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Expertise you packaged—manage private invitations, tool
-              connectors, and updates.
+              Manage invitations, tool connectors, and updates.
             </p>
           </div>
           <Link
             href="/cards/new"
             className="text-xs font-semibold text-indigo-600 hover:underline"
           >
-            + Create another card
+            + New card
           </Link>
         </div>
 
@@ -354,12 +354,11 @@ export default function HomePage() {
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
             <Sparkles className="mx-auto h-7 w-7 text-indigo-500" />
             <h3 className="mt-2 text-sm font-bold text-slate-900">
-              Turn what you know into your first Capability Card
+              Create your first Capability Card
             </h3>
             <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
-              Our plain-English AI interviewer helps you capture common coworker
-              questions, unwritten rules, and which tool connectors colleagues
-              should turn on—in about 3 minutes.
+              Chat in plain English for 3 minutes to share common questions,
+              rules, and tool connectors with coworkers.
             </p>
             <Link
               href="/cards/new"
@@ -384,12 +383,11 @@ export default function HomePage() {
                     {card.department} • Owner
                   </span>
                   <span className="text-xs font-medium text-slate-500">
-                    Version {card.version} • {card.concepts.length} Neo4j
-                    concepts
+                    v{card.version} • {card.concepts.length} concepts
                   </span>
                 </div>
 
-                <Link href={`/cards/${card.id}`} className="group block mt-3">
+                <Link href={`/cards/${card.id}`} className="group mt-3 block">
                   <h3 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600">
                     {card.title}
                   </h3>
@@ -415,7 +413,7 @@ export default function HomePage() {
                     href={`/cards/${card.id}?tab=updates`}
                     className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
-                    Suggestions & History
+                    Updates &amp; History
                   </Link>
                 </div>
               </div>
@@ -424,18 +422,16 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Safe Discoverable Card Stubs (Titles & Maintainers Only) */}
       {data.discoverableStubs.length > 0 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <div className="flex items-center gap-2">
             <Lock className="h-4 w-4 text-slate-500" />
             <h2 className="text-base font-bold text-slate-900">
-              Other Departmental Cards You Can Request Access To
+              Requestable Team Cards
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Card contents remain strictly private until the maintainer invites
-            you—only safe card titles and owners are shown here.
+            Contents stay private until the maintainer approves your invite.
           </p>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -458,7 +454,7 @@ export default function HomePage() {
                       {stub.title}
                     </div>
                     <div className="text-xs text-slate-500">
-                      Maintained by {stub.ownerName} • {stub.tagline}
+                      {stub.ownerName} • {stub.tagline}
                     </div>
                   </div>
                   <button

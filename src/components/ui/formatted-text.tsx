@@ -1,5 +1,14 @@
+/**
+ * @title Lightweight Markdown Renderer
+ * @notice Renders bold text, inline code, headings, and lists inside AI chat responses.
+ */
 import React from "react";
 
+/**
+ * @notice Parses bold (`**...**`) and inline code (`` `...` ``) spans within a line.
+ * @param text Raw line string.
+ * @return Array of rendered React nodes.
+ */
 function renderInline(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
@@ -24,6 +33,10 @@ function renderInline(text: string): React.ReactNode[] {
   });
 }
 
+/**
+ * @notice Formats multi-line markdown answers cleanly for interview and Q&A bubbles.
+ * @param props Raw markdown string (`text`).
+ */
 export function FormattedText({ text }: { text: string }) {
   const lines = text.split("\n");
   const elements: React.ReactNode[] = [];

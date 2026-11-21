@@ -1,3 +1,7 @@
+/**
+ * @title Card Improvement Suggestions API
+ * @notice Submits coworker suggestions and processes owner approval or dismissal actions.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -6,6 +10,11 @@ import {
 } from "@/lib/neo4j/graph-repository";
 import { UpdateSuggestion } from "@/lib/types";
 
+/**
+ * @notice Creates a new suggested improvement for a Capability Card.
+ * @param req Incoming JSON payload with `cardId`, `title`, and optional proposed nodes.
+ * @return Created `UpdateSuggestion` JSON response.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -43,6 +52,11 @@ export async function POST(req: Request) {
   return NextResponse.json({ suggestion: created }, { status: 201 });
 }
 
+/**
+ * @notice Approves or dismisses a pending suggestion (card owner only).
+ * @param req Incoming JSON payload containing `suggestionId` and `action`.
+ * @return Updated suggestion and optional new card version.
+ */
 export async function PATCH(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {

@@ -1,3 +1,7 @@
+/**
+ * @title Capability Card Interview Chat API
+ * @notice Streams a concise, plain-English interview to capture team context and tool connectors.
+ */
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -11,6 +15,11 @@ import { Department } from "@/lib/types";
 
 export const maxDuration = 45;
 
+/**
+ * @notice Streams the next conversational turn from the Capability Card Interviewer.
+ * @param req Incoming request containing chat `messages`, `department`, and selected tools.
+ * @return Streaming UIMessage response.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -29,22 +38,23 @@ export async function POST(req: Request) {
     ? body.selectedTools.join(", ")
     : "None selected yet";
 
-  const instructions = `You are the Workbase Capability Card Interviewer—a warm, sharp, plain-English interviewer helping ${user.name} (${user.role}, ${department}) package what they know into a shareable AI Capability Card for coworkers.
+  const instructions = `You are the Workbase Card Interviewer helping ${user.name} (${user.role}, ${department}) package how their team works into a shareable AI Capability Card.
 
-STRICT STYLE RULES:
-- Use clear, everyday language. Never use AI jargon like "RAG", "embeddings", "system prompt", or "vector graph".
-- Ask ONLY 1 or 2 focused follow-up questions at a time so the conversation feels effortless and natural.
-- Keep responses concise (2 to 4 short paragraphs or bullets max).
+STYLE RULES:
+- Use concise, plain everyday language. Avoid AI jargon like "RAG", "embeddings", or "vector graph".
+- Never use em-dashes in your replies. Use commas, periods, or colons instead.
+- Ask at most 1 or 2 short follow-up questions per turn.
+- Keep replies under 3 short paragraphs.
 
-YOUR GOAL ACROSS 2–4 TURNS:
-Help uncover four things for their ${department} Card:
-1. Core responsibilities & how things actually work (especially misconceptions people outside ${department} have).
-2. The top questions colleagues in other departments repeatedly ask them on Slack or in meetings.
-3. Unwritten company rules, caveats, approval limits, or "gotchas" that aren't obvious from raw files.
-4. Which workplace tool connectors coworkers should turn on in Claude Enterprise, ChatGPT, or Microsoft Copilot (currently selected: ${selectedTools}) and which specific folders, repos, spaces, or channels hold the real, current truth.
-${body.attachedDocsSummary ? `\nAttached notes/repos already provided by creator:\n${body.attachedDocsSummary}` : ""}
+GOAL ACROSS 2-3 TURNS:
+Uncover four practical details for their ${department} Card:
+1. Core systems or processes they own and common misconceptions outside ${department}.
+2. Questions coworkers in other teams ask them repeatedly on Slack.
+3. Unwritten rules, approval thresholds, or caveats not obvious from raw files.
+4. Which tool connectors coworkers should enable in Claude, ChatGPT, or Copilot (selected so far: ${selectedTools}) and which repos, folders, or channels hold the current truth.
+${body.attachedDocsSummary ? `\nAttached notes or repos:\n${body.attachedDocsSummary}` : ""}
 
-Once the creator has shared a solid picture (even after 1–2 detailed replies), briefly summarize the highlights you captured and let them know they can click **"Generate Card Preview"** anytime on the right—or keep chatting to add more detail.`;
+Once they share solid context, summarize the key points briefly and tell them they can click **"Generate Card Preview"** anytime.`;
 
   const result = streamText({
     model: getPrimaryChatModel(),

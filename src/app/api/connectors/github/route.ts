@@ -1,3 +1,7 @@
+/**
+ * @title GitHub Connector API
+ * @notice Handles user-scoped GitHub token binding, AI repo discovery, and recipient access checks.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -7,6 +11,11 @@ import {
 } from "@/lib/connectors/github";
 import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
 
+/**
+ * @notice Inspects connection status, discovers repos (`mode=discover`), or verifies repo access (`mode=check-repos`).
+ * @param req Incoming GET request with query parameters.
+ * @return Connection status, discovery results, or access verification payload.
+ */
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -54,6 +63,11 @@ export async function GET(req: Request) {
   });
 }
 
+/**
+ * @notice Connects or disconnects a user-scoped GitHub Personal Access Token.
+ * @param req Incoming POST request containing `action` and optional `token`.
+ * @return Updated GitHub connection state.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -76,7 +90,7 @@ export async function POST(req: Request) {
 
   if (!body.token?.trim()) {
     return NextResponse.json(
-      { error: "Please enter a valid GitHub Personal Access Token." },
+      { error: "Enter a valid GitHub Personal Access Token." },
       { status: 400 },
     );
   }

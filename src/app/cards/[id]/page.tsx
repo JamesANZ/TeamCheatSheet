@@ -1,3 +1,7 @@
+/**
+ * @title Capability Card Detail & Management Page
+ * @notice Displays card concepts, tool setup guides, private invitations, suggestion approvals, and version history.
+ */
 "use client";
 
 import { Suspense, use, useEffect, useState } from "react";
@@ -45,13 +49,21 @@ interface CardBundleResponse {
   accessRequests: AccessRequestItem[];
 }
 
+/**
+ * @notice Inner card view handling overview, setup guides, private sharing, and updates.
+ * @param props Card identifier (`id`).
+ */
 function CardDetailContent({ id }: { id: string }) {
   const { status: authStatus } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab =
     (searchParams.get("tab") as
-      "overview" | "setup" | "sharing" | "updates" | null) || "overview";
+      | "overview"
+      | "setup"
+      | "sharing"
+      | "updates"
+      | null) || "overview";
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "setup" | "sharing" | "updates"
@@ -67,17 +79,14 @@ function CardDetailContent({ id }: { id: string }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Sharing state
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviting, setInviting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Setup guide platform preview
   const [selectedPlatform, setSelectedPlatform] =
     useState<WorkAIPlatform>("claude_enterprise");
 
-  // Suggestion submission & owner inline editing
   const [sugTitle, setSugTitle] = useState("");
   const [sugReason, setSugReason] = useState("");
   const [sugSubmitted, setSugSubmitted] = useState(false);
@@ -188,7 +197,7 @@ function CardDetailContent({ id }: { id: string }) {
         reason: sugReason.trim() || "Suggested by an authorized card user.",
         suggestedQuestion: {
           question: sugTitle.trim(),
-          whyItMatters: sugReason.trim() || "Recurring colleague question.",
+          whyItMatters: sugReason.trim() || "Recurring coworker question.",
           investigationHint: "Check card concepts and connected tools.",
           conceptNames: [],
         },
@@ -265,7 +274,7 @@ function CardDetailContent({ id }: { id: string }) {
             >
               {requestSent
                 ? "Invitation Requested"
-                : `Request Invitation from ${forbiddenStub.ownerName}`}
+                : `Request Invite from ${forbiddenStub.ownerName}`}
             </button>
           </div>
         )}
@@ -279,7 +288,6 @@ function CardDetailContent({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      {/* Card Header */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -288,22 +296,18 @@ function CardDetailContent({ id }: { id: string }) {
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
               <Lock className="h-3 w-3" />
-              {isOwner ? "Owner Access" : "Authorized Recipient"}
+              {isOwner ? "Owner" : "Authorized"}
             </span>
-            <span className="text-xs text-slate-400">
-              Version {card.version}
-            </span>
+            <span className="text-xs text-slate-400">v{card.version}</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/ask?cardId=${card.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Ask Questions With This Card
-            </Link>
-          </div>
+          <Link
+            href={`/ask?cardId=${card.id}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Ask With This Card
+          </Link>
         </div>
 
         <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
@@ -320,12 +324,11 @@ function CardDetailContent({ id }: { id: string }) {
             {card.ownerRole})
           </span>
           <span>•</span>
-          <span>{card.concepts.length} Connected Neo4j Concepts</span>
+          <span>{card.concepts.length} Neo4j Concepts</span>
           <span>•</span>
-          <span>{card.toolConnectors.length} Recommended Tool Connectors</span>
+          <span>{card.toolConnectors.length} Tool Connectors</span>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           <button
             type="button"
@@ -336,7 +339,7 @@ function CardDetailContent({ id }: { id: string }) {
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            What This Card Covers
+            Overview
           </button>
           <button
             type="button"
@@ -347,7 +350,7 @@ function CardDetailContent({ id }: { id: string }) {
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            Setup for Claude, ChatGPT & Copilot
+            Setup for Claude, ChatGPT &amp; Copilot
           </button>
           {isOwner && (
             <button
@@ -360,7 +363,7 @@ function CardDetailContent({ id }: { id: string }) {
               }`}
             >
               <Users className="h-3.5 w-3.5" />
-              Private Sharing & Access (
+              Sharing &amp; Access (
               {invitations.filter((i) => i.status !== "revoked").length})
             </button>
           )}
@@ -374,7 +377,7 @@ function CardDetailContent({ id }: { id: string }) {
             }`}
           >
             <History className="h-3.5 w-3.5" />
-            Updates & History
+            Updates &amp; History
             {isOwner && pendingSuggestions.length > 0 && (
               <span className="rounded-full bg-amber-400 px-1.5 py-0.2 text-[10px] font-extrabold text-slate-900">
                 {pendingSuggestions.length}
@@ -384,17 +387,15 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* TAB 1: OVERVIEW */}
       {activeTab === "overview" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-7">
-            {/* Clickable Starter Questions */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-base font-bold text-slate-900">
-                Questions This Card Helps You Answer
+                Example Questions
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Click any question to investigate it right away:
+                Click any question to run it right away:
               </p>
               <div className="mt-4 space-y-2.5">
                 {card.exampleQuestions.map((eq) => (
@@ -417,17 +418,16 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
             </div>
 
-            {/* Connected Knowledge Concepts (Neo4j) */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center gap-2">
                 <Network className="h-4 w-4 text-indigo-600" />
                 <h2 className="text-base font-bold text-slate-900">
-                  Approved Knowledge & Connected Concepts
+                  Connected Concepts
                 </h2>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Verified by {card.ownerName}. Linked in Neo4j so your AI pulls
-                only relevant context.
+                Approved by {card.ownerName} and linked in Neo4j for focused AI
+                context.
               </p>
 
               <div className="mt-4 space-y-3">
@@ -452,7 +452,7 @@ function CardDetailContent({ id }: { id: string }) {
                             key={rel}
                             className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
                           >
-                            Connected to: {rel}
+                            Linked: {rel}
                           </span>
                         ))}
                       </div>
@@ -463,22 +463,19 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
           </div>
 
-          {/* Right Column: Tool Connectors, Rules & Boundaries */}
           <div className="space-y-6 lg:col-span-5">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-base font-bold text-slate-900">
-                Tool Connectors Used by This Card
+                Recommended Tool Connectors
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Tools {card.ownerName} recommends turning on in Claude
-                Enterprise, ChatGPT, or Copilot:
+                Enable in Claude, ChatGPT, or Copilot:
               </p>
 
               <div className="mt-4 space-y-3">
                 {card.toolConnectors.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No external tools needed—everything is self-contained inside
-                    this card.
+                    No external tools needed. All context is inside this card.
                   </p>
                 ) : (
                   card.toolConnectors.map((conn) => (
@@ -528,15 +525,12 @@ function CardDetailContent({ id }: { id: string }) {
                 onClick={() => setActiveTab("setup")}
                 className="mt-4 w-full rounded-xl border border-slate-300 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
-                See Step-by-Step Setup for Claude / ChatGPT / Copilot →
+                Setup Steps for Claude / ChatGPT / Copilot →
               </button>
             </div>
 
-            {/* Investigation Rules */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-base font-bold text-slate-900">
-                How Your AI Investigates With This Card
-              </h2>
+              <h2 className="text-base font-bold text-slate-900">Card Rules</h2>
               <div className="mt-3 space-y-2.5">
                 {card.rules.map((r) => (
                   <div
@@ -550,7 +544,7 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
 
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <strong>When to ask {card.ownerName} directly:</strong>{" "}
+                <strong>Ask {card.ownerName} directly for:</strong>{" "}
                 {card.outOfScope}
               </div>
             </div>
@@ -558,7 +552,7 @@ function CardDetailContent({ id }: { id: string }) {
             {card.referenceDocs.length > 0 && (
               <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="text-base font-bold text-slate-900">
-                  Included Reference Notes
+                  Reference Notes
                 </h2>
                 <div className="mt-3 space-y-2">
                   {card.referenceDocs.map((doc) => (
@@ -582,15 +576,13 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       )}
 
-      {/* TAB 2: SETUP FOR CLAUDE ENTERPRISE, CHATGPT & COPILOT */}
       {activeTab === "setup" && (
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h2 className="text-lg font-bold text-slate-900">
-            Guided Setup for Your Existing Work AI Assistant
+            Setup for Your Work AI Assistant
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Select your company AI tool below to see exact plain-English steps
-            for connecting the right tools and activating this card.
+            Pick your assistant for exact connector setup steps.
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -629,7 +621,7 @@ function CardDetailContent({ id }: { id: string }) {
                   </h3>
                   {conn.resources.length > 0 && (
                     <p className="mt-1 text-xs text-slate-600">
-                      Confirm you have access to:{" "}
+                      Verify access to:{" "}
                       <strong>{conn.resources.join(", ")}</strong>
                     </p>
                   )}
@@ -646,25 +638,23 @@ function CardDetailContent({ id }: { id: string }) {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Ready to ask a question right now?
+                Ready to ask a question?
               </div>
               <p className="text-xs text-slate-600">
-                Open the Q&A workspace to use this card immediately or copy your
-                personal MCP URL.
+                Open Q&amp;A to query this card or copy your personal MCP URL.
               </p>
             </div>
             <Link
               href={`/ask?cardId=${card.id}`}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
             >
-              Open Q&A & MCP Sync
+              Open Q&amp;A &amp; MCP Sync
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
       )}
 
-      {/* TAB 3: PRIVATE SHARING & ACCESS CONTROL (OWNER) */}
       {activeTab === "sharing" && isOwner && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
@@ -672,19 +662,18 @@ function CardDetailContent({ id }: { id: string }) {
               <div className="flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-indigo-600" />
                 <h2 className="text-base font-bold text-slate-900">
-                  Invite a Coworker Privately
+                  Invite a Coworker
                 </h2>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Only invited colleagues who verify their work email can open
-                this card. Inviting someone never grants backdoor access to your
-                underlying GitHub or Drive permissions.
+                Private by default. Never bypasses underlying GitHub or Drive
+                permissions.
               </p>
 
               <form onSubmit={handleSendInvite} className="mt-4 space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Coworker Work Email
+                    Work Email
                   </label>
                   <input
                     type="email"
@@ -712,18 +701,15 @@ function CardDetailContent({ id }: { id: string }) {
                   disabled={inviting}
                   className="w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  {inviting
-                    ? "Creating Private Invite..."
-                    : "Create Private Invitation"}
+                  {inviting ? "Sending..." : "Send Private Invite"}
                 </button>
               </form>
             </div>
 
-            {/* Incoming Access Requests */}
             {accessRequests.length > 0 && (
               <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-6">
                 <h3 className="text-sm font-bold text-amber-950">
-                  Incoming Access Requests ({accessRequests.length})
+                  Access Requests ({accessRequests.length})
                 </h3>
                 <div className="mt-3 space-y-2.5">
                   {accessRequests.map((reqItem) => (
@@ -752,7 +738,7 @@ function CardDetailContent({ id }: { id: string }) {
                           }}
                           className="mt-2 rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white"
                         >
-                          Approve & Invite
+                          Approve &amp; Invite
                         </button>
                       )}
                     </div>
@@ -764,12 +750,12 @@ function CardDetailContent({ id }: { id: string }) {
 
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
             <h2 className="text-base font-bold text-slate-900">
-              Invited Colleagues & Access Status ({invitations.length})
+              Invited Colleagues ({invitations.length})
             </h2>
             <div className="mt-4 space-y-3">
               {invitations.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  Nobody invited yet—this card is currently visible only to you.
+                  Nobody invited yet. Visible only to you.
                 </p>
               ) : (
                 invitations.map((inv) => {
@@ -800,7 +786,7 @@ function CardDetailContent({ id }: { id: string }) {
                           </span>
                         </div>
                         <div className="text-xs text-slate-500">
-                          {inv.invitedEmail} • AI Tool:{" "}
+                          {inv.invitedEmail} •{" "}
                           {inv.selectedPlatform.replace("_", " ")}
                         </div>
                       </div>
@@ -817,9 +803,7 @@ function CardDetailContent({ id }: { id: string }) {
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
-                            {copiedId === inv.id
-                              ? "Copied"
-                              : "Copy Invite Link"}
+                            {copiedId === inv.id ? "Copied" : "Copy Link"}
                           </button>
                           <button
                             type="button"
@@ -840,22 +824,19 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       )}
 
-      {/* TAB 4: LIVING UPDATES, SUGGESTIONS & VERSION HISTORY */}
       {activeTab === "updates" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-7">
-            {/* Maintainer Suggested Improvements Inbox */}
             {isOwner && (
               <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">
-                      Suggested Card Improvements ({pendingSuggestions.length})
+                      Suggested Updates ({pendingSuggestions.length})
                     </h2>
                     <p className="text-xs text-slate-500">
-                      New recurring coworker questions or missing details
-                      spotted during real usage. Nothing changes without your
-                      approval.
+                      Spotted from recurring coworker questions. Nothing changes
+                      without your approval.
                     </p>
                   </div>
                   <button
@@ -874,7 +855,7 @@ function CardDetailContent({ id }: { id: string }) {
                     className="mt-4 space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"
                   >
                     <div className="text-xs font-bold text-indigo-900">
-                      Edit Card Summary & Scope (Publishes v{card.version + 1})
+                      Edit Summary &amp; Scope (Publishes v{card.version + 1})
                     </div>
                     <input
                       type="text"
@@ -899,14 +880,14 @@ function CardDetailContent({ id }: { id: string }) {
                       type="text"
                       value={changeNote}
                       onChange={(e) => setChangeNote(e.target.value)}
-                      placeholder="Short version note (e.g. Updated Q4 partner escalation rules)"
+                      placeholder="Version note (e.g. Updated Q4 escalation rules)"
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                     />
                     <button
                       type="submit"
                       className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white"
                     >
-                      Save & Publish Version {card.version + 1}
+                      Save Version {card.version + 1}
                     </button>
                   </form>
                 )}
@@ -914,8 +895,7 @@ function CardDetailContent({ id }: { id: string }) {
                 <div className="mt-4 space-y-3">
                   {pendingSuggestions.length === 0 ? (
                     <div className="rounded-2xl bg-slate-50 p-4 text-xs text-slate-500">
-                      All caught up—no pending improvement suggestions right
-                      now.
+                      No pending suggestions.
                     </div>
                   ) : (
                     pendingSuggestions.map((sug) => (
@@ -932,7 +912,7 @@ function CardDetailContent({ id }: { id: string }) {
                         {sug.suggestedConcept && (
                           <div className="mt-2 rounded-xl bg-white p-3 text-xs">
                             <strong>Proposed Concept:</strong>{" "}
-                            {sug.suggestedConcept.name} —{" "}
+                            {sug.suggestedConcept.name}:{" "}
                             {sug.suggestedConcept.summary}
                           </div>
                         )}
@@ -945,7 +925,7 @@ function CardDetailContent({ id }: { id: string }) {
                             className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Approve & Add to Card
+                            Approve
                           </button>
                           <button
                             type="button"
@@ -965,10 +945,9 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
             )}
 
-            {/* Suggest a Missing Question / Update (Available to Recipients too) */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-base font-bold text-slate-900">
-                Suggest a Missing Question or Update for {card.ownerName}
+                Suggest an Update for {card.ownerName}
               </h2>
               <form
                 onSubmit={handleSubmitSuggestion}
@@ -979,7 +958,7 @@ function CardDetailContent({ id }: { id: string }) {
                   required
                   value={sugTitle}
                   onChange={(e) => setSugTitle(e.target.value)}
-                  placeholder="Question or topic to add (e.g. How are emergency contract pauses triggered?)"
+                  placeholder="Question or topic to add"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                 />
                 <input
@@ -993,24 +972,23 @@ function CardDetailContent({ id }: { id: string }) {
                   type="submit"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                 >
-                  Send Suggestion to Maintainer
+                  Send Suggestion
                 </button>
                 {sugSubmitted && (
                   <p className="text-xs font-semibold text-emerald-700">
-                    Suggestion sent to {card.ownerName}&apos;s review inbox!
+                    Sent to {card.ownerName}&apos;s inbox.
                   </p>
                 )}
               </form>
             </div>
           </div>
 
-          {/* Right Column: Immutable Version History */}
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
             <h2 className="text-base font-bold text-slate-900">
               Version History ({versions.length})
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Every approved change is recorded so updates are traceable.
+              Every approved update is recorded.
             </p>
             <div className="mt-4 space-y-3">
               {versions.map((ver) => (
@@ -1020,7 +998,7 @@ function CardDetailContent({ id }: { id: string }) {
                 >
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-800">
-                      Version {ver.version}
+                      v{ver.version}
                     </span>
                     <span className="text-slate-400">
                       {new Date(ver.createdAt).toLocaleDateString()}
@@ -1030,8 +1008,8 @@ function CardDetailContent({ id }: { id: string }) {
                     {ver.changeSummary}
                   </p>
                   <div className="mt-1.5 text-[11px] text-slate-500">
-                    Approved by {ver.authorName} • {ver.snapshot.conceptsCount}{" "}
-                    concepts • {ver.snapshot.connectorsCount} connectors
+                    {ver.authorName} • {ver.snapshot.conceptsCount} concepts •{" "}
+                    {ver.snapshot.connectorsCount} connectors
                   </div>
                 </div>
               ))}
@@ -1043,6 +1021,10 @@ function CardDetailContent({ id }: { id: string }) {
   );
 }
 
+/**
+ * @notice Route entry point wrapped in `Suspense` for search param access.
+ * @param props Dynamic route params containing card `id`.
+ */
 export default function CardDetailPage({
   params,
 }: {
@@ -1053,7 +1035,7 @@ export default function CardDetailPage({
     <Suspense
       fallback={
         <div className="p-12 text-center text-sm text-slate-500">
-          Loading Capability Card...
+          Loading Card...
         </div>
       }
     >

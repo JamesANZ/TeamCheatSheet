@@ -1,3 +1,7 @@
+/**
+ * @title Conversational AI Card Studio Page
+ * @notice Guides employees through a plain-English interview, tool connector selection, and human-reviewed publishing.
+ */
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -61,6 +65,9 @@ interface DraftCard {
   toolConnectors: DraftConnector[];
 }
 
+/**
+ * @notice Interactive two-column studio for creating and approving Capability Cards.
+ */
 export default function CreateCardPage() {
   const { status } = useSession();
   const router = useRouter();
@@ -71,7 +78,6 @@ export default function CreateCardPage() {
   );
   const [chatInput, setChatInput] = useState("");
 
-  // Selected Tool Connectors before/during extraction
   const [selectedConnectors, setSelectedConnectors] = useState<
     DraftConnector[]
   >([
@@ -81,11 +87,10 @@ export default function CreateCardPage() {
       requirement: "optional",
       resources: [],
       whyNeeded:
-        "Connect in Claude Enterprise, ChatGPT, or Copilot to verify live repository files.",
+        "Connect in Claude, ChatGPT, or Copilot to verify live repository files.",
     },
   ]);
 
-  // Reference documents / pasted notes
   const [docs, setDocs] = useState<
     Array<{
       title: string;
@@ -96,7 +101,6 @@ export default function CreateCardPage() {
   const [newDocTitle, setNewDocTitle] = useState("");
   const [newDocContent, setNewDocContent] = useState("");
 
-  // Optional Live GitHub Discovery
   const [ghTokenInput, setGhTokenInput] = useState("");
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
@@ -119,7 +123,6 @@ export default function CreateCardPage() {
     } | null;
   } | null>(null);
 
-  // Generated Draft Preview & Publishing
   const [extracting, setExtracting] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [draft, setDraft] = useState<DraftCard | null>(null);
@@ -150,7 +153,6 @@ export default function CreateCardPage() {
       .catch(() => {});
   }, []);
 
-  // Update suggested tools when switching department template (if draft not created yet)
   const handleSelectDepartment = (dept: Department) => {
     setDepartment(dept);
     const tmpl = DEPARTMENT_TEMPLATES.find((t) => t.department === dept);
@@ -387,22 +389,21 @@ export default function CreateCardPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      {/* Header & Department Picker */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600">
               <Sparkles className="h-4 w-4" />
-              AI-Assisted Capability Card Studio
+              Capability Card Studio
             </span>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Package Your Expertise Into a Shareable Card
+              Create a Shareable Capability Card
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Explain your work in plain English and select any tool connectors
-              coworkers should enable in{" "}
-              <strong>Claude Enterprise, ChatGPT, or Copilot</strong>. Nothing
-              is shared until you review and approve the card.
+              Explain how your team works in plain English and pick which tools
+              coworkers should connect in{" "}
+              <strong>Claude, ChatGPT, or Copilot</strong>. Nothing is shared
+              until you approve the preview.
             </p>
           </div>
           <button
@@ -416,7 +417,7 @@ export default function CreateCardPage() {
             {extracting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Building Card & Neo4j Concepts...
+                Building Preview...
               </>
             ) : (
               <>
@@ -451,9 +452,7 @@ export default function CreateCardPage() {
         </div>
       )}
 
-      {/* Main 2-Column Workspace */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Column: Interview, Tool Connectors & Optional Docs */}
         <div className="flex flex-col rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
           <div className="flex border-b border-slate-200 px-4 pt-3">
             <button
@@ -465,7 +464,7 @@ export default function CreateCardPage() {
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              1. Plain-English Interview
+              1. Interview
             </button>
             <button
               type="button"
@@ -487,18 +486,16 @@ export default function CreateCardPage() {
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              3. Optional Notes & Docs ({docs.length})
+              3. Notes &amp; Docs ({docs.length})
             </button>
           </div>
 
-          {/* Tab 1: AI Interview */}
           {leftTab === "interview" && (
             <div className="flex h-[560px] flex-col justify-between p-5">
               <div className="space-y-4 overflow-y-auto pr-2">
-                {/* Opening AI prompt */}
                 <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
                   <div className="text-xs font-bold text-indigo-900">
-                    AI Card Interviewer ({department})
+                    AI Interviewer ({department})
                   </div>
                   <p className="mt-1 text-sm leading-relaxed text-slate-700">
                     {activeTemplate.starterInterviewPrompt}
@@ -555,7 +552,7 @@ export default function CreateCardPage() {
                 {(chatStatus === "submitted" || chatStatus === "streaming") && (
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                    AI Interviewer is thinking...
+                    Thinking...
                   </div>
                 )}
               </div>
@@ -574,7 +571,7 @@ export default function CreateCardPage() {
                     rows={2}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Explain what your team owns, common questions colleagues ask, unwritten rules, and which folders/repos hold the real answers..."
+                    placeholder="Share what your team owns, common coworker questions, unwritten rules, and key repos or folders..."
                     className="flex-1 resize-none rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                   />
                   <button
@@ -589,19 +586,15 @@ export default function CreateCardPage() {
             </div>
           )}
 
-          {/* Tab 2: Tool Connectors & Live GitHub Discovery */}
           {leftTab === "tools" && (
             <div className="max-h-[560px] space-y-5 overflow-y-auto p-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Which tools should coworkers connect to Claude Enterprise,
-                  ChatGPT, or Copilot?
+                  Recommended Tool Connectors
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Tool connectors are optional—your card still works without
-                  them—but selecting the right connectors tells recipients
-                  exactly what to enable in their work AI and which folders,
-                  repos, or channels matter.
+                  Optional. Tells recipients which connectors and folders or
+                  repos to enable in Claude, ChatGPT, or Copilot.
                 </p>
               </div>
 
@@ -640,11 +633,10 @@ export default function CreateCardPage() {
                 )}
               </div>
 
-              {/* Configure Selected Connectors */}
               {selectedConnectors.length > 0 && (
                 <div className="space-y-3 border-t border-slate-100 pt-4">
                   <div className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                    Configure Selected Tool Details
+                    Selected Connector Details
                   </div>
                   {selectedConnectors.map((conn, idx) => {
                     const meta = TOOL_CONNECTOR_CATALOG[conn.toolKey];
@@ -664,7 +656,8 @@ export default function CreateCardPage() {
                             value={conn.requirement}
                             onChange={(e) => {
                               const val = e.target.value as
-                                "required" | "optional";
+                                | "required"
+                                | "optional";
                               setSelectedConnectors((prev) =>
                                 prev.map((c, i) =>
                                   i === idx ? { ...c, requirement: val } : c,
@@ -673,8 +666,8 @@ export default function CreateCardPage() {
                             }}
                             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
                           >
-                            <option value="optional">Optional Connector</option>
-                            <option value="required">Required Connector</option>
+                            <option value="optional">Optional</option>
+                            <option value="required">Required</option>
                           </select>
                         </div>
 
@@ -703,7 +696,7 @@ export default function CreateCardPage() {
 
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-600">
-                            Why should a coworker connect this?
+                            Why connect this?
                           </label>
                           <input
                             type="text"
@@ -725,12 +718,11 @@ export default function CreateCardPage() {
                 </div>
               )}
 
-              {/* Optional Live AI GitHub Discovery */}
               <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
                     <GitBranch className="h-4 w-4" />
-                    Optional AI-Assisted GitHub Discovery
+                    Live GitHub Discovery
                   </div>
                   {ghConnected && (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -739,9 +731,8 @@ export default function CreateCardPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Let Workbase scan a GitHub org/repo (or your connected private
-                  repos) and suggest which repositories and starter questions to
-                  include on your card.
+                  Scan a GitHub org or repo to auto-suggest repositories and
+                  starter questions.
                 </p>
 
                 {!ghConnected && (
@@ -770,8 +761,8 @@ export default function CreateCardPage() {
                     onChange={(e) => setGhSearchOwner(e.target.value)}
                     placeholder={
                       ghConnected
-                        ? "Leave blank for your repos, or enter org/user (e.g. OpenZeppelin)"
-                        : "Enter GitHub org or owner/repo (e.g. OpenZeppelin)"
+                        ? "Blank for your repos, or enter org/user (e.g. OpenZeppelin)"
+                        : "GitHub org or owner/repo (e.g. OpenZeppelin)"
                     }
                     className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
                   />
@@ -786,7 +777,7 @@ export default function CreateCardPage() {
                     ) : (
                       <Search className="h-3.5 w-3.5" />
                     )}
-                    Scan with AI
+                    Scan
                   </button>
                 </div>
 
@@ -819,7 +810,7 @@ export default function CreateCardPage() {
                             }
                             className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
                           >
-                            + Include
+                            + Add
                           </button>
                         </div>
                       ),
@@ -830,23 +821,21 @@ export default function CreateCardPage() {
             </div>
           )}
 
-          {/* Tab 3: Optional Notes & Reference Docs */}
           {leftTab === "docs" && (
             <div className="max-h-[560px] space-y-4 overflow-y-auto p-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Attach Reference Notes, Policies, or Playbooks (Optional)
+                  Reference Notes or Policies (Optional)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Anything you include here is distilled into your card and made
-                  available to coworkers you privately invite—even if they do
-                  not connect external tools.
+                  Embedded directly into your card so invited coworkers get
+                  answers even without external tool connections.
                 </p>
               </div>
 
               <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
                 <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700">
-                  <span>Upload a .md, .txt, or policy text file</span>
+                  <span>Upload .md, .txt, .csv, or .json</span>
                   <input
                     type="file"
                     accept=".txt,.md,.csv,.json"
@@ -861,14 +850,14 @@ export default function CreateCardPage() {
                   type="text"
                   value={newDocTitle}
                   onChange={(e) => setNewDocTitle(e.target.value)}
-                  placeholder="Document or note title (e.g. Standard Partner Redline Rules)"
+                  placeholder="Note title (e.g. Partner Redline Rules)"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                 />
                 <textarea
                   rows={4}
                   value={newDocContent}
                   onChange={(e) => setNewDocContent(e.target.value)}
-                  placeholder="Paste key guidelines, thresholds, FAQs, or unwritten rules..."
+                  placeholder="Paste guidelines, thresholds, FAQs, or rules..."
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                 />
                 <button
@@ -878,7 +867,7 @@ export default function CreateCardPage() {
                   className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add Reference Note
+                  Add Note
                 </button>
               </div>
 
@@ -896,7 +885,7 @@ export default function CreateCardPage() {
                             {d.title}
                           </div>
                           <div className="text-slate-500">
-                            {d.content.length} characters
+                            {d.content.length} chars
                           </div>
                         </div>
                       </div>
@@ -917,7 +906,6 @@ export default function CreateCardPage() {
           )}
         </div>
 
-        {/* Right Column: Human Review & Neo4j Card Preview */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
           {!draft ? (
             <div className="flex h-full min-h-[420px] flex-col items-center justify-center text-center">
@@ -925,13 +913,12 @@ export default function CreateCardPage() {
                 <Network className="h-6 w-6" />
               </div>
               <h3 className="mt-4 text-base font-bold text-slate-900">
-                Card Preview & Human Approval
+                Card Preview &amp; Approval
               </h3>
               <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
-                Chat with the AI Interviewer on the left (or paste notes), pick
-                any recommended tool connectors, then click{" "}
-                <strong>Generate Card Preview</strong>. You stay in 100% control
-                of what gets included before publishing.
+                Chat on the left or paste notes, choose tool connectors, then
+                click <strong>Generate Card Preview</strong> to review and edit
+                before publishing.
               </p>
             </div>
           ) : (
@@ -939,10 +926,10 @@ export default function CreateCardPage() {
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
                   <span className="text-[11px] font-bold tracking-wider text-indigo-600 uppercase">
-                    Review Draft Before Publishing
+                    Draft Preview
                   </span>
                   <h3 className="text-base font-bold text-slate-900">
-                    Approve Your Capability Card
+                    Review &amp; Approve Card
                   </h3>
                 </div>
                 <button
@@ -956,7 +943,7 @@ export default function CreateCardPage() {
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
-                  Approve & Publish
+                  Approve &amp; Publish
                 </button>
               </div>
 
@@ -977,7 +964,7 @@ export default function CreateCardPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Plain-English Summary
+                    Summary
                   </label>
                   <textarea
                     rows={3}
@@ -991,7 +978,7 @@ export default function CreateCardPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Internal Discovery Setting
+                    Visibility
                   </label>
                   <select
                     value={draft.visibility}
@@ -999,27 +986,26 @@ export default function CreateCardPage() {
                       setDraft({
                         ...draft,
                         visibility: e.target.value as
-                          "private" | "org_stub_requestable",
+                          | "private"
+                          | "org_stub_requestable",
                       })
                     }
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
                     <option value="private">
-                      Strictly Invisible (Invite-only, hidden from everyone
-                      else)
+                      Invite-Only (Hidden from uninvited coworkers)
                     </option>
                     <option value="org_stub_requestable">
-                      Private Content, Requestable Title (Coworkers can see
-                      title & owner to request invite)
+                      Requestable Title (Private content, visible title &amp;
+                      owner)
                     </option>
                   </select>
                 </div>
               </div>
 
-              {/* Extracted Neo4j Concepts */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-800">
-                  Connected Concepts Mapped for Neo4j ({draft.concepts.length})
+                  Connected Concepts ({draft.concepts.length})
                 </div>
                 {draft.concepts.map((c, idx) => (
                   <div
@@ -1078,11 +1064,9 @@ export default function CreateCardPage() {
                 ))}
               </div>
 
-              {/* Starter Questions */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-800">
-                  Starter Questions for Coworkers (
-                  {draft.exampleQuestions.length})
+                  Starter Questions ({draft.exampleQuestions.length})
                 </div>
                 {draft.exampleQuestions.map((eq, idx) => (
                   <div
@@ -1117,10 +1101,9 @@ export default function CreateCardPage() {
                 ))}
               </div>
 
-              {/* Tool Connectors Summary */}
               <div className="space-y-1.5">
                 <div className="text-xs font-bold text-slate-800">
-                  Included Tool Connector Guides ({draft.toolConnectors.length})
+                  Tool Connectors ({draft.toolConnectors.length})
                 </div>
                 {draft.toolConnectors.map((tc, i) => (
                   <div

@@ -1,3 +1,8 @@
+/**
+ * @title AI Model & Vector Embedding Provider
+ * @notice Centralizes LLM selection and 1536-dimension vector embeddings for Neo4j lookups.
+ * @dev Falls back gracefully across Google Gemini, xAI, OpenAI, and Anthropic based on configured keys.
+ */
 import { anthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
@@ -6,6 +11,10 @@ import { embed, embedMany } from "ai";
 
 export const EMBEDDING_DIMENSIONS = 1536;
 
+/**
+ * @notice Returns the primary conversational model for interviews and grounded Q&A.
+ * @return Configured Vercel AI SDK language model instance.
+ */
 export function getPrimaryChatModel() {
   if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return google("gemini-2.5-flash");
@@ -19,6 +28,10 @@ export function getPrimaryChatModel() {
   return anthropic("claude-sonnet-5-5");
 }
 
+/**
+ * @notice Returns a low-latency model for structured JSON extraction and repo classification.
+ * @return Configured Vercel AI SDK language model instance.
+ */
 export function getFastStructuredModel() {
   if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return google("gemini-2.5-flash");
@@ -33,8 +46,10 @@ export function getFastStructuredModel() {
 }
 
 /**
- * Deterministic fallback vector only used if network/API is unreachable,
- * ensuring Neo4j vector dimensions (1536) always remain consistent.
+ * @notice Deterministic local hash vector used only when external embedding APIs are unreachable.
+ * @dev Preserves strict 1536-dimension compatibility with Neo4j vector indexes.
+ * @param text Input text to hash into a normalized vector.
+ * @return Normalized 1536-dimensional number array.
  */
 function fallbackHashEmbedding(text: string): number[] {
   const vec = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
@@ -57,6 +72,11 @@ function fallbackHashEmbedding(text: string): number[] {
   return vec.map((v) => v / norm);
 }
 
+/**
+ * @notice Generates a 1536-dimension semantic embedding for a single string.
+ * @param value Input text to embed.
+ * @return 1536-dimension embedding vector.
+ */
 export async function embedText(value: string): Promise<number[]> {
   if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     try {
@@ -67,7 +87,7 @@ export async function embedText(value: string): Promise<number[]> {
       });
       return embedding;
     } catch {
-      // fall through
+      // Fall through to next provider
     }
   }
 
@@ -80,13 +100,18 @@ export async function embedText(value: string): Promise<number[]> {
       });
       return embedding;
     } catch {
-      // fall through
+      // Fall through to deterministic fallback
     }
   }
 
   return fallbackHashEmbedding(value);
 }
 
+/**
+ * @notice Generates 1536-dimension semantic embeddings for a batch of strings.
+ * @param values Array of strings to embed.
+ * @return Array of 1536-dimension embedding vectors.
+ */
 export async function embedTexts(values: string[]): Promise<number[][]> {
   if (values.length === 0) return [];
 
@@ -99,7 +124,7 @@ export async function embedTexts(values: string[]): Promise<number[][]> {
       });
       return embeddings;
     } catch {
-      // fall through
+      // Fall through to next provider
     }
   }
 
@@ -112,13 +137,19 @@ export async function embedTexts(values: string[]): Promise<number[][]> {
       });
       return embeddings;
     } catch {
-      // fall through
+      // Fall through to deterministic fallback
     }
   }
 
   return values.map(fallbackHashEmbedding);
 }
 
+/**
+ * @notice Computes cosine similarity between two equal-length vectors.
+ * @param a First vector.
+ * @param b Second vector.
+ * @return Similarity score in [-1, 1], or 0 when undefined.
+ */
 export function cosineSim(a?: number[], b?: number[]): number {
   if (!a || !b || a.length === 0 || a.length !== b.length) return 0;
   let dot = 0;

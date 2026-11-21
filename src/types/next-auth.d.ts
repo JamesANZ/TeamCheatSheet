@@ -1,3 +1,7 @@
+/**
+ * @title NextAuth Type Augmentations
+ * @notice Extends `Session`, `User`, and `JWT` interfaces with Workbase department, role, and GitHub state.
+ */
 import "next-auth";
 import { Department } from "@/lib/types";
 

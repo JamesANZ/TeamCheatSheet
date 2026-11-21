@@ -1,3 +1,8 @@
+/**
+ * @title Neo4j Schema & Vector Index Initializer
+ * @notice Creates uniqueness constraints and the 1536-dim concept vector index on Neo4j Aura.
+ * @dev Safe to run repeatedly (`IF NOT EXISTS`). Falls back gracefully if Aura is still provisioning.
+ */
 import neo4j from "neo4j-driver";
 
 const uri = process.env.NEO4J_URI;
@@ -36,14 +41,14 @@ try {
       console.log("Applied:", cypher.slice(0, 72) + "...");
     }
     console.log(
-      `Neo4j Aura schema & vector index initialized on database "${database}".`,
+      `Neo4j Aura schema and vector index initialized on database "${database}".`,
     );
   } finally {
     await session.close();
   }
 } catch (err) {
   console.warn(
-    "Neo4j Aura is not reachable yet (instance may still be provisioning at console.neo4j.io):",
+    "Neo4j Aura is not reachable yet (instance may still be provisioning):",
     err.message,
   );
   console.log(

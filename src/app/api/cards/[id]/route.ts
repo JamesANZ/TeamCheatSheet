@@ -1,3 +1,7 @@
+/**
+ * @title Single Capability Card API
+ * @notice Enforces graph-level read permissions and handles versioned owner edits.
+ */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
@@ -7,6 +11,12 @@ import {
 } from "@/lib/neo4j/graph-repository";
 import { CapabilityCard } from "@/lib/types";
 
+/**
+ * @notice Loads a single Capability Card if the signed-in user is the owner or an accepted invitee.
+ * @param _req Incoming request.
+ * @param context Route params containing card `id` or `slug`.
+ * @return Authorized card bundle or 403/404 response.
+ */
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> },
@@ -36,7 +46,7 @@ export async function GET(
     return NextResponse.json(
       {
         error:
-          "This Capability Card is private. Ask the card owner for an invitation to view its contents.",
+          "This Capability Card is private. Request an invitation from the card owner to view it.",
         stub:
           access.card.visibility === "org_stub_requestable"
             ? {
@@ -69,6 +79,12 @@ export async function GET(
   });
 }
 
+/**
+ * @notice Applies owner edits to a Capability Card and records a new version snapshot.
+ * @param req Incoming JSON request with `changeSummary` and `patch`.
+ * @param context Route params containing card `id`.
+ * @return Updated `CapabilityCard` JSON response.
+ */
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> },

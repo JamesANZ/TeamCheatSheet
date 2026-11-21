@@ -1,3 +1,8 @@
+/**
+ * @title GitHub Live Discovery & Permission Checker
+ * @notice Scans repositories during Card creation and verifies recipient-scoped Read access.
+ * @dev Never uses a card owner's token on behalf of a recipient.
+ */
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getFastStructuredModel } from "@/lib/ai/models";
@@ -13,6 +18,11 @@ interface GitHubRepoSummary {
   readmeExcerpt?: string;
 }
 
+/**
+ * @notice Builds standard GitHub REST API headers with an optional user token.
+ * @param token Optional user-scoped GitHub OAuth or personal access token.
+ * @return HTTP header map.
+ */
 function ghHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -24,6 +34,11 @@ function ghHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
+/**
+ * @notice Validates a GitHub personal access token or OAuth token against `/user`.
+ * @param token User-provided GitHub token.
+ * @return Validation status and GitHub login handle when valid.
+ */
 export async function verifyGitHubToken(token: string): Promise<{
   valid: boolean;
   username?: string;
@@ -51,6 +66,11 @@ export async function verifyGitHubToken(token: string): Promise<{
   }
 }
 
+/**
+ * @notice Discovers candidate GitHub repositories and generates plain-English card suggestions.
+ * @param options User token, optional org/repo filter, and interview context.
+ * @return Discovered repository metadata plus AI recommendations.
+ */
 export async function discoverGitHubRepositories(options: {
   userToken?: string;
   ownerOrOrgQuery?: string;
@@ -144,8 +164,8 @@ export async function discoverGitHubRepositories(options: {
           summaryNote: z.string(),
         }),
       }),
-      prompt: `You are helping an employee build an AI Capability Card so their coworkers know which GitHub repositories matter and what questions they can ask.
-Context shared by creator so far: ${options.domainContext || "General engineering & architecture expertise"}
+      prompt: `You are helping an employee build an AI Capability Card so coworkers know which GitHub repos matter and what questions they can ask.
+Context shared so far: ${options.domainContext || "General engineering and architecture context"}
 
 Discovered GitHub repositories:
 ${repos
@@ -155,7 +175,7 @@ ${repos
   )
   .join("\n\n")}
 
-Identify which repositories look most useful to include on the Capability Card, explain in plain language why each matters, and suggest 1-2 realistic questions a non-technical coworker might ask that this repo helps answer.`,
+Pick the most useful repos for the Capability Card, explain briefly why each matters, and suggest 1-2 questions a coworker might ask.`,
     });
 
     return {
@@ -170,6 +190,11 @@ Identify which repositories look most useful to include on the Capability Card, 
   }
 }
 
+/**
+ * @notice Verifies whether the signed-in recipient has Read access to each listed GitHub repo.
+ * @param options Repository `owner/repo` list and optional recipient GitHub token.
+ * @return Per-repository access check results and optional README snippets.
+ */
 export async function checkRecipientRepoPermissions(options: {
   repos: string[];
   userToken?: string;
@@ -208,8 +233,8 @@ export async function checkRecipientRepoPermissions(options: {
             repo,
             accessible: false,
             reason: options.userToken
-              ? `Your connected GitHub account does not currently have Read permission to ${repo}.`
-              : `Private or internal repository (${repo})—connect your work GitHub account or request Read access to inspect live code.`,
+              ? `Your connected GitHub account does not have Read access to ${repo}.`
+              : `Private repository (${repo}). Connect your work GitHub account or request Read access to inspect live code.`,
           };
         }
 

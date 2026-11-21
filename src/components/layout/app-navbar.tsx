@@ -1,3 +1,7 @@
+/**
+ * @title Top Navigation Bar
+ * @notice Displays workspace navigation, Neo4j Aura sync status, and quick persona switching.
+ */
 "use client";
 
 import Link from "next/link";
@@ -49,6 +53,9 @@ const QUICK_SWITCH_USERS = [
   },
 ];
 
+/**
+ * @notice Sticky workspace navigation bar hidden on `/login`.
+ */
 export function AppNavbar() {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -68,6 +75,9 @@ export function AppNavbar() {
     return null;
   }
 
+  /**
+   * @notice Triggers an on-demand graph synchronization to Neo4j Aura.
+   */
   const handleSyncNeo4j = async () => {
     setSyncingNeo4j(true);
     try {
@@ -81,8 +91,8 @@ export function AppNavbar() {
 
   const navItems = [
     { href: "/", label: "My Cards", icon: Layers },
-    { href: "/cards/new", label: "Create a Card", icon: PlusCircle },
-    { href: "/ask", label: "Ask & Combine Cards", icon: MessageSquareText },
+    { href: "/cards/new", label: "Create Card", icon: PlusCircle },
+    { href: "/ask", label: "Ask & Combine", icon: MessageSquareText },
   ];
 
   return (
@@ -138,8 +148,8 @@ export function AppNavbar() {
               disabled={syncingNeo4j}
               title={
                 neo4jOnline
-                  ? "Connected to Neo4j Aura Graph & Vector Index (click to re-sync)"
-                  : "Neo4j Aura instance warming/offline — Local Graph Mirror active (click to retry sync)"
+                  ? "Connected to Neo4j Aura (click to re-sync)"
+                  : "Neo4j Aura warming or offline. Local graph active (click to retry sync)"
               }
               className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition sm:flex ${
                 neo4jOnline
@@ -197,7 +207,7 @@ export function AppNavbar() {
                   </div>
 
                   <div className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    Quick-Switch Teammate (Demo)
+                    Switch Demo User
                   </div>
                   <div className="space-y-0.5">
                     {QUICK_SWITCH_USERS.map((u) => (

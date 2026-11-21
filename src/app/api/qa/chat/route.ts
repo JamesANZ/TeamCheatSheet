@@ -1,3 +1,7 @@
+/**
+ * @title Grounded Multi-Card Q&A Chat API
+ * @notice Assembles a focused Neo4j context window, checks recipient GitHub access, and streams answers.
+ */
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -18,6 +22,11 @@ import {
 
 export const maxDuration = 60;
 
+/**
+ * @notice Extracts the text content of the most recent user message.
+ * @param messages UI chat history array.
+ * @return Latest user message text, or empty string.
+ */
 function extractLatestUserText(messages: UIMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
@@ -33,6 +42,11 @@ function extractLatestUserText(messages: UIMessage[]): string {
   return "";
 }
 
+/**
+ * @notice Streams a grounded plain-English answer across selected authorized Capability Cards.
+ * @param req Incoming POST request containing `messages` and optional `selectedCardIds`.
+ * @return Streaming UIMessage response with source citations and background suggestion capture.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -52,7 +66,6 @@ export async function POST(req: Request) {
     selectedCardIds: body.selectedCardIds,
   });
 
-  // Permission-safe live GitHub check using ONLY the recipient's own token
   const githubConnectors = contextPacket.relevantConnectors.filter(
     (rc) => rc.connector.toolKey === "github",
   );
@@ -72,7 +85,7 @@ export async function POST(req: Request) {
           ? "forbidden_or_not_found"
           : "no_token",
       summary: check.accessible
-        ? `${check.description || "Accessible repository"}${check.readmeSnippet ? ` — README excerpt: ${check.readmeSnippet.slice(0, 350)}` : ""}`
+        ? `${check.description || "Accessible repository"}${check.readmeSnippet ? ` | README excerpt: ${check.readmeSnippet.slice(0, 350)}` : ""}`
         : check.reason,
       url: check.htmlUrl,
     }));
@@ -83,7 +96,7 @@ export async function POST(req: Request) {
       ? contextPacket.cardsUsed
           .map(
             (c) =>
-              `- [${c.department}] "${c.title}" (Maintained by ${c.ownerName}, ${c.ownerEmail})\n  Summary: ${c.summary}\n  Out of Scope / Escalation Boundary: ${c.outOfScope}`,
+              `- [${c.department}] "${c.title}" (Maintained by ${c.ownerName}, ${c.ownerEmail})\n  Summary: ${c.summary}\n  Out of Scope: ${c.outOfScope}`,
           )
           .join("\n")
       : "No authorized Capability Cards matched or active.";
@@ -109,7 +122,7 @@ export async function POST(req: Request) {
   const connectorsBlock = contextPacket.relevantConnectors
     .map(
       (rc) =>
-        `- [${rc.cardTitle}] ${rc.connector.name} (${rc.connector.requirement.toUpperCase()}): resources=[${rc.connector.resources.join(", ")}] | Recipient setup completed=${rc.userHasCompletedSetup} | Missing permission flagged=${rc.userMarkedMissingAccess}`,
+        `- [${rc.cardTitle}] ${rc.connector.name} (${rc.connector.requirement.toUpperCase()}): resources=[${rc.connector.resources.join(", ")}] | Setup done=${rc.userHasCompletedSetup} | Missing access=${rc.userMarkedMissingAccess}`,
     )
     .join("\n");
 
@@ -125,42 +138,42 @@ export async function POST(req: Request) {
       ? contextPacket.discoverableCardStubs
           .map(
             (s) =>
-              `- "${s.title}" (${s.department}, maintained by ${s.ownerName}) — ${s.tagline}`,
+              `- "${s.title}" (${s.department}, maintained by ${s.ownerName}): ${s.tagline}`,
           )
           .join("\n")
       : "None.";
 
   const instructions = `You are Workbase Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using ONLY the authorized Capability Cards and permission-verified sources below.
 
-HOW TO WRITE YOUR ANSWER:
-1. Lead with a clear, direct, plain-English answer that any smart coworker outside the department can understand immediately. Never condescend or make the user feel their question was dumb.
-2. Follow every Card Rule listed below carefully.
-3. When multiple cards contribute (for example Engineering + Legal + Business Development), organize the answer clearly across each perspective so the user sees how the pieces fit together.
-4. At the end of your response, include a short **"Grounded Sources & Tool Status"** section listing:
+STYLE & GROUNDING RULES:
+1. Lead with a concise, direct, plain-English answer. Never use em-dashes.
+2. Follow every Card Rule listed below.
+3. When multiple cards contribute (e.g. Engineering + Legal + BD), group points clearly by team.
+4. End with a brief **"Grounded Sources & Tool Status"** list covering:
    - Which Capability Card(s) and maintainer(s) grounded the answer.
-   - Any live tool verification performed (or clearly state if live repo/folder verification was skipped because the user hasn't connected a tool or lacks permission—while reassuring them what came from the creator's approved card knowledge).
-   - If another internal card listed under "Other Requestable Company Cards" would add helpful cross-team context, mention its title and maintainer so they can request an invite (never invent contents for uninvited cards).
-5. Be strictly honest about unknowns: if a detail is not covered by the matched concepts/docs/live checks, say so clearly instead of guessing.
+   - Live tool checks performed (or note clearly if live repo/folder checks were skipped due to missing permissions).
+   - Any relevant card from "Other Requestable Company Cards" they could request access to.
+5. Never guess details not supported by the matched concepts, docs, or live checks.
 
 === AUTHORIZED CARDS IN CONTEXT ===
 ${cardsBlock}
 
-=== MATCHED NEO4J GRAPH CONCEPTS (Focused Context Window) ===
+=== MATCHED NEO4J GRAPH CONCEPTS ===
 ${conceptsBlock || "None"}
 
-=== CARD INVESTIGATION RULES ===
+=== CARD RULES ===
 ${rulesBlock || "None"}
 
 === APPROVED REFERENCE DOCS ===
 ${docsBlock || "None"}
 
-=== RECOMMENDED TOOL CONNECTORS & RECIPIENT ACCESS ===
+=== RECOMMENDED TOOL CONNECTORS ===
 ${connectorsBlock || "None"}
 
 === LIVE PERMISSION-CHECKED GITHUB LOOKUPS ===
 ${githubLiveBlock}
 
-=== OTHER REQUESTABLE COMPANY CARDS (Titles Only, Not Yet Invited) ===
+=== OTHER REQUESTABLE COMPANY CARDS (Titles Only) ===
 ${stubsBlock}`;
 
   const result = streamText({
@@ -168,7 +181,6 @@ ${stubsBlock}`;
     instructions,
     messages: await convertToModelMessages(body.messages),
     onFinish: async ({ text }) => {
-      // Lightweight Living-Card loop: if answer indicates missing/uncovered detail, propose an owner review suggestion
       if (
         latestQuestion.length > 20 &&
         contextPacket.cardsUsed.length > 0 &&
@@ -189,8 +201,8 @@ ${stubsBlock}`;
                 whyItMatters: z.string(),
               }),
             }),
-            prompt: `A coworker (${user.email}) asked "${latestQuestion}" against the "${primaryCard.title}" card, and part of the answer noted missing card context.
-Decide if this is a useful recurring organizational question worth suggesting to the card owner (${primaryCard.ownerName}) to add to their card.`,
+            prompt: `A coworker (${user.email}) asked "${latestQuestion}" against "${primaryCard.title}", and part of the answer noted missing card context.
+Decide if this is a useful recurring question to suggest to the card owner (${primaryCard.ownerName}). Do not use em-dashes.`,
           });
 
           if (output.shouldSuggest) {
@@ -210,7 +222,7 @@ Decide if this is a useful recurring organizational question worth suggesting to
             });
           }
         } catch {
-          // Non-blocking background improvement signal
+          // Non-blocking improvement signal
         }
       }
     },
