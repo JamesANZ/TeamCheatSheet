@@ -1,7 +1,7 @@
 /**
  * @title NextAuth Configuration
  * @notice Configures verified workplace identity sign-in and optional GitHub, Google, and Entra OAuth.
- * @dev Syncs authenticated user records and user-scoped GitHub OAuth tokens into the Workbase graph.
+ * @dev Syncs authenticated user records and user-scoped GitHub OAuth tokens into the TeamCheatSheet graph.
  */
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";

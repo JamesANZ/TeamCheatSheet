@@ -1,10 +1,10 @@
-# Workbase: AI Capability Cards
+# TeamCheatSheet: AI Capability Cards
 
 Share the tools and context coworkers need to work smoothly with each team and get more out of AI.
 
 ## Inspiration
 
-Workbase started from a real Slack message from a teammate:
+TeamCheatSheet started from a real Slack message from a teammate:
 
 ![The Slack question that inspired AI Capability Cards](./docs/assets/inspiration-slack-question.png)
 
@@ -24,11 +24,11 @@ Companies give employees **Claude Enterprise, ChatGPT, and Microsoft Copilot**, 
 
 ---
 
-## 2. How Workbase Solves It
+## 2. How TeamCheatSheet Solves It
 
 1. **Teach once in plain English:** Anyone in Engineering, Legal, Marketing, Business Development, Finance, or Operations chats with the AI interviewer and selects which workplace tool connectors teammates should turn on.
 2. **Share privately:** Cards are private by default. Only invited, signed-in coworkers can open them.
-3. **Plug into any work AI:** Recipients follow a short checklist to connect recommended tools in **Claude Enterprise, ChatGPT, Microsoft Copilot**, or Workbase's built-in Q&A chat.
+3. **Plug into any work AI:** Recipients follow a short checklist to connect recommended tools in **Claude Enterprise, ChatGPT, Microsoft Copilot**, or TeamCheatSheet's built-in Q&A chat.
 
 ```mermaid
 flowchart LR

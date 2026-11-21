@@ -52,7 +52,7 @@ try {
     err.message,
   );
   console.log(
-    "Workbase will use its local graph mirror until Neo4j Aura comes online, then sync automatically.",
+    "TeamCheatSheet will use its local graph mirror until Neo4j Aura comes online, then sync automatically.",
   );
 } finally {
   await driver.close();

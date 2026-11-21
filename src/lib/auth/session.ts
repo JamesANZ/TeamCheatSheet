@@ -1,6 +1,6 @@
 /**
  * @title Server Session Resolver
- * @notice Resolves the signed-in Workbase employee from NextAuth server sessions.
+ * @notice Resolves the signed-in TeamCheatSheet employee from NextAuth server sessions.
  */
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/options";

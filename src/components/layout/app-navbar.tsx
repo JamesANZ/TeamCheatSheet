@@ -23,31 +23,31 @@ import {
 const QUICK_SWITCH_USERS = [
   {
     name: "Jeanne Bardin",
-    email: "jeanne@workbase.io",
+    email: "jeanne@teamcheatsheet.com",
     role: "Banking Partnerships & Ops",
     department: "Business Development",
   },
   {
     name: "James Sangalli",
-    email: "james@workbase.io",
+    email: "james@teamcheatsheet.com",
     role: "Staff Smart Contract Engineer",
     department: "Engineering",
   },
   {
     name: "Alex Rivera",
-    email: "alex@workbase.io",
+    email: "alex@teamcheatsheet.com",
     role: "Chief Executive Officer",
     department: "Executive",
   },
   {
     name: "Sarah Chen",
-    email: "sarah@workbase.io",
+    email: "sarah@teamcheatsheet.com",
     role: "General Counsel",
     department: "Legal",
   },
   {
     name: "Marcus Vance",
-    email: "marcus@workbase.io",
+    email: "marcus@teamcheatsheet.com",
     role: "VP Finance & Controller",
     department: "Accounting & Finance",
   },
@@ -105,7 +105,7 @@ export function AppNavbar() {
             </div>
             <div>
               <span className="text-base font-bold tracking-tight text-slate-900">
-                Workbase
+                TeamCheatSheet
               </span>
               <span className="ml-2 hidden rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 sm:inline-block">
                 AI Capability Cards

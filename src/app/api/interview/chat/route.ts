@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     ? body.selectedTools.join(", ")
     : "None selected yet";
 
-  const instructions = `You are the Workbase Card Interviewer helping ${user.name} (${user.role}, ${department}) package how their team works into a shareable AI Capability Card.
+  const instructions = `You are the TeamCheatSheet Card Interviewer helping ${user.name} (${user.role}, ${department}) package how their team works into a shareable AI Capability Card.
 
 STYLE RULES:
 - Use concise, plain everyday language. Avoid AI jargon like "RAG", "embeddings", or "vector graph".

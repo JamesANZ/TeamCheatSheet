@@ -1,6 +1,6 @@
 /**
  * @title Work Identity Sign-In Page
- * @notice Introduces Workbase via the real Slack inspiration message and handles NextAuth sign-in.
+ * @notice Introduces TeamCheatSheet via the real Slack inspiration message and handles NextAuth sign-in.
  */
 "use client";
 
@@ -19,7 +19,7 @@ const DEMO_TEAMMATES: Array<{
 }> = [
   {
     name: "Jeanne Bardin",
-    email: "jeanne@workbase.io",
+    email: "jeanne@teamcheatsheet.com",
     role: "Banking Partnerships & Operations Lead",
     department: "Business Development",
     storyHint:
@@ -27,7 +27,7 @@ const DEMO_TEAMMATES: Array<{
   },
   {
     name: "James Sangalli",
-    email: "james@workbase.io",
+    email: "james@teamcheatsheet.com",
     role: "Staff Smart Contract & Platform Engineer",
     department: "Engineering",
     storyHint:
@@ -35,7 +35,7 @@ const DEMO_TEAMMATES: Array<{
   },
   {
     name: "Alex Rivera",
-    email: "alex@workbase.io",
+    email: "alex@teamcheatsheet.com",
     role: "Chief Executive Officer",
     department: "Executive",
     storyHint:
@@ -43,7 +43,7 @@ const DEMO_TEAMMATES: Array<{
   },
   {
     name: "Sarah Chen",
-    email: "sarah@workbase.io",
+    email: "sarah@teamcheatsheet.com",
     role: "General Counsel",
     department: "Legal",
     storyHint:
@@ -51,7 +51,7 @@ const DEMO_TEAMMATES: Array<{
   },
   {
     name: "Marcus Vance",
-    email: "marcus@workbase.io",
+    email: "marcus@teamcheatsheet.com",
     role: "VP Finance & Controller",
     department: "Accounting & Finance",
     storyHint:
@@ -114,7 +114,7 @@ function LoginContent() {
       <div className="space-y-5 lg:col-span-7">
         <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700">
           <Sparkles className="h-3.5 w-3.5" />
-          Workbase: AI Capability Cards
+          TeamCheatSheet: AI Capability Cards
         </div>
 
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
@@ -132,7 +132,7 @@ function LoginContent() {
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 p-4 shadow-lg">
           <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
             <span className="font-medium text-indigo-300">
-              The Slack message that sparked Workbase
+              The Slack message that sparked TeamCheatSheet
             </span>
             <span>Engineering &amp; Partnerships</span>
           </div>

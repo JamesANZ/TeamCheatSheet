@@ -334,7 +334,7 @@ function AskWorkspaceContent() {
                     >
                       {m.role === "user"
                         ? "You"
-                        : `Workbase Q&A (${activeCards.length} active card${activeCards.length === 1 ? "" : "s"})`}
+                        : `TeamCheatSheet Q&A (${activeCards.length} active card${activeCards.length === 1 ? "" : "s"})`}
                     </div>
                     {m.role === "user" ? (
                       <p className="whitespace-pre-wrap leading-relaxed">

@@ -26,7 +26,7 @@ interface GitHubRepoSummary {
 function ghHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "Workbase-Capability-Cards",
+    "User-Agent": "TeamCheatSheet-Capability-Cards",
   };
   if (token?.trim()) {
     headers.Authorization = `Bearer ${token.trim()}`;

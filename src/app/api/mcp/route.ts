@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     ).values(),
   );
 
-  const portableInstructionsPack = `# Workbase Capability Cards: Personal AI Pack for ${user.name}
+  const portableInstructionsPack = `# TeamCheatSheet Capability Cards: Personal AI Pack for ${user.name}
 Generated for: ${user.email} (${user.role})
 Active Cards (${cards.length}): ${cards.map((c) => `${c.title} (${c.department})`).join(", ")}
 
@@ -97,7 +97,7 @@ ${card.rules.map((r) => `- **${r.title}**: ${r.instruction}`).join("\n")}`,
     claudeDesktopConfigJson: JSON.stringify(
       {
         mcpServers: {
-          "workbase-capability-cards": {
+          "teamcheatsheet-capability-cards": {
             url: mcpEndpointUrl,
           },
         },
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         jsonrpc: "2.0",
-        error: { code: -32001, message: "Unauthorized Workbase MCP token." },
+        error: { code: -32001, message: "Unauthorized TeamCheatSheet MCP token." },
         id: null,
       },
       { status: 401 },
@@ -154,7 +154,7 @@ export async function POST(req: Request) {
       result: {
         protocolVersion: "2025-03-26",
         serverInfo: {
-          name: "workbase-capability-cards",
+          name: "teamcheatsheet-capability-cards",
           version: "1.0.0",
         },
         capabilities: {

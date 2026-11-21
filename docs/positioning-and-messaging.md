@@ -1,4 +1,4 @@
-# Workbase: Positioning & Copy Notes
+# TeamCheatSheet: Positioning & Copy Notes
 
 Plain-English copy focused on sharing the tools and context people need to work well across teams and get more out of AI.
 
@@ -15,7 +15,7 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ## 2. Two-Sentence Pitch
 
-> Companies pay for Claude, ChatGPT, and Copilot, yet people still spend all day asking basic cross-team questions on Slack. Workbase lets anyone share how their team works and which workplace tools to connect, so coworkers and their AI have everything needed to get real work done.
+> Companies pay for Claude, ChatGPT, and Copilot, yet people still spend all day asking basic cross-team questions on Slack. TeamCheatSheet lets anyone share how their team works and which workplace tools to connect, so coworkers and their AI have everything needed to get real work done.
 
 ---
 
@@ -27,7 +27,7 @@ Plain-English copy focused on sharing the tools and context people need to work 
 3. **Experts repeat themselves on Slack** instead of sharing their setup once.
 
 ### The Solution
-1. **Capture in plain English:** Chat with Workbase for a few minutes to explain how your team works and pick which tools coworkers should connect.
+1. **Capture in plain English:** Chat with TeamCheatSheet for a few minutes to explain how your team works and pick which tools coworkers should connect.
 2. **Share privately:** Invite specific colleagues. Company repo and folder permissions are always respected.
 3. **Use anywhere:** Teammates follow a quick checklist for Claude, ChatGPT, Copilot, or built-in chat and get grounded answers right away.
 

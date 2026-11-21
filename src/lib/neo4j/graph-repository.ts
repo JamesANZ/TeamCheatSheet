@@ -44,13 +44,13 @@ interface PersistedGraphState {
 }
 
 const DATA_DIR = process.env.VERCEL
-  ? "/tmp/workbase-data"
+  ? "/tmp/teamcheatsheet-data"
   : path.join(process.cwd(), ".data");
 const STATE_FILE = path.join(DATA_DIR, "local-graph.json");
 
 declare global {
   // eslint-disable-next-line no-var
-  var __workbaseGraphCache: PersistedGraphState | undefined;
+  var __teamCheatSheetGraphCache: PersistedGraphState | undefined;
 }
 
 /**
@@ -58,15 +58,15 @@ declare global {
  * @return Hydrated `PersistedGraphState` instance.
  */
 function loadGraphState(): PersistedGraphState {
-  if (global.__workbaseGraphCache) {
-    return global.__workbaseGraphCache;
+  if (global.__teamCheatSheetGraphCache) {
+    return global.__teamCheatSheetGraphCache;
   }
 
   try {
     if (fs.existsSync(STATE_FILE)) {
       const raw = fs.readFileSync(STATE_FILE, "utf8");
       const parsed = JSON.parse(raw) as PersistedGraphState;
-      global.__workbaseGraphCache = parsed;
+      global.__teamCheatSheetGraphCache = parsed;
       return parsed;
     }
   } catch {
@@ -91,7 +91,7 @@ function loadGraphState(): PersistedGraphState {
  * @param state Updated `PersistedGraphState`.
  */
 function saveGraphState(state: PersistedGraphState): void {
-  global.__workbaseGraphCache = state;
+  global.__teamCheatSheetGraphCache = state;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -476,7 +476,7 @@ export async function upsertWorkUser(input: {
       image: input.image,
       githubToken: input.githubToken,
       githubUsername: input.githubUsername,
-      personalMcpToken: `wb_mcp_${crypto.randomBytes(12).toString("hex")}`,
+      personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
       createdAt: new Date().toISOString(),
     };
     state.users.push(user);
@@ -489,7 +489,7 @@ export async function upsertWorkUser(input: {
     if (input.githubUsername !== undefined)
       user.githubUsername = input.githubUsername;
     if (!user.personalMcpToken) {
-      user.personalMcpToken = `wb_mcp_${crypto.randomBytes(12).toString("hex")}`;
+      user.personalMcpToken = `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`;
     }
   }
 
@@ -535,7 +535,7 @@ export function getUserByEmail(email: string): WorkUser | undefined {
 
 /**
  * @notice Resolves a user from their personal remote MCP bearer token.
- * @param token Personal MCP token (`wb_mcp_*`).
+ * @param token Personal MCP token (`tcs_mcp_*`).
  * @return Matching `WorkUser` or `undefined`.
  */
 export function getUserByMcpToken(token: string): WorkUser | undefined {
@@ -1002,7 +1002,7 @@ export async function createCardInvitation(input: {
 
   const inv: CardInvitation = {
     id: `inv-${crypto.randomUUID().slice(0, 8)}`,
-    token: `wb_inv_${crypto.randomBytes(12).toString("hex")}`,
+    token: `tcs_inv_${crypto.randomBytes(12).toString("hex")}`,
     cardId: card.id,
     cardTitle: card.title,
     cardDepartment: card.department,

@@ -24,7 +24,7 @@ export const WORK_AI_PLATFORMS: Array<{
     name: "Claude Enterprise",
     shortLabel: "Claude Enterprise",
     description:
-      "Connect recommended tools in Claude Connectors and attach your personal Workbase MCP URL.",
+      "Connect recommended tools in Claude Connectors and attach your personal TeamCheatSheet MCP URL.",
     badge: "MCP + Connectors",
   },
   {
@@ -32,7 +32,7 @@ export const WORK_AI_PLATFORMS: Array<{
     name: "ChatGPT Enterprise / Team",
     shortLabel: "ChatGPT",
     description:
-      "Enable recommended Connectors in ChatGPT and attach your Workbase MCP link or Custom GPT pack.",
+      "Enable recommended Connectors in ChatGPT and attach your TeamCheatSheet MCP link or Custom GPT pack.",
     badge: "Connectors + GPT",
   },
   {
@@ -45,10 +45,10 @@ export const WORK_AI_PLATFORMS: Array<{
   },
   {
     key: "builtin",
-    name: "Workbase Built-in Q&A",
+    name: "TeamCheatSheet Built-in Q&A",
     shortLabel: "Built-in Chat",
     description:
-      "Ask questions immediately right here in Workbase with zero external setup.",
+      "Ask questions immediately right here in TeamCheatSheet with zero external setup.",
     badge: "Instant Ready",
   },
 ];
@@ -72,12 +72,12 @@ export const TOOL_CONNECTOR_CATALOG: Record<ToolKey, ToolCatalogItem> = {
       claude_enterprise: [
         "Open Claude Enterprise -> Settings -> Connectors -> Enable GitHub.",
         "Sign in with your work GitHub account and verify Read access to the listed repos.",
-        "Keep your Workbase MCP connection active so Claude knows which files and rules apply.",
+        "Keep your TeamCheatSheet MCP connection active so Claude knows which files and rules apply.",
       ],
       chatgpt: [
         "In ChatGPT Enterprise, open Tools / Connectors -> Connect GitHub.",
         "Authorize the repositories listed below using your work GitHub login.",
-        "Use your connected Workbase Card so ChatGPT follows the right investigation rules.",
+        "Use your connected TeamCheatSheet Card so ChatGPT follows the right investigation rules.",
       ],
       copilot: [
         "In Copilot Enterprise, enable the GitHub Repositories knowledge source.",
@@ -85,7 +85,7 @@ export const TOOL_CONNECTOR_CATALOG: Record<ToolKey, ToolCatalogItem> = {
         "Attach this card's Copilot Agent instructions for plain-English explanations.",
       ],
       builtin: [
-        "Connect your personal GitHub token or OAuth in Workbase so checks run under your own access.",
+        "Connect your personal GitHub token or OAuth in TeamCheatSheet so checks run under your own access.",
         "Without GitHub access, you can still ask questions using the approved knowledge inside this card.",
       ],
     },

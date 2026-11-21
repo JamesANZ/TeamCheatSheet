@@ -8,9 +8,9 @@ import { EMBEDDING_DIMENSIONS } from "@/lib/ai/models";
 
 declare global {
   // eslint-disable-next-line no-var
-  var __workbaseNeo4jDriver: Driver | undefined;
+  var __teamCheatSheetNeo4jDriver: Driver | undefined;
   // eslint-disable-next-line no-var
-  var __workbaseNeo4jStatus:
+  var __teamCheatSheetNeo4jStatus:
     | {
         online: boolean;
         checkedAt: number;
@@ -43,8 +43,8 @@ export function getNeo4jDriver(): Driver | null {
     return null;
   }
 
-  if (!global.__workbaseNeo4jDriver) {
-    global.__workbaseNeo4jDriver = neo4j.driver(
+  if (!global.__teamCheatSheetNeo4jDriver) {
+    global.__teamCheatSheetNeo4jDriver = neo4j.driver(
       uri,
       neo4j.auth.basic(username, password),
       {
@@ -55,7 +55,7 @@ export function getNeo4jDriver(): Driver | null {
     );
   }
 
-  return global.__workbaseNeo4jDriver;
+  return global.__teamCheatSheetNeo4jDriver;
 }
 
 /**
@@ -83,7 +83,7 @@ export async function checkNeo4jHealth(force = false): Promise<{
   }
 
   const now = Date.now();
-  const cached = global.__workbaseNeo4jStatus;
+  const cached = global.__teamCheatSheetNeo4jStatus;
   if (!force && cached && now - cached.checkedAt < RECHECK_COOLDOWN_MS) {
     return {
       online: cached.online,
@@ -98,19 +98,19 @@ export async function checkNeo4jHealth(force = false): Promise<{
     session = driver.session({ database });
     await session.run("RETURN 1 AS ok");
     const schemaInitialized = cached?.schemaInitialized ?? false;
-    global.__workbaseNeo4jStatus = {
+    global.__teamCheatSheetNeo4jStatus = {
       online: true,
       checkedAt: now,
       schemaInitialized,
     };
     if (!schemaInitialized) {
       await ensureNeo4jSchema(session);
-      global.__workbaseNeo4jStatus.schemaInitialized = true;
+      global.__teamCheatSheetNeo4jStatus.schemaInitialized = true;
     }
     return { online: true, uri, database };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    global.__workbaseNeo4jStatus = {
+    global.__teamCheatSheetNeo4jStatus = {
       online: false,
       checkedAt: now,
       schemaInitialized: false,
@@ -177,7 +177,7 @@ export async function withNeo4jSession<T>(
   try {
     return await fn(session);
   } catch (err) {
-    global.__workbaseNeo4jStatus = {
+    global.__teamCheatSheetNeo4jStatus = {
       online: false,
       checkedAt: Date.now(),
       schemaInitialized: false,

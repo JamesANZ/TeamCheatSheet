@@ -680,7 +680,7 @@ function CardDetailContent({ id }: { id: string }) {
                     required
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="colleague@workbase.io"
+                    placeholder="colleague@teamcheatsheet.com"
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>

@@ -143,7 +143,7 @@ export async function POST(req: Request) {
           .join("\n")
       : "None.";
 
-  const instructions = `You are Workbase Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using ONLY the authorized Capability Cards and permission-verified sources below.
+  const instructions = `You are TeamCheatSheet Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using ONLY the authorized Capability Cards and permission-verified sources below.
 
 STYLE & GROUNDING RULES:
 1. Lead with a concise, direct, plain-English answer. Never use em-dashes.

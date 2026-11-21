@@ -8,7 +8,7 @@ import { AuthSessionProvider } from "@/components/providers/session-provider";
 import { AppNavbar } from "@/components/layout/app-navbar";
 
 export const metadata: Metadata = {
-  title: "Workbase: AI Capability Cards",
+  title: "TeamCheatSheet: AI Capability Cards",
   description:
     "Share the tools and context coworkers need to work smoothly with each team and get more out of AI.",
 };

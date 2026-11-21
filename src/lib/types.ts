@@ -1,5 +1,5 @@
 /**
- * @title Workbase Domain Types
+ * @title TeamCheatSheet Domain Types
  * @notice Core TypeScript interfaces for Capability Cards, Neo4j nodes, private invitations, and context packets.
  */
 
