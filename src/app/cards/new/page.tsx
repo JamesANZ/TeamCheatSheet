@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useChat } from "@ai-sdk/react";
@@ -37,6 +37,7 @@ import {
   UserToolPreference,
 } from "@/lib/types";
 import { VoiceTextInterviewer } from "@/components/interview/voice-text-interviewer";
+import { studioWorkReducer } from "@/lib/state/machines";
 
 interface DraftConnector {
   toolKey: ToolKey;
@@ -123,7 +124,6 @@ function CreateCardStudioContent() {
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
   const [ghSearchOwner, setGhSearchOwner] = useState("");
-  const [ghDiscovering, setGhDiscovering] = useState(false);
   const [ghDiscoveryResult, setGhDiscoveryResult] = useState<{
     aiSuggestions: {
       summaryNote: string;
@@ -134,10 +134,15 @@ function CreateCardStudioContent() {
     } | null;
   } | null>(null);
 
-  const [extracting, setExtracting] = useState(false);
-  const [publishing, setPublishing] = useState(false);
   const [draft, setDraft] = useState<DraftCard | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [studio, dispatchStudio] = useReducer(studioWorkReducer, {
+    status: "idle",
+    error: null,
+  });
+  const ghDiscovering = studio.status === "busy" && studio.task === "discovering";
+  const extracting = studio.status === "busy" && studio.task === "extracting";
+  const publishing = studio.status === "busy" && studio.task === "publishing";
+  const errorMsg = studio.status === "idle" ? studio.error : null;
 
   const activeTemplate = useMemo(
     () => resolveTemplateForDepartment(department),
@@ -356,13 +361,15 @@ function CreateCardStudioContent() {
       setGhUsername(data.githubUsername);
       setGhTokenInput("");
     } else {
-      setErrorMsg(data.error || "Could not verify GitHub token.");
+      dispatchStudio({
+        type: "reject",
+        message: data.error || "Could not verify GitHub token.",
+      });
     }
   };
 
   const handleRunGitHubDiscovery = async () => {
-    setGhDiscovering(true);
-    setErrorMsg(null);
+    dispatchStudio({ type: "start", task: "discovering" });
     try {
       const params = new URLSearchParams({
         mode: "discover",
@@ -378,9 +385,12 @@ function CreateCardStudioContent() {
         aiSuggestions: data.aiSuggestions || null,
       });
     } catch {
-      setErrorMsg("GitHub scan failed. Check repo/org name.");
+      dispatchStudio({
+        type: "fail",
+        message: "GitHub scan failed. Check repo/org name.",
+      });
     } finally {
-      setGhDiscovering(false);
+      dispatchStudio({ type: "done" });
     }
   };
 
@@ -428,8 +438,7 @@ function CreateCardStudioContent() {
   };
 
   const handleGeneratePreview = async () => {
-    setExtracting(true);
-    setErrorMsg(null);
+    dispatchStudio({ type: "start", task: "extracting" });
     try {
       const combinedTranscript = [profileSummarySeed, transcriptText]
         .filter(Boolean)
@@ -456,18 +465,18 @@ function CreateCardStudioContent() {
         visibility: "org_stub_requestable",
       });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to build Skill Card.",
-      );
+      dispatchStudio({
+        type: "fail",
+        message: err instanceof Error ? err.message : "Failed to build Skill Card.",
+      });
     } finally {
-      setExtracting(false);
+      dispatchStudio({ type: "done" });
     }
   };
 
   const handlePublishCard = async () => {
     if (!draft) return;
-    setPublishing(true);
-    setErrorMsg(null);
+    dispatchStudio({ type: "start", task: "publishing" });
     try {
       const res = await fetch("/api/cards", {
         method: "POST",
@@ -486,8 +495,10 @@ function CreateCardStudioContent() {
       }
       router.push(`/cards/${data.card.id}`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to publish.");
-      setPublishing(false);
+      dispatchStudio({
+        type: "fail",
+        message: err instanceof Error ? err.message : "Failed to publish.",
+      });
     }
   };
 

@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -24,6 +24,7 @@ import {
   Plus,
 } from "lucide-react";
 import { CapabilityCard } from "@/lib/types";
+import { remoteDataReducer } from "@/lib/state/machines";
 import { FormattedText } from "@/components/ui/formatted-text";
 
 interface McpSyncBundle {
@@ -48,9 +49,13 @@ function AskWorkspaceContent() {
   const initialCardId = searchParams.get("cardId");
   const initialQuestion = searchParams.get("q");
 
-  const [cards, setCards] = useState<CapabilityCard[]>([]);
+  const [catalog, dispatchCatalog] = useReducer(
+    remoteDataReducer<CapabilityCard[]>,
+    { status: "loading" },
+  );
+  const loadingCards = catalog.status === "loading";
+  const cards = catalog.status === "ready" ? catalog.data : [];
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
-  const [loadingCards, setLoadingCards] = useState(true);
   const [input, setInput] = useState("");
 
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -74,15 +79,14 @@ function AskWorkspaceContent() {
               (s: { card: CapabilityCard }) => s.card,
             ),
           ];
-          setCards(all);
+          dispatchCatalog({ type: "ready", data: all });
           if (initialCardId && all.some((c) => c.id === initialCardId)) {
             setSelectedCardIds([initialCardId]);
           } else {
             setSelectedCardIds(all.map((c) => c.id));
           }
-          setLoadingCards(false);
         })
-        .catch(() => setLoadingCards(false));
+        .catch(() => dispatchCatalog({ type: "ready", data: [] }));
     }
   }, [authStatus, router, initialCardId]);
 

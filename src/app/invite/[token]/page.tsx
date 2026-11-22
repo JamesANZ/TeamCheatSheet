@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
@@ -31,6 +31,7 @@ import {
   ExampleQuestion,
   WorkAIPlatform,
 } from "@/lib/types";
+import { setupResourceReducer } from "@/lib/state/machines";
 
 interface InvitePageData {
   invitation: {
@@ -79,29 +80,38 @@ export default function GuidedInviteSetupPage({
   const { token } = use(params);
   const { status: authStatus } = useSession();
 
-  const [data, setData] = useState<InvitePageData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [setupView, dispatchSetup] = useReducer(
+    setupResourceReducer<InvitePageData>,
+    { status: "loading" },
+  );
+  const setupRef = useRef(setupView);
+  setupRef.current = setupView;
+  const loading = setupView.status === "loading";
+  const data = setupView.status === "ready" ? setupView.data : null;
+  const error =
+    setupView.status === "unavailable" ? setupView.message : null;
+  const saving = setupView.status === "ready" && setupView.task === "saving";
+  const checkingGh =
+    setupView.status === "ready" && setupView.task === "checking-github";
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [requestedIds, setRequestedIds] = useState<string[]>([]);
 
-  const [checkingGh, setCheckingGh] = useState(false);
   const [ghRepoResults, setGhRepoResults] = useState<
     Array<{ repo: string; accessible: boolean; reason: string }>
   >([]);
 
   const loadInvite = async () => {
-    setLoading(true);
+    dispatchSetup({ type: "load" });
     const res = await fetch(`/api/invitations/${token}`);
     const json = await res.json();
     if (!res.ok) {
-      setError(json.error || "Invitation could not be loaded.");
-      setLoading(false);
+      dispatchSetup({
+        type: "unavailable",
+        message: json.error || "Invitation could not be loaded.",
+      });
       return;
     }
-    setData(json);
-    setLoading(false);
+    dispatchSetup({ type: "ready", data: json });
   };
 
   useEffect(() => {
@@ -116,7 +126,13 @@ export default function GuidedInviteSetupPage({
     missingAccessConnectorIds?: string[];
     activated?: boolean;
   }) => {
-    setSaving(true);
+    if (
+      setupRef.current.status !== "ready" ||
+      setupRef.current.task !== "idle"
+    ) {
+      return;
+    }
+    dispatchSetup({ type: "start-task", task: "saving" });
     try {
       const res = await fetch(`/api/invitations/${token}`, {
         method: "PATCH",
@@ -127,12 +143,18 @@ export default function GuidedInviteSetupPage({
         await loadInvite();
       }
     } finally {
-      setSaving(false);
+      dispatchSetup({ type: "end-task" });
     }
   };
 
   const handleCheckGitHubAccess = async (repos: string[]) => {
-    setCheckingGh(true);
+    if (
+      setupRef.current.status !== "ready" ||
+      setupRef.current.task !== "idle"
+    ) {
+      return;
+    }
+    dispatchSetup({ type: "start-task", task: "checking-github" });
     try {
       const res = await fetch(
         `/api/connectors/github?mode=check-repos&repos=${encodeURIComponent(repos.join(","))}`,
@@ -140,7 +162,7 @@ export default function GuidedInviteSetupPage({
       const json = await res.json();
       setGhRepoResults(json.checks || []);
     } finally {
-      setCheckingGh(false);
+      dispatchSetup({ type: "end-task" });
     }
   };
 

@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import {
   MessageSquareMore,
   FileText,
@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { questionImportReducer } from "@/lib/state/machines";
 
 interface DiscoveredQuestionItem {
   question: string;
@@ -46,7 +47,14 @@ export function QuestionsAndDocsImporter({
     Array<{ id: string; name: string }>
   >([]);
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
-  const [connectingSlack, setConnectingSlack] = useState(false);
+  const [importWork, dispatchImport] = useReducer(questionImportReducer, {
+    status: "idle",
+    error: null,
+  });
+  const connectingSlack =
+    importWork.status === "busy" && importWork.task === "connecting";
+  const analyzing = importWork.status === "busy" && importWork.task === "analyzing";
+  const errorMsg = importWork.status === "idle" ? importWork.error : null;
 
   // Notion state
   const [notionToken, setNotionToken] = useState("");
@@ -55,14 +63,11 @@ export function QuestionsAndDocsImporter({
   // Paste Slack / Teams / Docs state
   const [pastedText, setPastedText] = useState("");
 
-  const [analyzing, setAnalyzing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [questions, setQuestions] = useState<DiscoveredQuestionItem[]>([]);
 
   const handleLoadSlackChannels = async () => {
     if (!slackToken.trim()) return;
-    setConnectingSlack(true);
-    setErrorMsg(null);
+    dispatchImport({ type: "start", task: "connecting" });
     try {
       const res = await fetch("/api/connectors/discover-questions", {
         method: "POST",
@@ -74,7 +79,10 @@ export function QuestionsAndDocsImporter({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not connect to Slack.");
+        dispatchImport({
+          type: "fail",
+          message: data.error || "Could not connect to Slack.",
+        });
         return;
       }
       setSlackTeamName(data.teamName || "Slack Workspace");
@@ -85,14 +93,13 @@ export function QuestionsAndDocsImporter({
         );
       }
     } finally {
-      setConnectingSlack(false);
+      dispatchImport({ type: "done" });
     }
   };
 
   const handleAnalyzeSlack = async () => {
     if (!slackToken.trim() || selectedChannelIds.length === 0) return;
-    setAnalyzing(true);
-    setErrorMsg(null);
+    dispatchImport({ type: "start", task: "analyzing" });
     try {
       const res = await fetch("/api/connectors/discover-questions", {
         method: "POST",
@@ -105,19 +112,21 @@ export function QuestionsAndDocsImporter({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not analyze Slack channels.");
+        dispatchImport({
+          type: "fail",
+          message: data.error || "Could not analyze Slack channels.",
+        });
         return;
       }
       setQuestions(data.typicalQuestions || []);
     } finally {
-      setAnalyzing(false);
+      dispatchImport({ type: "done" });
     }
   };
 
   const handleAnalyzeNotion = async () => {
     if (!notionToken.trim()) return;
-    setAnalyzing(true);
-    setErrorMsg(null);
+    dispatchImport({ type: "start", task: "analyzing" });
     try {
       const res = await fetch("/api/connectors/discover-questions", {
         method: "POST",
@@ -130,7 +139,10 @@ export function QuestionsAndDocsImporter({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not analyze Notion docs.");
+        dispatchImport({
+          type: "fail",
+          message: data.error || "Could not analyze Notion docs.",
+        });
         return;
       }
       setQuestions(data.typicalQuestions || []);
@@ -138,14 +150,13 @@ export function QuestionsAndDocsImporter({
         onImportBookmarks?.(data.extractedDocBookmarks);
       }
     } finally {
-      setAnalyzing(false);
+      dispatchImport({ type: "done" });
     }
   };
 
   const handleAnalyzePasted = async () => {
     if (!pastedText.trim()) return;
-    setAnalyzing(true);
-    setErrorMsg(null);
+    dispatchImport({ type: "start", task: "analyzing" });
     try {
       const res = await fetch("/api/connectors/discover-questions", {
         method: "POST",
@@ -158,7 +169,10 @@ export function QuestionsAndDocsImporter({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not analyze messages.");
+        dispatchImport({
+          type: "fail",
+          message: data.error || "Could not analyze messages.",
+        });
         return;
       }
       setQuestions(data.typicalQuestions || []);
@@ -166,7 +180,7 @@ export function QuestionsAndDocsImporter({
         onImportBookmarks?.(data.extractedDocBookmarks);
       }
     } finally {
-      setAnalyzing(false);
+      dispatchImport({ type: "done" });
     }
   };
 

@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -31,15 +31,19 @@ import {
   ToolKey,
   UserToolPreference,
 } from "@/lib/types";
+import { profilePhaseReducer } from "@/lib/state/machines";
 
 export default function ProfileSettingsPage() {
   const { status } = useSession();
   const router = useRouter();
 
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [phase, dispatchPhase] = useReducer(profilePhaseReducer, {
+    status: "loading",
+  });
+  const loading = phase.status === "loading";
+  const saving = phase.status === "saving";
+  const savedNotice = phase.status === "saved";
+  const errorMsg = phase.status === "error" ? phase.message : null;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -109,17 +113,16 @@ export default function ProfileSettingsPage() {
               setCustomRoleText(u.department);
             }
           }
-          setLoading(false);
+          dispatchPhase({ type: "loaded" });
         })
-        .catch(() => setLoading(false));
+        .catch(() => dispatchPhase({ type: "loaded" }));
     }
   }, [status, router]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setErrorMsg(null);
-    setSavedNotice(false);
+    if (phase.status === "saving") return;
+    dispatchPhase({ type: "save" });
 
     try {
       const res = await fetch("/api/profile", {
@@ -138,13 +141,16 @@ export default function ProfileSettingsPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Failed to update profile.");
+        dispatchPhase({
+          type: "fail",
+          message: data.error || "Failed to update profile.",
+        });
       } else {
-        setSavedNotice(true);
-        setTimeout(() => setSavedNotice(false), 3000);
+        dispatchPhase({ type: "succeed" });
+        setTimeout(() => dispatchPhase({ type: "dismiss" }), 3000);
       }
-    } finally {
-      setSaving(false);
+    } catch {
+      dispatchPhase({ type: "fail", message: "Failed to update profile." });
     }
   };
 

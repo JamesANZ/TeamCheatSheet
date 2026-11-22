@@ -4,12 +4,13 @@
  */
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useReducer, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-logo";
+import { submitReducer } from "@/lib/state/machines";
 
 function LoginContent() {
   const router = useRouter();
@@ -19,14 +20,15 @@ function LoginContent() {
 
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submit, dispatchSubmit] = useReducer(submitReducer, { status: "idle" });
+  const loading = submit.status === "submitting";
+  const errorMsg = submit.status === "error" ? submit.message : null;
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) return;
-    setLoading(true);
-    setErrorMsg(null);
+    if (submit.status === "submitting") return;
+    dispatchSubmit({ type: "submit" });
 
     const res = await signIn("credentials", {
       email: email.trim().toLowerCase(),
@@ -35,11 +37,14 @@ function LoginContent() {
     });
 
     if (res?.error) {
-      setErrorMsg("Invalid email or password.");
-      setLoading(false);
+      dispatchSubmit({
+        type: "fail",
+        message: "Invalid email or password.",
+      });
       return;
     }
 
+    dispatchSubmit({ type: "succeed" });
     router.push(callbackUrl);
     router.refresh();
   };
