@@ -123,7 +123,7 @@ export const authOptions: NextAuthOptions = {
       if (token.email) {
         const latest = getUserByEmail(token.email);
         if (!latest) {
-          // Stale JWT cookie from a removed account — wipe identity fields
+          // Stale JWT cookie from a removed account: wipe identity fields
           delete token.id;
           delete token.email;
           delete token.name;

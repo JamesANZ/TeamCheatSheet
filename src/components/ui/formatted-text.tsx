@@ -1,6 +1,6 @@
 /**
  * @title Lightweight Markdown Renderer
- * @notice Renders bold text, inline code, headings, and lists inside AI chat responses.
+ * @notice Renders bold text, inline code, headings, and lists inside AI chat responses without em-dashes.
  */
 import React from "react";
 
@@ -10,11 +10,12 @@ import React from "react";
  * @return Array of rendered React nodes.
  */
 function renderInline(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const cleaned = text.replace(/\s*\u2014\s*/g, ": ");
+  const parts = cleaned.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
-        <strong key={idx} className="font-semibold text-slate-900">
+        <strong key={idx} className="font-semibold text-ink">
           {part.slice(2, -2)}
         </strong>
       );
@@ -23,7 +24,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-indigo-700"
+          className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-brand-700"
         >
           {part.slice(1, -1)}
         </code>
@@ -47,7 +48,7 @@ export function FormattedText({ text }: { text: string }) {
       elements.push(
         <ul
           key={`${keyPrefix}-ul`}
-          className="my-2 list-disc space-y-1 pl-5 text-slate-700"
+          className="my-2 list-disc space-y-1 pl-5 text-ink-secondary"
         >
           {listItems.map((item, i) => (
             <li key={i} className="leading-relaxed">
@@ -81,7 +82,7 @@ export function FormattedText({ text }: { text: string }) {
       elements.push(
         <h4
           key={index}
-          className="mt-4 mb-1.5 text-sm font-bold tracking-tight text-slate-900"
+          className="mt-4 mb-1.5 text-sm font-bold tracking-tight text-ink"
         >
           {renderInline(line.slice(4))}
         </h4>,
@@ -90,7 +91,7 @@ export function FormattedText({ text }: { text: string }) {
       elements.push(
         <h3
           key={index}
-          className="mt-4 mb-1.5 text-base font-bold tracking-tight text-slate-900"
+          className="mt-4 mb-1.5 text-base font-bold tracking-tight text-ink"
         >
           {renderInline(line.slice(3))}
         </h3>,
@@ -99,14 +100,14 @@ export function FormattedText({ text }: { text: string }) {
       elements.push(
         <h2
           key={index}
-          className="mt-4 mb-2 text-lg font-bold tracking-tight text-slate-900"
+          className="mt-4 mb-2 text-lg font-bold tracking-tight text-ink"
         >
           {renderInline(line.slice(2))}
         </h2>,
       );
     } else {
       elements.push(
-        <p key={index} className="my-1.5 leading-relaxed text-slate-700">
+        <p key={index} className="my-1.5 leading-relaxed text-ink-secondary">
           {renderInline(line)}
         </p>,
       );

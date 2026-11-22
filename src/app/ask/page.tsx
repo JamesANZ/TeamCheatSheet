@@ -1,6 +1,6 @@
 /**
  * @title Multi-Card Grounded Q&A Workspace
- * @notice Lets employees combine authorized Capability Cards and sync them with Claude, ChatGPT, or Copilot.
+ * @notice Attio-inspired Q&A workspace combining authorized Skill Cards and syncing them with Claude, ChatGPT, or Copilot.
  */
 "use client";
 
@@ -12,7 +12,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import {
   Send,
-  Layers,
+  LayoutGrid,
   CheckSquare,
   Square,
   Sparkles,
@@ -21,7 +21,7 @@ import {
   Check,
   Loader2,
   X,
-  PlusCircle,
+  Plus,
 } from "lucide-react";
 import { CapabilityCard } from "@/lib/types";
 import { FormattedText } from "@/components/ui/formatted-text";
@@ -156,14 +156,14 @@ function AskWorkspaceContent() {
     .slice(0, 6);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      <div className="grid gap-6 lg:grid-cols-12">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <div className="grid gap-5 lg:grid-cols-12">
         <aside className="space-y-4 lg:col-span-4">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
+          <div className="attio-surface overflow-hidden">
+            <div className="attio-header-strip flex items-center justify-between px-4 py-2.5">
               <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-indigo-600" />
-                <h2 className="text-sm font-bold text-slate-900">
+                <LayoutGrid className="h-3.5 w-3.5 text-brand-600" />
+                <h2 className="text-xs font-semibold text-ink">
                   Active Cards ({selectedCardIds.length}/{cards.length})
                 </h2>
               </div>
@@ -177,7 +177,7 @@ function AskWorkspaceContent() {
                         : cards.map((c) => c.id),
                     )
                   }
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  className="text-[11px] font-semibold text-brand-700 hover:underline"
                 >
                   {selectedCardIds.length === cards.length
                     ? "Select One"
@@ -186,80 +186,90 @@ function AskWorkspaceContent() {
               )}
             </div>
 
-            <p className="mt-1 text-xs text-slate-500">
-              Enable multiple cards across teams to answer cross-functional
-              questions.
-            </p>
+            <div className="p-4">
+              <p className="text-xs text-ink-muted">
+                Enable multiple cards across teams to answer cross-functional
+                questions.
+              </p>
 
-            {cards.length === 0 ? (
-              <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-600">
-                <p>You do not have any active Capability Cards yet.</p>
-                <Link
-                  href="/cards/new"
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
-                >
-                  <PlusCircle className="h-3.5 w-3.5" />
-                  Create a Card
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-2">
-                {cards.map((card) => {
-                  const checked = selectedCardIds.includes(card.id);
-                  return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      onClick={() => toggleCard(card.id)}
-                      className={`flex w-full items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
-                        checked
-                          ? "border-indigo-500 bg-indigo-50/50"
-                          : "border-slate-200 bg-white opacity-70 hover:opacity-100"
-                      }`}
-                    >
-                      {checked ? (
-                        <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-                      ) : (
-                        <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                      )}
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
-                          {card.title}
+              {cards.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-dashed border-line-strong bg-surface-subtle p-4 text-center text-xs text-ink-secondary">
+                  <p>You do not have any active Skill Cards yet.</p>
+                  <Link
+                    href="/cards/new"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 font-semibold text-white hover:bg-brand-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Create a Card
+                  </Link>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {cards.map((card) => {
+                    const checked = selectedCardIds.includes(card.id);
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => toggleCard(card.id)}
+                        className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left transition ${
+                          checked
+                            ? "border-brand-600 bg-brand-50/50"
+                            : "border-line bg-surface opacity-70 hover:opacity-100"
+                        }`}
+                      >
+                        {checked ? (
+                          <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                        ) : (
+                          <Square className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" />
+                        )}
+                        <div>
+                          <div className="text-xs font-semibold text-ink">
+                            {card.title}
+                          </div>
+                          <div className="text-[11px] text-ink-muted">
+                            {card.teamName || card.department} ·{" "}
+                            {card.ownerName}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          {card.teamName || card.department} • {card.ownerName}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={openSyncDrawer}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50"
-            >
-              <Plug className="h-4 w-4 text-indigo-600" />
-              Use in Claude, ChatGPT, or Copilot
-            </button>
+              <button
+                type="button"
+                onClick={openSyncDrawer}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
+              >
+                <Plug className="h-3.5 w-3.5 text-brand-600" />
+                Use in Claude, ChatGPT, or Copilot
+              </button>
+            </div>
           </div>
         </aside>
 
-        <section className="flex h-[680px] flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-8">
-          <div className="space-y-4 overflow-y-auto pr-2">
+        <section className="attio-surface flex h-[660px] flex-col justify-between overflow-hidden lg:col-span-8">
+          <div className="attio-header-strip flex items-center justify-between px-5 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+              Grounded Q&amp;A
+            </span>
+            <span className="font-mono text-[11px] text-ink-muted">
+              {activeCards.length} card{activeCards.length === 1 ? "" : "s"}{" "}
+              active
+            </span>
+          </div>
+
+          <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {messages.length === 0 ? (
-              <div className="space-y-5 py-4">
+              <div className="space-y-5 py-3">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Grounded Q&amp;A
-                  </span>
-                  <h1 className="mt-2 text-xl font-bold text-slate-900">
-                    Ask across your active Capability Cards
+                  <h1 className="text-lg font-bold text-ink">
+                    Ask across your active Skill Cards
                   </h1>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-ink-secondary">
                     Plain-English answers citing each card and maintainer while
                     respecting your tool permissions.
                   </p>
@@ -267,8 +277,8 @@ function AskWorkspaceContent() {
 
                 {starterQuestions.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-xs font-bold text-slate-700">
-                      Starter Questions from Your Active Cards:
+                    <div className="text-xs font-semibold text-ink-secondary">
+                      Starter questions from your active cards:
                     </div>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {starterQuestions.map((sq) => (
@@ -276,12 +286,12 @@ function AskWorkspaceContent() {
                           key={sq.id}
                           type="button"
                           onClick={() => sendMessage({ text: sq.question })}
-                          className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40"
+                          className="rounded-lg border border-line bg-surface-subtle/60 p-3.5 text-left transition hover:border-brand-500 hover:bg-brand-50/40"
                         >
-                          <span className="text-[10px] font-bold text-indigo-600 uppercase">
+                          <span className="text-[10px] font-semibold tracking-wider text-brand-700 uppercase">
                             {sq.department}
                           </span>
-                          <div className="mt-1 text-xs font-semibold leading-snug text-slate-900">
+                          <div className="mt-1 text-xs font-semibold leading-snug text-ink">
                             “{sq.question}”
                           </div>
                         </button>
@@ -302,15 +312,15 @@ function AskWorkspaceContent() {
                 return (
                   <div
                     key={m.id}
-                    className={`rounded-2xl p-4 ${
+                    className={`rounded-xl p-4 ${
                       m.role === "user"
-                        ? "ml-10 bg-slate-900 text-sm text-white"
-                        : "mr-4 border border-slate-200 bg-slate-50"
+                        ? "ml-10 bg-ink text-sm text-white"
+                        : "mr-4 border border-line bg-surface-subtle"
                     }`}
                   >
                     <div
                       className={`mb-1 text-[11px] font-semibold ${
-                        m.role === "user" ? "text-slate-300" : "text-indigo-600"
+                        m.role === "user" ? "text-stone-300" : "text-brand-700"
                       }`}
                     >
                       {m.role === "user"
@@ -330,8 +340,8 @@ function AskWorkspaceContent() {
             )}
 
             {(chatStatus === "submitted" || chatStatus === "streaming") && (
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+              <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" />
                 Checking your active cards and tool access...
               </div>
             )}
@@ -349,7 +359,7 @@ function AskWorkspaceContent() {
               sendMessage({ text: input.trim() });
               setInput("");
             }}
-            className="mt-4 border-t border-slate-100 pt-3"
+            className="border-t border-line bg-surface p-4"
           >
             <div className="flex gap-2">
               <input
@@ -358,11 +368,11 @@ function AskWorkspaceContent() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   selectedCardIds.length === 0
-                    ? "Create or select at least one Capability Card on the left..."
+                    ? "Create or select at least one Skill Card on the left..."
                     : "Ask a question in plain English..."
                 }
                 disabled={selectedCardIds.length === 0}
-                className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none"
+                className="flex-1 rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
               />
               <button
                 type="submit"
@@ -371,9 +381,9 @@ function AskWorkspaceContent() {
                   chatStatus !== "ready" ||
                   selectedCardIds.length === 0
                 }
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-3.5 w-3.5" />
                 Ask
               </button>
             </div>
@@ -382,14 +392,14 @@ function AskWorkspaceContent() {
       </div>
 
       {syncModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[85vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
-            <div className="flex items-start justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface shadow-2xl">
+            <div className="attio-header-strip flex items-start justify-between px-6 py-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-base font-bold text-ink">
                   Use Active Cards in Claude, ChatGPT &amp; Copilot
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-ink-secondary">
                   Connect once so your work AI knows which tools to check and
                   stays synced when cards update.
                 </p>
@@ -397,111 +407,116 @@ function AskWorkspaceContent() {
               <button
                 type="button"
                 onClick={() => setSyncModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            {!mcpBundle ? (
-              <div className="py-8 text-center text-xs text-slate-500">
-                Loading personal connection...
-              </div>
-            ) : (
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-bold text-slate-900">
-                    1. Recommended Tool Connectors
-                  </div>
-                  <div className="mt-2.5 space-y-2">
-                    {mcpBundle.recommendedConnectors.length === 0 ? (
-                      <p className="text-xs text-slate-500">
-                        No external tool connectors configured on your active
-                        cards yet.
-                      </p>
-                    ) : (
-                      mcpBundle.recommendedConnectors.map((rc, idx) => (
-                        <div
-                          key={idx}
-                          className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-900">
-                              {rc.name} ({rc.requirement})
-                            </span>
-                            <span className="text-[11px] text-slate-400">
-                              {rc.cardTitle}
-                            </span>
-                          </div>
-                          {rc.resources.length > 0 && (
-                            <div className="mt-1 font-mono text-[11px] text-indigo-700">
-                              {rc.resources.join(", ")}
-                            </div>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
+            <div className="p-6">
+              {!mcpBundle ? (
+                <div className="py-8 text-center text-xs text-ink-muted">
+                  Loading personal connection...
                 </div>
-
-                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
-                  <div className="text-xs font-bold text-slate-900">
-                    2. Live Remote MCP URL (Claude &amp; ChatGPT Connectors)
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Add this personal URL in Custom MCP Connectors to expose all{" "}
-                    {mcpBundle.activeCardsCount} authorized cards live:
-                  </p>
-                  <div className="mt-2.5 flex gap-2">
-                    <input
-                      readOnly
-                      value={mcpBundle.mcpEndpointUrl}
-                      className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => copyText("url", mcpBundle.mcpEndpointUrl)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      {copiedKey === "url" ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedKey === "url" ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">
-                        3. Copy Setup Pack (Projects, Custom GPTs &amp; Copilot)
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        Portable instructions containing your card context and
-                        rules.
-                      </p>
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-line bg-surface-subtle p-4">
+                    <div className="text-xs font-semibold text-ink">
+                      1. Recommended Tool Connectors
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText("pack", mcpBundle.portableInstructionsPack)
-                      }
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      {copiedKey === "pack" ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <div className="mt-2.5 space-y-2">
+                      {mcpBundle.recommendedConnectors.length === 0 ? (
+                        <p className="text-xs text-ink-muted">
+                          No external tool connectors configured on your active
+                          cards yet.
+                        </p>
                       ) : (
-                        <Copy className="h-3.5 w-3.5" />
+                        mcpBundle.recommendedConnectors.map((rc, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-lg border border-line bg-surface p-3 text-xs"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-ink">
+                                {rc.name} ({rc.requirement})
+                              </span>
+                              <span className="text-[11px] text-ink-muted">
+                                {rc.cardTitle}
+                              </span>
+                            </div>
+                            {rc.resources.length > 0 && (
+                              <div className="mt-1 font-mono text-[11px] text-brand-700">
+                                {rc.resources.join(", ")}
+                              </div>
+                            )}
+                          </div>
+                        ))
                       )}
-                      {copiedKey === "pack" ? "Copied" : "Copy Pack"}
-                    </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-4">
+                    <div className="text-xs font-semibold text-ink">
+                      2. Live Remote MCP URL (Claude &amp; ChatGPT Connectors)
+                    </div>
+                    <p className="mt-1 text-xs text-ink-secondary">
+                      Add this personal URL in Custom MCP Connectors to expose
+                      all {mcpBundle.activeCardsCount} authorized cards live:
+                    </p>
+                    <div className="mt-2.5 flex gap-2">
+                      <input
+                        readOnly
+                        value={mcpBundle.mcpEndpointUrl}
+                        className="flex-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText("url", mcpBundle.mcpEndpointUrl)
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+                      >
+                        {copiedKey === "url" ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedKey === "url" ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-line p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-semibold text-ink">
+                          3. Copy Setup Pack (Projects, Custom GPTs &amp;
+                          Copilot)
+                        </div>
+                        <p className="text-xs text-ink-muted">
+                          Portable instructions containing your card context and
+                          rules.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText("pack", mcpBundle.portableInstructionsPack)
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                      >
+                        {copiedKey === "pack" ? (
+                          <Check className="h-3.5 w-3.5 text-brand-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedKey === "pack" ? "Copied" : "Copy Pack"}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -513,7 +528,7 @@ export default function AskPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-12 text-center text-sm text-slate-500">
+        <div className="p-12 text-center text-sm text-ink-muted">
           Loading Q&amp;A...
         </div>
       }

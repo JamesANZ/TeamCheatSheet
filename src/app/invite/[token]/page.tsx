@@ -209,7 +209,7 @@ export default function GuidedInviteSetupPage({
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
             <Lock className="h-3.5 w-3.5" />
             Private Invitation • {cardPreview.department}
           </span>
@@ -271,7 +271,7 @@ export default function GuidedInviteSetupPage({
                 {accepted ? (
                   <CheckCircle2 className="h-6 w-6 text-emerald-600" />
                 ) : (
-                  <Circle className="h-6 w-6 text-indigo-600" />
+                  <Circle className="h-6 w-6 text-brand-600" />
                 )}
                 <div>
                   <div className="text-xs font-bold tracking-wider text-slate-400 uppercase">
@@ -291,7 +291,7 @@ export default function GuidedInviteSetupPage({
                   type="button"
                   disabled={saving}
                   onClick={() => updateSetup({ accept: true })}
-                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                  className="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
                 >
                   Accept Invitation
                 </button>
@@ -324,7 +324,7 @@ export default function GuidedInviteSetupPage({
                     onClick={() => updateSetup({ selectedPlatform: p.key })}
                     className={`flex flex-col items-start rounded-2xl border p-4 text-left transition ${
                       selected
-                        ? "border-indigo-600 bg-indigo-50/60 ring-1 ring-indigo-600"
+                        ? "border-brand-600 bg-brand-50/60 ring-1 ring-brand-600"
                         : "border-slate-200 hover:bg-slate-50"
                     }`}
                   >
@@ -332,7 +332,7 @@ export default function GuidedInviteSetupPage({
                       <span className="text-sm font-bold text-slate-900">
                         {p.name}
                       </span>
-                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 shadow-2xs">
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-brand-700 shadow-2xs">
                         {p.badge}
                       </span>
                     </div>
@@ -397,7 +397,7 @@ export default function GuidedInviteSetupPage({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Wrench className="h-4 w-4 text-indigo-600" />
+                          <Wrench className="h-4 w-4 text-brand-600" />
                           <span className="text-sm font-bold text-slate-900">
                             {conn.name}
                           </span>
@@ -445,7 +445,7 @@ export default function GuidedInviteSetupPage({
                           {conn.resources.map((resName) => (
                             <code
                               key={resName}
-                              className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-indigo-700 shadow-2xs"
+                              className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-brand-700 shadow-2xs"
                             >
                               {resName}
                             </code>
@@ -516,7 +516,7 @@ export default function GuidedInviteSetupPage({
                           <button
                             type="button"
                             onClick={() => handleRequestToolPermission(conn)}
-                            className="font-semibold text-indigo-600 hover:underline"
+                            className="font-semibold text-brand-600 hover:underline"
                           >
                             Request access from{" "}
                             {conn.accessContactEmail || cardPreview.ownerName} →
@@ -531,11 +531,11 @@ export default function GuidedInviteSetupPage({
           </div>
 
           <div
-            className={`rounded-3xl border border-indigo-200 bg-white p-6 shadow-sm ${
+            className={`rounded-3xl border border-brand-200 bg-white p-6 shadow-sm ${
               !accepted ? "pointer-events-none opacity-60" : ""
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-indigo-600 uppercase">
+            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-brand-600 uppercase">
               <Sparkles className="h-4 w-4" />
               Step 4 of 4: Ready to Use
             </div>
@@ -594,10 +594,10 @@ export default function GuidedInviteSetupPage({
                     key={q.id}
                     onClick={() => updateSetup({ activated: true })}
                     href={`/ask?cardId=${cardPreview.id}&q=${encodeURIComponent(q.question)}`}
-                    className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm font-medium text-slate-900 transition hover:border-indigo-400 hover:bg-indigo-50/60"
+                    className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm font-medium text-slate-900 transition hover:border-brand-400 hover:bg-brand-50/60"
                   >
                     <span>“{q.question}”</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-indigo-600" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-brand-600" />
                   </Link>
                 ))}
               </div>
@@ -613,7 +613,7 @@ export default function GuidedInviteSetupPage({
               <Link
                 href={`/ask?cardId=${cardPreview.id}`}
                 onClick={() => updateSetup({ activated: true })}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+                className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
               >
                 Open Q&amp;A Workspace
                 <ArrowRight className="h-4 w-4" />

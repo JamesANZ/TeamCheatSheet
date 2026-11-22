@@ -195,7 +195,7 @@ export default function ProfileSettingsPage() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
-          <span className="text-xs font-bold tracking-wider text-indigo-600 uppercase">
+          <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">
             My Profile &amp; Context
           </span>
           <h1 className="mt-0.5 text-2xl font-extrabold text-slate-900">
@@ -209,7 +209,7 @@ export default function ProfileSettingsPage() {
 
         <Link
           href="/cards/new?fromProfile=1"
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+          className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
         >
           <Sparkles className="h-4 w-4" />
           New Card From My Profile
@@ -231,7 +231,7 @@ export default function ProfileSettingsPage() {
       <form onSubmit={handleSave} className="space-y-6">
         <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-2">
-            <UserCheck className="h-4 w-4 text-indigo-600" />
+            <UserCheck className="h-4 w-4 text-brand-600" />
             <h2 className="text-base font-bold text-slate-900">
               1. Role &amp; Responsibilities
             </h2>
@@ -347,7 +347,7 @@ export default function ProfileSettingsPage() {
                     }
                     className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       selected
-                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        ? "border-brand-600 bg-brand-600 text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
@@ -385,7 +385,7 @@ export default function ProfileSettingsPage() {
 
         <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-2">
-            <Wrench className="h-4 w-4 text-indigo-600" />
+            <Wrench className="h-4 w-4 text-brand-600" />
             <h2 className="text-base font-bold text-slate-900">
               2. Tools &amp; Sources You Use
             </h2>
@@ -404,13 +404,13 @@ export default function ProfileSettingsPage() {
                     onClick={() => toggleTool(key)}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
                       active
-                        ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                        ? "border-brand-600 bg-brand-50 text-brand-800"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
                     <span className="truncate">{item.name}</span>
                     {active && (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-600" />
                     )}
                   </button>
                 );
@@ -551,7 +551,7 @@ export default function ProfileSettingsPage() {
         <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
             <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-indigo-600" />
+              <FileText className="h-4 w-4 text-brand-600" />
               <h2 className="text-base font-bold text-slate-900">
                 3. Saved Context Notes ({contextDocs.length})
               </h2>
@@ -633,7 +633,7 @@ export default function ProfileSettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Save Profile Changes

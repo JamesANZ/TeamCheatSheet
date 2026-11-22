@@ -207,18 +207,18 @@ export function GitHubAutoRetriever({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-indigo-200/80 bg-indigo-50/30 p-3.5">
+    <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3.5">
       {/* Top Connect / Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <GitBranch className="h-4 w-4 text-indigo-600" />
+          <GitBranch className="h-4 w-4 text-brand-600" />
           {ghConnected ? (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800">
+              <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" />
               Connected as @{ghUsername}
             </span>
           ) : (
-            <span className="font-semibold text-slate-800">
+            <span className="font-semibold text-ink">
               Connect GitHub or enter an org to auto-fill repos &amp; context
             </span>
           )}
@@ -230,7 +230,7 @@ export function GitHubAutoRetriever({
               {oauthConfigured && (
                 <a
                   href={`/api/connectors/github/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                 >
                   Connect GitHub
                 </a>
@@ -238,7 +238,7 @@ export function GitHubAutoRetriever({
               <button
                 type="button"
                 onClick={() => setShowTokenBox((v) => !v)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle"
               >
                 {oauthConfigured
                   ? "Use Token"
@@ -249,7 +249,7 @@ export function GitHubAutoRetriever({
             <button
               type="button"
               onClick={handleDisconnect}
-              className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+              className="text-[11px] font-medium text-ink-muted hover:text-clay-600"
             >
               Disconnect
             </button>
@@ -264,13 +264,13 @@ export function GitHubAutoRetriever({
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
             placeholder="Paste GitHub Personal Access Token (repo + read:org scope)"
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            className="flex-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs"
           />
           <button
             type="button"
             disabled={connectingToken || !tokenInput.trim()}
             onClick={handleConnectToken}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {connectingToken && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -283,7 +283,7 @@ export function GitHubAutoRetriever({
       {/* Quick Org Pills (when connected) */}
       {ghConnected && (userOrgs.length > 0 || ghUsername) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-semibold text-slate-500">
+          <span className="text-[11px] font-medium text-ink-muted">
             Quick pull:
           </span>
           <button
@@ -292,7 +292,7 @@ export function GitHubAutoRetriever({
               setOrgOrOwnerQuery("");
               runAutoRetrieve("");
             }}
-            className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-400"
+            className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:border-brand-500"
           >
             All My Repos
           </button>
@@ -304,7 +304,7 @@ export function GitHubAutoRetriever({
                 setOrgOrOwnerQuery(orgName);
                 runAutoRetrieve(orgName);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
+              className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:border-brand-500"
             >
               {orgName}
             </button>
@@ -329,13 +329,13 @@ export function GitHubAutoRetriever({
               ? "Leave blank for your repos, or enter GitHub org/owner (e.g. APlusFinance)"
               : "Enter GitHub org, username, or URL (e.g. APlusFinance)"
           }
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+          className="flex-1 rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs"
         />
         <button
           type="button"
           disabled={retrieving || (!ghConnected && !orgOrOwnerQuery.trim())}
           onClick={() => runAutoRetrieve()}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700 disabled:opacity-50"
         >
           {retrieving ? (
             <>
@@ -358,7 +358,7 @@ export function GitHubAutoRetriever({
       )}
 
       {autoFilledNotice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+        <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800">
           {autoFilledNotice}
         </div>
       )}
@@ -366,7 +366,7 @@ export function GitHubAutoRetriever({
       {/* Discovered Repo Picker */}
       {discoveredBookmarks.length > 0 && (
         <div className="space-y-1.5 pt-1">
-          <div className="text-[11px] font-bold text-slate-600">
+          <div className="text-[11px] font-semibold text-ink-secondary">
             Retrieved Repositories (click to toggle):
           </div>
           <div className="grid max-h-52 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -377,27 +377,27 @@ export function GitHubAutoRetriever({
                   key={repo.fullName}
                   type="button"
                   onClick={() => toggleRepoSelection(repo.fullName)}
-                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-left text-xs transition ${
+                  className={`flex items-start gap-2 rounded-lg border p-2.5 text-left text-xs transition ${
                     checked
-                      ? "border-indigo-500 bg-white shadow-2xs"
-                      : "border-slate-200 bg-white/60 opacity-75 hover:opacity-100"
+                      ? "border-brand-600 bg-surface shadow-2xs"
+                      : "border-line bg-surface/60 opacity-75 hover:opacity-100"
                   }`}
                 >
                   {checked ? (
-                    <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                    <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
                   ) : (
-                    <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate font-bold text-slate-900">
+                      <span className="truncate font-semibold text-ink">
                         {repo.fullName}
                       </span>
                       {repo.private && (
                         <Lock className="h-3 w-3 shrink-0 text-amber-600" />
                       )}
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600">
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink-secondary">
                       {repo.whatItCovers}
                     </p>
                   </div>
@@ -411,7 +411,7 @@ export function GitHubAutoRetriever({
       {/* Editable Manual Repos & Summary */}
       <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600">
+          <label className="block text-[11px] font-medium text-ink-secondary">
             Selected Repositories (owner/repo)
           </label>
           <input
@@ -425,11 +425,11 @@ export function GitHubAutoRetriever({
               onUpdateTool(list, whatLivesHere);
             }}
             placeholder="e.g. APlusFinance/contracts, APlusFinance/app"
-            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-slate-600">
+          <label className="block text-[11px] font-medium text-ink-secondary">
             What lives here?
           </label>
           <input
@@ -437,7 +437,7 @@ export function GitHubAutoRetriever({
             value={whatLivesHere}
             onChange={(e) => onUpdateTool(selectedRepos, e.target.value)}
             placeholder="Auto-filled from GitHub or describe what lives here"
-            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+            className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs"
           />
         </div>
       </div>

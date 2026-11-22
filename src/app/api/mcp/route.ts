@@ -75,7 +75,7 @@ ${
     ? consolidatedConnectors
         .map(
           ({ cardTitle, connector }) =>
-            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): ${connector.resources.length > 0 ? `Sources: ${connector.resources.join(", ")} — ` : ""}${connector.whyNeeded}`,
+            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): ${connector.resources.length > 0 ? `Sources: ${connector.resources.join(", ")}. ` : ""}${connector.whyNeeded}`,
         )
         .join("\n")
     : "- No external tool connectors required; all context is embedded below."

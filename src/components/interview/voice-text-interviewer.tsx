@@ -331,15 +331,15 @@ export function VoiceTextInterviewer({
   return (
     <div className="flex h-[540px] flex-col justify-between p-5">
       {/* Voice + Text Controls Bar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleToggleMic}
-            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
               micActive
-                ? "bg-rose-600 text-white shadow-sm hover:bg-rose-700"
-                : "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                ? "bg-clay-600 text-white shadow-2xs hover:bg-clay-700"
+                : "bg-brand-600 text-white shadow-2xs hover:bg-brand-700"
             }`}
           >
             {micActive ? (
@@ -357,12 +357,12 @@ export function VoiceTextInterviewer({
           </button>
 
           {micActive && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink">
               <input
                 type="checkbox"
                 checked={autoSendVoice}
                 onChange={(e) => setAutoSendVoice(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600"
+                className="rounded border-line-strong text-brand-600"
               />
               Auto-send on pause
             </label>
@@ -370,7 +370,7 @@ export function VoiceTextInterviewer({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden text-[11px] text-slate-500 sm:inline">
+          <span className="hidden text-[11px] text-ink-muted sm:inline">
             Speak, type, or paste links at the same time
           </span>
           <button
@@ -385,10 +385,10 @@ export function VoiceTextInterviewer({
                 ? "AI voice replies enabled"
                 : "AI voice replies muted"
             }
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
               voiceOutputEnabled
-                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                : "border-slate-200 bg-white text-slate-500"
+                ? "border-brand-200 bg-brand-50 text-brand-700"
+                : "border-line bg-surface text-ink-muted"
             }`}
           >
             {voiceOutputEnabled ? (
@@ -402,7 +402,7 @@ export function VoiceTextInterviewer({
       </div>
 
       {voiceHint && (
-        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {voiceHint}
         </div>
       )}
@@ -412,11 +412,11 @@ export function VoiceTextInterviewer({
         ref={scrollContainerRef}
         className="flex-1 space-y-3 overflow-y-auto pr-1"
       >
-        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
-          <div className="text-[11px] font-bold text-indigo-700">
+        <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4">
+          <div className="text-[11px] font-semibold text-brand-700">
             AI Interviewer
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-slate-800">
+          <p className="mt-1 text-sm leading-relaxed text-ink">
             {starterPrompt}
           </p>
         </div>
@@ -431,15 +431,15 @@ export function VoiceTextInterviewer({
           return (
             <div
               key={m.id}
-              className={`rounded-2xl p-3.5 ${
+              className={`rounded-xl p-3.5 ${
                 m.role === "user"
-                  ? "ml-8 bg-slate-900 text-sm text-white"
-                  : "mr-8 border border-slate-200 bg-slate-50"
+                  ? "ml-8 bg-ink text-sm text-white"
+                  : "mr-8 border border-line bg-surface-subtle"
               }`}
             >
               <div
                 className={`mb-1 text-[11px] font-semibold ${
-                  m.role === "user" ? "text-slate-300" : "text-indigo-600"
+                  m.role === "user" ? "text-stone-300" : "text-brand-700"
                 }`}
               >
                 {m.role === "user" ? "You" : "AI Interviewer"}
@@ -454,8 +454,8 @@ export function VoiceTextInterviewer({
         })}
 
         {(chatStatus === "submitted" || chatStatus === "streaming") && (
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+          <div className="flex items-center gap-2 text-xs text-ink-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" />
             Thinking...
           </div>
         )}
@@ -470,10 +470,10 @@ export function VoiceTextInterviewer({
             .join(" ");
           submitCurrentTurn(combined);
         }}
-        className="mt-3 border-t border-slate-100 pt-3"
+        className="mt-3 border-t border-line pt-3"
       >
         {(interimSpeech || transcribingClip) && (
-          <div className="mb-2 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs text-indigo-800">
+          <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800">
             <Loader2 className="h-3 w-3 animate-spin shrink-0" />
             <span className="truncate">
               {transcribingClip
@@ -509,9 +509,9 @@ export function VoiceTextInterviewer({
             placeholder={
               micActive
                 ? "Speak naturally while pasting repo names, links, or notes right here..."
-                : "Type or click 'Talk by Voice' — e.g. 'Connect GitHub in Claude; org/contracts is for smart contracts, org/api is for backend...'"
+                : "Type or click 'Talk by Voice' (e.g. 'Connect GitHub in Claude; org/contracts is for smart contracts, org/api is for backend...')"
             }
-            className="flex-1 resize-none rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="flex-1 resize-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
           />
           <button
             type="submit"
@@ -519,7 +519,7 @@ export function VoiceTextInterviewer({
               (!textInput.trim() && !interimSpeech.trim()) ||
               chatStatus !== "ready"
             }
-            className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 text-white transition hover:bg-slate-800 disabled:opacity-40"
+            className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-4 text-white transition hover:bg-brand-700 disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </button>

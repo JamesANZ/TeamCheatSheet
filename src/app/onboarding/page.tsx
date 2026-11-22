@@ -695,7 +695,7 @@ function OnboardingContent() {
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-bold tracking-wider text-indigo-600 uppercase">
+            <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">
               Workspace Setup
             </span>
             <h1 className="mt-0.5 text-2xl font-extrabold text-slate-900">
@@ -721,7 +721,7 @@ function OnboardingContent() {
                 }}
                 className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
                   active
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    ? "border-brand-600 bg-brand-50 text-brand-700"
                     : done
                       ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                       : "border-slate-200 bg-slate-50 text-slate-500"
@@ -745,15 +745,15 @@ function OnboardingContent() {
         <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           {/* 1. Pending Direct Invitations */}
           {pendingOrgInvites.length > 0 && (
-            <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-5">
-              <div className="text-xs font-bold tracking-wider text-indigo-700 uppercase">
+            <div className="rounded-2xl border-2 border-brand-200 bg-brand-50/70 p-5">
+              <div className="text-xs font-bold tracking-wider text-brand-700 uppercase">
                 Invitations Sent to Your Email
               </div>
               <div className="mt-3 space-y-2.5">
                 {pendingOrgInvites.map((inv) => (
                   <div
                     key={inv.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-white p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-white p-3.5"
                   >
                     <div>
                       <div className="text-sm font-bold text-slate-900">
@@ -767,7 +767,7 @@ function OnboardingContent() {
                       type="button"
                       disabled={saving}
                       onClick={() => handleAcceptOrgInvite(inv.token)}
-                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                      className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
                     >
                       Accept &amp; Join {inv.orgName}
                     </button>
@@ -852,7 +852,7 @@ function OnboardingContent() {
                     setActiveOrgId(null);
                     setActiveOrgName("");
                   }}
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  className="text-xs font-semibold text-brand-600 hover:underline"
                 >
                   Join or create a different org
                 </button>
@@ -881,7 +881,7 @@ function OnboardingContent() {
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
                 >
                   Continue to Role Details
                   <ArrowRight className="h-4 w-4" />
@@ -946,7 +946,7 @@ function OnboardingContent() {
                         type="button"
                         disabled={saving || !inviteCodeInput.trim()}
                         onClick={handleJoinWithCodeOrLink}
-                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                        className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
                       >
                         Join Org
                       </button>
@@ -1033,7 +1033,7 @@ function OnboardingContent() {
                         value={newOrgName}
                         onChange={(e) => setNewOrgName(e.target.value)}
                         placeholder="e.g. Northstar Labs"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -1048,7 +1048,7 @@ function OnboardingContent() {
                         value={newOrgDescription}
                         onChange={(e) => setNewOrgDescription(e.target.value)}
                         placeholder="What your company or group builds"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1117,7 +1117,7 @@ function OnboardingContent() {
                             onClick={() => toggleStarterTeam(tName)}
                             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                               checked
-                                ? "border-indigo-600 bg-indigo-600 text-white"
+                                ? "border-brand-600 bg-brand-600 text-white"
                                 : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                             }`}
                           >
@@ -1159,7 +1159,7 @@ function OnboardingContent() {
                       type="button"
                       disabled={saving}
                       onClick={handleCreateOrgAndContinue}
-                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                     >
                       {saving ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1261,7 +1261,7 @@ function OnboardingContent() {
                     onClick={() => toggleAskChip(chip)}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       selected
-                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        ? "border-brand-600 bg-brand-600 text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
@@ -1304,7 +1304,7 @@ function OnboardingContent() {
               value={whatIOwn}
               onChange={(e) => setWhatIOwn(e.target.value)}
               placeholder="Briefly describe the systems, agreements, processes, or decisions you manage..."
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
 
@@ -1320,7 +1320,7 @@ function OnboardingContent() {
             <button
               type="button"
               onClick={() => setStep(3)}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
             >
               Continue to Tools
               <ArrowRight className="h-4 w-4" />
@@ -1354,7 +1354,7 @@ function OnboardingContent() {
                     onClick={() => toggleToolPreference(key)}
                     className={`flex flex-col items-start rounded-2xl border p-3 text-left transition ${
                       selected
-                        ? "border-indigo-600 bg-indigo-50/70"
+                        ? "border-brand-600 bg-brand-50/70"
                         : "border-slate-200 bg-white hover:bg-slate-50"
                     }`}
                   >
@@ -1363,7 +1363,7 @@ function OnboardingContent() {
                         {item.name}
                       </span>
                       {selected && (
-                        <CheckCircle2 className="h-4 w-4 text-indigo-600" />
+                        <CheckCircle2 className="h-4 w-4 text-brand-600" />
                       )}
                     </div>
                     <span className="mt-0.5 text-[11px] text-slate-500">
@@ -1416,7 +1416,7 @@ function OnboardingContent() {
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Wrench className="h-4 w-4 text-indigo-600" />
+                        <Wrench className="h-4 w-4 text-brand-600" />
                         <span className="text-sm font-bold text-slate-900">
                           {tool.name}
                         </span>
@@ -1540,7 +1540,7 @@ function OnboardingContent() {
             <button
               type="button"
               onClick={() => setStep(4)}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
             >
               Continue to Context
               <ArrowRight className="h-4 w-4" />
@@ -1578,7 +1578,7 @@ function OnboardingContent() {
                       : contextGuide.blankOutline,
                   );
                 }}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-brand-700 hover:bg-brand-50"
               >
                 Use 3-Point Outline
               </button>
@@ -1613,7 +1613,7 @@ function OnboardingContent() {
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline">
+              <label className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline">
                 Or upload .md / .txt / .json note
                 <input
                   type="file"
@@ -1663,10 +1663,10 @@ function OnboardingContent() {
           )}
 
           {draftCard && (
-            <div className="space-y-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 p-5">
+            <div className="space-y-4 rounded-2xl border-2 border-brand-200 bg-brand-50/40 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-bold tracking-wider text-indigo-700 uppercase">
+                  <span className="text-[11px] font-bold tracking-wider text-brand-700 uppercase">
                     Ready to Publish
                   </span>
                   <h3 className="text-base font-bold text-slate-900">
@@ -1754,7 +1754,7 @@ function OnboardingContent() {
                         setSaving(false);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
                   >
                     <Mic className="h-3.5 w-3.5" />
                     Voice / Text Interview
@@ -1764,7 +1764,7 @@ function OnboardingContent() {
                     type="button"
                     disabled={generatingCard || saving}
                     onClick={handleGenerateFirstCard}
-                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
                   >
                     {generatingCard ? (
                       <>

@@ -8,9 +8,9 @@ import { AuthSessionProvider } from "@/components/providers/session-provider";
 import { AppNavbar } from "@/components/layout/app-navbar";
 
 export const metadata: Metadata = {
-  title: "TeamCheatSheet: AI Capability Cards",
+  title: "TeamCheatSheet · Skill Cards for Work AI",
   description:
-    "Share the tools and context coworkers need to work smoothly with each team and get more out of AI.",
+    "Give coworkers the tool access, exact links, and plain-English context so their AI can answer questions on its own.",
 };
 
 /**
@@ -24,7 +24,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900">
+      <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-brand-100 selection:text-brand-900">
         <AuthSessionProvider>
           <AppNavbar />
           <main>{children}</main>

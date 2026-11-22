@@ -171,42 +171,42 @@ export function QuestionsAndDocsImporter({
   };
 
   return (
-    <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/30 p-4">
+    <div className="rounded-xl border border-brand-200 bg-brand-50/40 p-4">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-2 text-left"
       >
         <div className="flex items-center gap-2">
-          <MessageSquareMore className="h-4 w-4 shrink-0 text-indigo-600" />
+          <MessageSquareMore className="h-4 w-4 shrink-0 text-brand-600" />
           <div>
-            <div className="text-xs font-bold text-slate-900">
+            <div className="text-xs font-semibold text-ink">
               Not sure what to write? Pull what teammates ask you in Slack,
               Teams, or Docs
             </div>
-            <div className="text-[11px] text-slate-600">
+            <div className="text-[11px] text-ink-secondary">
               Connect Slack or Notion, or paste recent chat threads/docs to spot
               the top questions people come to you for.
             </div>
           </div>
         </div>
         {open ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+          <ChevronUp className="h-4 w-4 shrink-0 text-ink-muted" />
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+          <ChevronDown className="h-4 w-4 shrink-0 text-ink-muted" />
         )}
       </button>
 
       {open && (
-        <div className="mt-4 space-y-3 border-t border-indigo-200/60 pt-3.5">
+        <div className="mt-4 space-y-3 border-t border-brand-200/70 pt-3.5">
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setSourceTab("slack")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 sourceTab === "slack"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-ink text-white"
+                  : "bg-surface text-ink-secondary hover:bg-surface-subtle"
               }`}
             >
               Connect Slack
@@ -214,10 +214,10 @@ export function QuestionsAndDocsImporter({
             <button
               type="button"
               onClick={() => setSourceTab("notion")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 sourceTab === "notion"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-ink text-white"
+                  : "bg-surface text-ink-secondary hover:bg-surface-subtle"
               }`}
             >
               Connect Notion Docs
@@ -225,10 +225,10 @@ export function QuestionsAndDocsImporter({
             <button
               type="button"
               onClick={() => setSourceTab("paste")}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 sourceTab === "paste"
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-ink text-white"
+                  : "bg-surface text-ink-secondary hover:bg-surface-subtle"
               }`}
             >
               Paste Slack / Teams / Google Doc
@@ -236,20 +236,20 @@ export function QuestionsAndDocsImporter({
           </div>
 
           {sourceTab === "slack" && (
-            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
               <div className="flex gap-2">
                 <input
                   type="password"
                   value={slackToken}
                   onChange={(e) => setSlackToken(e.target.value)}
                   placeholder="Slack Token (xoxp-... or xoxb-... with channels:history)"
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  className="flex-1 rounded-lg border border-line-strong px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
                   disabled={connectingSlack || !slackToken.trim()}
                   onClick={handleLoadSlackChannels}
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                  className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                 >
                   {connectingSlack ? "Loading..." : "Load Channels"}
                 </button>
@@ -257,8 +257,8 @@ export function QuestionsAndDocsImporter({
 
               {slackChannels.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold text-slate-600">
-                    {slackTeamName} — Pick channels where people ask your team
+                  <div className="text-[11px] font-medium text-ink-secondary">
+                    {slackTeamName}: Pick channels where people ask your team
                     questions:
                   </div>
                   <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
@@ -275,10 +275,10 @@ export function QuestionsAndDocsImporter({
                                 : [...prev, ch.id],
                             )
                           }
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                             active
-                              ? "border-indigo-600 bg-indigo-600 text-white"
-                              : "border-slate-200 bg-slate-50 text-slate-700"
+                              ? "border-brand-600 bg-brand-600 text-white"
+                              : "border-line bg-surface-subtle text-ink-secondary"
                           }`}
                         >
                           {ch.name}
@@ -290,7 +290,7 @@ export function QuestionsAndDocsImporter({
                     type="button"
                     disabled={analyzing || selectedChannelIds.length === 0}
                     onClick={handleAnalyzeSlack}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
                   >
                     {analyzing ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -305,28 +305,28 @@ export function QuestionsAndDocsImporter({
           )}
 
           {sourceTab === "notion" && (
-            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
               <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="password"
                   value={notionToken}
                   onChange={(e) => setNotionToken(e.target.value)}
                   placeholder="Notion Integration Token (ntn_... / secret_...)"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  className="rounded-lg border border-line-strong px-3 py-1.5 text-xs"
                 />
                 <input
                   type="text"
                   value={notionQuery}
                   onChange={(e) => setNotionQuery(e.target.value)}
                   placeholder="Optional page search (e.g. Architecture, FAQ)"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  className="rounded-lg border border-line-strong px-3 py-1.5 text-xs"
                 />
               </div>
               <button
                 type="button"
                 disabled={analyzing || !notionToken.trim()}
                 onClick={handleAnalyzeNotion}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {analyzing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -339,19 +339,19 @@ export function QuestionsAndDocsImporter({
           )}
 
           {sourceTab === "paste" && (
-            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
               <textarea
                 rows={3}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
                 placeholder="Paste recent Slack DMs, Microsoft Teams threads, or Google Doc FAQs where coworkers asked you how things work..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-line-strong px-3 py-2 text-xs"
               />
               <button
                 type="button"
                 disabled={analyzing || !pastedText.trim()}
                 onClick={handleAnalyzePasted}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {analyzing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -371,19 +371,17 @@ export function QuestionsAndDocsImporter({
 
           {questions.length > 0 && (
             <div className="space-y-2 pt-1">
-              <div className="text-[11px] font-bold text-slate-700">
-                Questions spotted — click any to draft a context note below:
+              <div className="text-[11px] font-semibold text-ink-secondary">
+                Questions spotted (click any to draft a context note below):
               </div>
               {questions.map((q, idx) => (
                 <div
                   key={idx}
-                  className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                  className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line bg-surface p-3 text-xs"
                 >
                   <div className="max-w-xl space-y-0.5">
-                    <div className="font-bold text-slate-900">
-                      “{q.question}”
-                    </div>
-                    <div className="text-[11px] text-slate-600">
+                    <div className="font-semibold text-ink">“{q.question}”</div>
+                    <div className="text-[11px] text-ink-secondary">
                       <strong>What to add:</strong> {q.whatContextToProvide}
                     </div>
                   </div>
@@ -395,7 +393,7 @@ export function QuestionsAndDocsImporter({
                         q.starterNoteTemplate,
                       )
                     }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-100"
                   >
                     <ArrowDownToLine className="h-3 w-3" />
                     Draft Note

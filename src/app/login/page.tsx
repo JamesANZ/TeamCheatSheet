@@ -1,6 +1,6 @@
 /**
  * @title Sign-In Page
- * @notice Minimal sign-in page with links to sign-up and the example walkthrough.
+ * @notice Crisp Attio-inspired sign-in page with custom brand mark and quick link to the plain-English walkthrough.
  */
 "use client";
 
@@ -8,7 +8,8 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Layers, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2, Compass } from "lucide-react";
+import { BrandMark } from "@/components/ui/brand-logo";
 
 function LoginContent() {
   const router = useRouter();
@@ -51,86 +52,91 @@ function LoginContent() {
         : "/signup";
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[400px] space-y-6">
         <div className="text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-            <Layers className="h-5 w-5" />
+          <div className="mx-auto inline-flex">
+            <BrandMark size="lg" />
           </div>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-            TeamCheatSheet
+          <h1 className="mt-3.5 text-2xl font-bold tracking-tight text-ink">
+            Sign in to TeamCheatSheet
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Share your Skill Card — connectors, bookmarks, and notes — with
-            teammates.
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+            Share your Skill Card (connectors, bookmarks, and plain-English
+            notes) so teammates&apos; AI can answer on its own.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-          {errorMsg && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-              {errorMsg}
-            </div>
-          )}
+        <div className="attio-surface overflow-hidden">
+          <div className="p-6">
+            {errorMsg && (
+              <div className="mb-4 rounded-lg border border-clay-200 bg-clay-50 px-3.5 py-2.5 text-xs font-medium text-clay-700">
+                {errorMsg}
+              </div>
+            )}
 
-          <form onSubmit={handleSignIn} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Work Email
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
+            <form onSubmit={handleSignIn} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-ink">
+                  Work email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-ink">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Signing in...
-                </>
-              ) : (
-                "Sign In"
-              )}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-brand-700 disabled:opacity-60"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Signing in...
+                  </>
+                ) : (
+                  <>
+                    Continue
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
 
-          <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
+          <div className="flex items-center justify-between border-t border-line bg-surface-subtle/70 px-6 py-3 text-xs">
             <Link
               href={signupHref}
-              className="font-bold text-indigo-600 hover:underline"
+              className="font-semibold text-brand-700 hover:underline"
             >
               Create account →
             </Link>
             <Link
               href="/demo"
-              className="inline-flex items-center gap-1 font-medium text-slate-500 hover:text-slate-800"
+              className="inline-flex items-center gap-1.5 font-medium text-ink-secondary hover:text-ink"
             >
-              See example
-              <ArrowRight className="h-3 w-3" />
+              <Compass className="h-3.5 w-3.5 text-brand-600" />
+              How it works
             </Link>
           </div>
         </div>
@@ -143,7 +149,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-10 text-center text-sm text-slate-500">
+        <div className="p-10 text-center text-sm text-ink-muted">
           Loading...
         </div>
       }

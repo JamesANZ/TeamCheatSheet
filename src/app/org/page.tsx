@@ -481,8 +481,8 @@ export default function OrgManagementPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {pendingMyInvites.length > 0 && (
-        <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50 p-4">
-          <div className="text-xs font-bold text-indigo-900">
+        <div className="rounded-2xl border-2 border-brand-200 bg-brand-50 p-4">
+          <div className="text-xs font-bold text-brand-900">
             Pending Organisation Invitations ({pendingMyInvites.length})
           </div>
           <div className="mt-2 space-y-2">
@@ -498,7 +498,7 @@ export default function OrgManagementPage() {
                 <button
                   type="button"
                   onClick={() => handleAcceptMyInvite(inv.token)}
-                  className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
+                  className="rounded-lg bg-brand-600 px-3 py-1.5 font-bold text-white hover:bg-brand-700"
                 >
                   Accept &amp; Join
                 </button>
@@ -605,7 +605,7 @@ export default function OrgManagementPage() {
                     type="button"
                     disabled={joiningOrg || !joinCodeInput.trim()}
                     onClick={handleJoinByCode}
-                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                    className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                   >
                     Join
                   </button>
@@ -685,7 +685,7 @@ export default function OrgManagementPage() {
               <button
                 type="submit"
                 disabled={creatingOrg}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
               >
                 {creatingOrg && <Loader2 className="h-4 w-4 animate-spin" />}
                 Create Organisation
@@ -700,7 +700,7 @@ export default function OrgManagementPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-0.5 text-xs font-bold text-indigo-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-0.5 text-xs font-bold text-brand-700">
                     <Building2 className="h-3.5 w-3.5" />
                     Organisation
                   </span>
@@ -750,7 +750,7 @@ export default function OrgManagementPage() {
             {showCreateOrgModal && (
               <form
                 onSubmit={handleCreateOrg}
-                className="mt-4 grid gap-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 sm:grid-cols-3"
+                className="mt-4 grid gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/40 p-4 sm:grid-cols-3"
               >
                 <input
                   type="text"
@@ -770,7 +770,7 @@ export default function OrgManagementPage() {
                 <button
                   type="submit"
                   disabled={creatingOrg}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white"
                 >
                   {creatingOrg ? "Creating..." : "Create & Switch"}
                 </button>
@@ -830,10 +830,10 @@ export default function OrgManagementPage() {
                 <div className="space-y-5 lg:col-span-5">
                   {/* Shareable Invite Link / Code */}
                   {bundle.organization.inviteCode && (
-                    <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
+                    <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5">
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                          <Link2 className="h-4 w-4 text-indigo-600" />
+                          <Link2 className="h-4 w-4 text-brand-600" />
                           Workspace Invite Link &amp; Code
                         </span>
                         <button
@@ -932,7 +932,7 @@ export default function OrgManagementPage() {
                                   }
                                   className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                                     checked
-                                      ? "border-indigo-600 bg-indigo-600 text-white"
+                                      ? "border-brand-600 bg-brand-600 text-white"
                                       : "border-slate-200 bg-slate-50 text-slate-700"
                                   }`}
                                 >
@@ -947,7 +947,7 @@ export default function OrgManagementPage() {
                       <button
                         type="submit"
                         disabled={inviting}
-                        className="w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                        className="w-full rounded-xl bg-brand-600 py-2.5 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
                       >
                         {inviting ? "Sending..." : "Invite to Organisation"}
                       </button>
@@ -1090,7 +1090,7 @@ export default function OrgManagementPage() {
                                 {m.department}
                               </span>
                               {isPrimaryOwner && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
                                   <Shield className="h-3 w-3" />
                                   Owner
                                 </span>
@@ -1186,7 +1186,7 @@ export default function OrgManagementPage() {
                             }
                             className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
                               selected
-                                ? "border-indigo-600 bg-indigo-600 text-white"
+                                ? "border-brand-600 bg-brand-600 text-white"
                                 : "border-slate-200 bg-slate-50 text-slate-700"
                             }`}
                           >
@@ -1198,7 +1198,7 @@ export default function OrgManagementPage() {
                   <button
                     type="submit"
                     disabled={creatingTeam}
-                    className="w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white"
+                    className="w-full rounded-xl bg-brand-600 py-2.5 text-xs font-bold text-white"
                   >
                     {creatingTeam ? "Creating..." : "Create Team"}
                   </button>
@@ -1263,7 +1263,7 @@ export default function OrgManagementPage() {
                                 }
                                 className={`flex items-center justify-between rounded-xl border p-2.5 text-left text-xs ${
                                   inTeam
-                                    ? "border-indigo-600 bg-indigo-50/70"
+                                    ? "border-brand-600 bg-brand-50/70"
                                     : "border-slate-200 bg-white"
                                 }`}
                               >
@@ -1271,7 +1271,7 @@ export default function OrgManagementPage() {
                                   {m.name}
                                 </span>
                                 {inTeam && (
-                                  <CheckCircle2 className="h-4 w-4 text-indigo-600" />
+                                  <CheckCircle2 className="h-4 w-4 text-brand-600" />
                                 )}
                               </button>
                             );
@@ -1354,7 +1354,7 @@ export default function OrgManagementPage() {
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+                className="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-700"
               >
                 {savingSettings ? "Saving..." : "Save Settings"}
               </button>

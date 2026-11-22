@@ -151,7 +151,7 @@ export function getDepartmentBadgeClasses(label: Department): string {
     key.includes("data") ||
     key.includes("sec")
   ) {
-    return "bg-indigo-50 text-indigo-700 border-indigo-200";
+    return "bg-brand-50 text-brand-700 border-brand-200";
   }
   if (
     key.includes("legal") ||
@@ -166,7 +166,7 @@ export function getDepartmentBadgeClasses(label: Department): string {
     key.includes("partner") ||
     key.includes("bd")
   ) {
-    return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    return "bg-clay-50 text-clay-700 border-clay-200";
   }
   if (
     key.includes("financ") ||
@@ -176,21 +176,21 @@ export function getDepartmentBadgeClasses(label: Department): string {
     return "bg-sky-50 text-sky-700 border-sky-200";
   }
   if (key.includes("product") || key.includes("design")) {
-    return "bg-violet-50 text-violet-700 border-violet-200";
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
   }
   if (
     key.includes("market") ||
     key.includes("growth") ||
     key.includes("brand")
   ) {
-    return "bg-pink-50 text-pink-700 border-pink-200";
+    return "bg-rose-50 text-rose-700 border-rose-200";
   }
   if (
     key.includes("exec") ||
     key.includes("leader") ||
     key.includes("founder")
   ) {
-    return "bg-purple-50 text-purple-700 border-purple-200";
+    return "bg-stone-100 text-stone-800 border-stone-300";
   }
   if (
     key.includes("ops") ||
@@ -198,9 +198,9 @@ export function getDepartmentBadgeClasses(label: Department): string {
     key.includes("people") ||
     key.includes("hr")
   ) {
-    return "bg-teal-50 text-teal-700 border-teal-200";
+    return "bg-teal-50 text-teal-800 border-teal-200";
   }
-  return "bg-slate-100 text-slate-700 border-slate-200";
+  return "bg-surface-subtle text-ink-secondary border-line";
 }
 
 /**
