@@ -1,41 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #faf9f6;
+  --color-canvas: #fbfbfc;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f4f3ee;
-  --color-surface-muted: #eceae2;
+  --color-surface-subtle: #f4f5f7;
+  --color-surface-muted: #ebedf0;
 
-  --color-line: #e4e2da;
-  --color-line-strong: #d2cfc4;
+  --color-line: #e5e7eb;
+  --color-line-strong: #cfd4dc;
 
-  --color-ink: #141a17;
-  --color-ink-secondary: #4a544f;
-  --color-ink-muted: #76807b;
+  --color-ink: #111418;
+  --color-ink-secondary: #525866;
+  --color-ink-muted: #848d97;
 
-  --color-brand-50: #edf6f3;
-  --color-brand-100: #d6ece5;
-  --color-brand-200: #b5ddd1;
-  --color-brand-300: #84c5b3;
-  --color-brand-400: #3d9a82;
-  --color-brand-500: #187962;
-  --color-brand-600: #0f5243;
-  --color-brand-700: #0b3f34;
-  --color-brand-800: #082f27;
-  --color-brand-900: #06231d;
-  --color-brand-950: #041713;
+  --color-brand-50: #eef8f7;
+  --color-brand-100: #d4efec;
+  --color-brand-200: #aae0da;
+  --color-brand-300: #72c9c0;
+  --color-brand-400: #3aa99f;
+  --color-brand-500: #14887e;
+  --color-brand-600: #0b6e66;
+  --color-brand-700: #085650;
+  --color-brand-800: #07423e;
+  --color-brand-900: #05312e;
+  --color-brand-950: #031e1c;
 
-  --color-clay-50: #fdf3ef;
-  --color-clay-100: #fae2d8;
-  --color-clay-200: #f3c5b3;
-  --color-clay-500: #d9643a;
-  --color-clay-600: #bf4e26;
-  --color-clay-700: #9b3d1c;
+  --color-clay-50: #fef3f0;
+  --color-clay-100: #fde2db;
+  --color-clay-200: #fac5b8;
+  --color-clay-500: #e04f33;
+  --color-clay-600: #c43e24;
+  --color-clay-700: #9e311c;
 }
 
 :root {
-  --background: #faf9f6;
-  --foreground: #141a17;
+  --background: #fbfbfc;
+  --foreground: #111418;
 }
 
 body {
@@ -58,23 +58,22 @@ h1,
 h2,
 h3,
 h4 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
-/* Attio-inspired structural surfaces */
+/* Attio-inspired crisp 1px surfaces */
 .attio-surface {
   background: #ffffff;
-  border: 1px solid #e4e2da;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 2px rgba(20, 26, 23, 0.035);
+  border: 1px solid #e5e7eb;
+  border-radius: 0.625rem;
 }
 
 .attio-header-strip {
-  background: rgba(244, 243, 238, 0.75);
-  border-bottom: 1px solid #e8e6df;
+  background: #f7f8fa;
+  border-bottom: 1px solid #e5e7eb;
 }
 
-/* Subtle scrollbar styling */
+/* Subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -85,10 +84,10 @@ h4 {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d2cfc4;
+  background: #d1d5db;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a9a598;
+  background: #9ca3af;
 }

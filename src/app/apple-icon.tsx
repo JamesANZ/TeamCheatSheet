@@ -13,74 +13,67 @@ export default function AppleIcon() {
         width: "100%",
         height: "100%",
         display: "flex",
-        alignItems: "center",
+        flexDirection: "column",
         justifyContent: "center",
-        background: "#0F5243",
-        borderRadius: 42,
-        position: "relative",
+        padding: 38,
+        gap: 12,
+        background: "#083D3A",
+        borderRadius: 40,
       }}
     >
-      {/* Back offset card */}
       <div
         style={{
-          position: "absolute",
-          left: 38,
-          top: 36,
-          width: 76,
-          height: 94,
-          borderRadius: 14,
-          background: "rgba(124, 224, 195, 0.32)",
+          width: 104,
+          height: 26,
+          borderRadius: 7,
+          background: "#FFFFFF",
           display: "flex",
         }}
       />
-      {/* Front Skill Card */}
       <div
         style={{
-          position: "absolute",
-          left: 54,
-          top: 52,
-          width: 80,
-          height: 92,
-          borderRadius: 14,
-          background: "#FAF9F6",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          paddingLeft: 16,
           gap: 12,
+          height: 60,
         }}
       >
         <div
           style={{
-            width: 48,
-            height: 11,
-            borderRadius: 6,
-            background: "#0F5243",
+            width: 44,
+            height: 60,
+            borderRadius: 7,
+            background: "#6BE2D8",
+            display: "flex",
           }}
         />
         <div
           style={{
-            width: 34,
-            height: 11,
-            borderRadius: 6,
-            background: "rgba(15, 82, 67, 0.55)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            width: 48,
           }}
-        />
+        >
+          <div
+            style={{
+              width: 48,
+              height: 25,
+              borderRadius: 7,
+              background: "#F05A3B",
+              display: "flex",
+            }}
+          />
+          <div
+            style={{
+              width: 48,
+              height: 25,
+              borderRadius: 7,
+              background: "rgba(255,255,255,0.9)",
+              display: "flex",
+            }}
+          />
+        </div>
       </div>
-      {/* Terracotta connector dot */}
-      <div
-        style={{
-          position: "absolute",
-          right: 32,
-          top: 32,
-          width: 34,
-          height: 34,
-          borderRadius: 999,
-          background: "#E06338",
-          border: "6px solid #0F5243",
-          display: "flex",
-        }}
-      />
     </div>,
     {
       ...size,

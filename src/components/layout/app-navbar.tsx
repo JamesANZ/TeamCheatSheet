@@ -1,6 +1,6 @@
 /**
  * @title Top Navigation Bar
- * @notice Attio-inspired workspace bar for Skill Cards, New Card, Ask, and Org & Teams.
+ * @notice Compact Attio-style workspace bar with 1px hairlines and understated controls.
  */
 "use client";
 
@@ -14,7 +14,7 @@ import {
   Plus,
   Building2,
   UserCog,
-  Compass,
+  BookOpen,
   LogOut,
   ChevronDown,
 } from "lucide-react";
@@ -28,7 +28,6 @@ export function AppNavbar() {
 
   const hasValidUser = Boolean(session?.user?.id && session?.user?.email);
 
-  // Clear any stale JWT cookie left over from deleted accounts
   useEffect(() => {
     if (status === "authenticated" && !hasValidUser) {
       signOut({ redirect: false });
@@ -65,19 +64,19 @@ export function AppNavbar() {
   }
 
   const navItems = [
-    { href: "/", label: "Skill Cards", icon: LayoutGrid },
-    { href: "/cards/new", label: "New Card", icon: Plus },
-    { href: "/ask", label: "Ask AI", icon: MessageSquareText },
-    { href: "/org", label: "Org & Teams", icon: Building2 },
+    { href: "/", label: "Cards", icon: LayoutGrid },
+    { href: "/cards/new", label: "New", icon: Plus },
+    { href: "/ask", label: "Ask", icon: MessageSquareText },
+    { href: "/org", label: "Org", icon: Building2 },
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-5">
+    <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-4">
           <Link
             href={hasValidUser ? "/" : "/login"}
-            className="flex items-center transition-opacity hover:opacity-90"
+            className="flex items-center"
           >
             <BrandLogo size="sm" badge={activeOrgName} />
           </Link>
@@ -85,7 +84,7 @@ export function AppNavbar() {
           {hasValidUser && (
             <>
               <span className="hidden h-4 w-px bg-line md:block" />
-              <nav className="hidden items-center gap-1 md:flex">
+              <nav className="hidden items-center gap-0.5 md:flex">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const active =
@@ -96,10 +95,10 @@ export function AppNavbar() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition ${
+                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                         active
-                          ? "border border-line bg-surface-subtle text-ink shadow-[0_1px_1px_rgba(20,26,23,0.04)]"
-                          : "border border-transparent text-ink-secondary hover:bg-surface-subtle/70 hover:text-ink"
+                          ? "bg-surface-subtle text-ink"
+                          : "text-ink-secondary hover:bg-surface-subtle/60 hover:text-ink"
                       }`}
                     >
                       <Icon
@@ -116,34 +115,34 @@ export function AppNavbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {hasValidUser && session?.user ? (
             <>
               <Link
                 href="/demo"
-                className="hidden items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-surface-subtle hover:text-ink sm:inline-flex"
+                className="hidden items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary transition hover:bg-surface-subtle hover:text-ink sm:inline-flex"
               >
-                <Compass className="h-3.5 w-3.5 text-brand-600" />
-                How It Works
+                <BookOpen className="h-3 w-3 text-ink-muted" />
+                Overview
               </Link>
 
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left text-xs transition hover:bg-surface-subtle"
+                  className="flex items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-left text-xs transition hover:bg-surface-subtle"
                 >
-                  <div className="flex h-5 w-5 items-center justify-center rounded-md bg-brand-600 text-[11px] font-semibold text-white">
+                  <div className="flex h-4 w-4 items-center justify-center rounded-xs bg-brand-600 text-[10px] font-semibold text-white">
                     {session.user.name?.slice(0, 1).toUpperCase() || "U"}
                   </div>
                   <span className="hidden font-medium text-ink sm:inline">
                     {session.user.name}
                   </span>
-                  <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
+                  <ChevronDown className="h-3 w-3 text-ink-muted" />
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
+                  <div className="absolute right-0 mt-1.5 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
                     <div className="border-b border-line px-2.5 py-2">
                       <div className="text-xs font-semibold text-ink">
                         {session.user.name}
@@ -151,8 +150,7 @@ export function AppNavbar() {
                       <div className="truncate text-[11px] text-ink-muted">
                         {session.user.email}
                       </div>
-                      <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-medium text-brand-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
+                      <div className="mt-1 inline-block rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                         {session.user.role}
                       </div>
                     </div>
@@ -161,26 +159,26 @@ export function AppNavbar() {
                       <Link
                         href="/settings/profile"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
-                        <UserCog className="h-3.5 w-3.5 text-brand-600" />
-                        My Role &amp; Bookmarks
+                        <UserCog className="h-3.5 w-3.5 text-ink-muted" />
+                        Profile &amp; tools
                       </Link>
                       <Link
                         href="/org"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
-                        <Building2 className="h-3.5 w-3.5 text-brand-600" />
-                        Org &amp; Teams
+                        <Building2 className="h-3.5 w-3.5 text-ink-muted" />
+                        Org &amp; teams
                       </Link>
                       <Link
                         href="/demo"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
-                        <Compass className="h-3.5 w-3.5 text-ink-muted" />
-                        How It Works
+                        <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
+                        Overview
                       </Link>
                     </div>
 
@@ -188,7 +186,7 @@ export function AppNavbar() {
                       <button
                         type="button"
                         onClick={() => signOut({ callbackUrl: "/login" })}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-clay-600 hover:bg-clay-50"
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-clay-600 hover:bg-clay-50"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         Sign out
@@ -202,15 +200,15 @@ export function AppNavbar() {
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                className="rounded-md px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
+                className="rounded-md bg-ink px-3 py-1 text-xs font-medium text-white hover:opacity-90"
               >
-                Get started
+                Start free
               </Link>
             </div>
           )}

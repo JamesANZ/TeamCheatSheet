@@ -1,6 +1,6 @@
 /**
  * @title Account Sign-Up Page
- * @notice Registers a real account and captures the user's role in the organisation with Attio-style structured selection.
+ * @notice Crisp Attio-style sign-up and role selection screen.
  */
 "use client";
 
@@ -8,7 +8,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, ArrowRight, Loader2, Compass } from "lucide-react";
+import { CheckCircle2, ArrowRight, Loader2 } from "lucide-react";
 import { SIGNUP_ROLE_OPTIONS } from "@/lib/catalog/templates-and-tools";
 import { PresetRoleCategory } from "@/lib/types";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -39,7 +39,7 @@ function SignUpContent() {
     setErrorMsg(null);
 
     if (selectedRoleOption === "other" && !customRole.trim()) {
-      setErrorMsg("Please enter your role in the 'Other' field.");
+      setErrorMsg("Enter your role in the 'Other' field.");
       return;
     }
 
@@ -60,7 +60,7 @@ function SignUpContent() {
 
       const regData = await regRes.json();
       if (!regRes.ok) {
-        setErrorMsg(regData.error || "Could not create your account.");
+        setErrorMsg(regData.error || "Could not create account.");
         setSubmitting(false);
         return;
       }
@@ -72,7 +72,7 @@ function SignUpContent() {
       });
 
       if (signInRes?.error) {
-        setErrorMsg("Account created, please sign in on the login page.");
+        setErrorMsg("Account created. Please sign in.");
         setSubmitting(false);
         return;
       }
@@ -82,7 +82,7 @@ function SignUpContent() {
         : "/onboarding";
       router.push(nextUrl);
     } catch {
-      setErrorMsg("Network error while creating your account.");
+      setErrorMsg("Network error while creating account.");
       setSubmitting(false);
     }
   };
@@ -90,7 +90,7 @@ function SignUpContent() {
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-12 max-w-4xl items-center justify-between px-4 sm:px-6">
           <Link href="/login" className="flex items-center">
             <BrandLogo size="sm" />
           </Link>
@@ -98,14 +98,13 @@ function SignUpContent() {
           <div className="flex items-center gap-3 text-xs">
             <Link
               href="/demo"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+              className="font-medium text-ink-secondary hover:text-ink"
             >
-              <Compass className="h-3.5 w-3.5 text-brand-600" />
-              How It Works
+              How it works
             </Link>
             <Link
               href="/login"
-              className="font-semibold text-brand-700 hover:underline"
+              className="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:bg-surface-subtle"
             >
               Sign in
             </Link>
@@ -113,30 +112,25 @@ function SignUpContent() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <div className="attio-surface overflow-hidden">
-          <div className="attio-header-strip flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+          <div className="attio-header-strip flex items-center justify-between px-6 py-2.5">
             <span className="text-xs font-semibold text-ink">
-              New Workspace Account
+              Create account
             </span>
-            <span className="text-[11px] text-ink-muted">
-              Step 1 of 2 · Account &amp; Role
-            </span>
+            <span className="font-mono text-[11px] text-ink-muted">1 / 2</span>
           </div>
 
           <div className="p-6 sm:p-8">
-            <div className="max-w-2xl">
-              <h1 className="text-2xl font-bold tracking-tight text-ink">
-                Create your account
-              </h1>
-              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                Set up your profile, pick your team function, and create or join
-                your company workspace.
-              </p>
-            </div>
+            <h1 className="text-xl font-semibold tracking-tight text-ink">
+              Your profile and role
+            </h1>
+            <p className="mt-1 text-xs text-ink-secondary">
+              Used to pre-fill your workspace tools and starter card fields.
+            </p>
 
             {errorMsg && (
-              <div className="mt-5 rounded-lg border border-clay-200 bg-clay-50 px-4 py-2.5 text-xs font-medium text-clay-700">
+              <div className="mt-4 rounded-md border border-clay-200 bg-clay-50 px-3.5 py-2 text-xs font-medium text-clay-700">
                 {errorMsg}
               </div>
             )}
@@ -153,7 +147,7 @@ function SignUpContent() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Alex Morgan"
-                    className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
                   />
                 </div>
 
@@ -166,8 +160,8 @@ function SignUpContent() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    placeholder="name@company.com"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
                   />
                 </div>
 
@@ -181,23 +175,18 @@ function SignUpContent() {
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    placeholder="Min. 6 characters"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-line pt-6">
-                <label className="block text-sm font-semibold text-ink">
-                  What role do you have in this organisation?
+              <div className="border-t border-line pt-5">
+                <label className="block text-xs font-semibold text-ink">
+                  Function
                 </label>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Pick the option that best matches your function, or choose{" "}
-                  <strong className="font-medium text-ink">Other</strong> to
-                  enter your own.
-                </p>
 
-                <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {SIGNUP_ROLE_OPTIONS.map((option) => {
                     const selected = selectedRoleOption === option.id;
                     return (
@@ -205,10 +194,10 @@ function SignUpContent() {
                         key={option.id}
                         type="button"
                         onClick={() => setSelectedRoleOption(option.id)}
-                        className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition ${
+                        className={`flex flex-col items-start rounded-lg border p-3 text-left transition ${
                           selected
-                            ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
-                            : "border-line bg-surface hover:border-line-strong hover:bg-surface-subtle/60"
+                            ? "border-brand-600 bg-brand-50/60"
+                            : "border-line bg-surface hover:bg-surface-subtle/60"
                         }`}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
@@ -216,10 +205,10 @@ function SignUpContent() {
                             {option.label}
                           </span>
                           {selected && (
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-600" />
                           )}
                         </div>
-                        <span className="mt-1 text-[11px] leading-snug text-ink-muted">
+                        <span className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                           {option.shortHint}
                         </span>
                       </button>
@@ -228,26 +217,26 @@ function SignUpContent() {
                 </div>
 
                 {selectedRoleOption === "other" && (
-                  <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50/50 p-4">
-                    <label className="block text-xs font-semibold text-ink">
-                      Specify your role or function
+                  <div className="mt-3 max-w-md">
+                    <label className="block text-xs font-medium text-ink">
+                      Role or function
                     </label>
                     <input
                       type="text"
                       required
                       value={customRole}
                       onChange={(e) => setCustomRole(e.target.value)}
-                      placeholder="e.g. Security & Risk, Data Science, Customer Success"
-                      className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                      placeholder="Security, Data, Customer Success"
+                      className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm focus:border-brand-600 focus:outline-none"
                     />
                   </div>
                 )}
 
                 <div className="mt-4 max-w-md">
                   <label className="block text-xs font-medium text-ink">
-                    Specific job title{" "}
+                    Job title{" "}
                     <span className="font-normal text-ink-muted">
-                      (Optional)
+                      (optional)
                     </span>
                   </label>
                   <input
@@ -255,28 +244,28 @@ function SignUpContent() {
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     placeholder={activeOption.titlePlaceholder}
-                    className="mt-1.5 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm focus:border-brand-600 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
-                <p className="text-xs text-ink-muted">
-                  Next: connect your organisation, tools, and starter context.
-                </p>
+                <span className="text-xs text-ink-muted">
+                  Next: organisation and tools
+                </span>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-brand-700 disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-4 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
                 >
                   {submitting ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Creating Account...
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Creating...
                     </>
                   ) : (
                     <>
-                      Continue to Setup
+                      Continue
                       <ArrowRight className="h-3.5 w-3.5" />
                     </>
                   )}
@@ -294,8 +283,8 @@ export default function SignUpPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-10 text-center text-sm text-ink-muted">
-          Loading sign-up...
+        <div className="p-10 text-center text-xs text-ink-muted">
+          Loading...
         </div>
       }
     >
