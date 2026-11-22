@@ -24,9 +24,11 @@ import {
 } from "lucide-react";
 import {
   DEPARTMENT_TEMPLATES,
+  getContextGuideForRole,
   resolveTemplateForDepartment,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
+import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   CardBookmark,
   Department,
@@ -139,6 +141,10 @@ function CreateCardStudioContent() {
 
   const activeTemplate = useMemo(
     () => resolveTemplateForDepartment(department),
+    [department],
+  );
+  const contextGuide = useMemo(
+    () => getContextGuideForRole(department),
     [department],
   );
 
@@ -911,25 +917,67 @@ function CreateCardStudioContent() {
 
           {leftTab === "notes" && (
             <div className="max-h-[540px] space-y-4 overflow-y-auto p-5">
-              <p className="text-xs text-slate-500">
-                Leave key notes or upload markdown/text files so teammates&apos;
-                AI knows the rules.
+              <p className="text-xs leading-relaxed text-slate-600">
+                {contextGuide.whyItMatters}
               </p>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800">
+                    Example: &ldquo;{contextGuide.exampleTitle}&rdquo;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newDocTitle.trim()) {
+                        setNewDocTitle(contextGuide.exampleTitle);
+                      }
+                      setNewDocContent(contextGuide.blankOutline);
+                    }}
+                    className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-700"
+                  >
+                    Use Outline
+                  </button>
+                </div>
+                <ul className="mt-1.5 space-y-1 text-[11px] text-slate-600">
+                  {contextGuide.exampleBullets.map((b, idx) => (
+                    <li key={idx}>• {b}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <QuestionsAndDocsImporter
+                onSelectQuestionPrompt={(title, starterContent) => {
+                  setNewDocTitle(title);
+                  setNewDocContent(starterContent);
+                }}
+                onImportBookmarks={(imported) => {
+                  setBookmarks((prev) => [
+                    ...prev,
+                    ...imported.map((b) => ({
+                      label: b.label,
+                      target: b.target,
+                      toolKey: "notion" as const,
+                      note: b.note,
+                    })),
+                  ]);
+                }}
+              />
 
               <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
                 <input
                   type="text"
                   value={newDocTitle}
                   onChange={(e) => setNewDocTitle(e.target.value)}
-                  placeholder="Note title"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  placeholder={`Topic title (e.g. ${contextGuide.exampleTitle})`}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
                 />
                 <textarea
                   rows={4}
                   value={newDocContent}
                   onChange={(e) => setNewDocContent(e.target.value)}
-                  placeholder="e.g. For smart contract questions, connect enterprise GitHub in Claude first..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  placeholder={contextGuide.blankOutline}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs leading-relaxed"
                 />
                 <div className="flex items-center justify-between">
                   <label className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline">

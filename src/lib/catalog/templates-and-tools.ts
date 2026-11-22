@@ -818,3 +818,91 @@ export function resolveTemplateForDepartment(
   }
   return DEPARTMENT_TEMPLATES[DEPARTMENT_TEMPLATES.length - 1];
 }
+
+export interface RoleContextExampleGuide {
+  whyItMatters: string;
+  exampleTitle: string;
+  exampleBullets: string[];
+  blankOutline: string;
+}
+
+/**
+ * @notice Concrete examples showing users what context to provide and why, tailored to their role.
+ */
+export function getContextGuideForRole(
+  label: Department,
+): RoleContextExampleGuide {
+  const tmpl = resolveTemplateForDepartment(label);
+
+  switch (tmpl.department) {
+    case "Engineering":
+      return {
+        whyItMatters:
+          "Connecting GitHub gives a teammate's AI raw files, but your notes tell it how the system fits together, which repos matter, and how to answer recurring questions from non-engineers (like Partnerships or Legal).",
+        exampleTitle: "Smart contracts & upgrade security",
+        exampleBullets: [
+          "How it works: Every bank gets its own isolated contract deployed from one audited blueprint (not one pooled contract).",
+          "Where to check in GitHub: Connect company GitHub in Claude; inspect contracts/ for vault logic and deploy/ for bank configs (ignore legacy-v1/).",
+          "Security rules: Upgrades require a 3-of-5 multisig + 48-hour timelock.",
+        ],
+        blankOutline:
+          "- How it works in plain English: \n- Where to look (repos / folders to check vs. ignore): \n- Security or operational rules people always ask about: ",
+      };
+
+    case "Legal":
+      return {
+        whyItMatters:
+          "Connecting Drive or SharePoint gives AI access to templates, while your notes clarify which clauses are non-negotiable vs. flexible before Sales or Ops escalates.",
+        exampleTitle: "Partner agreement & redline rules",
+        exampleBullets: [
+          "Non-negotiable clauses: Segregated reserve accounts and same-day reporting cannot be waived.",
+          "Where to check: Google Drive -> Legal / Approved Templates and Redline Tracker.",
+          "When to escalate: Any change to indemnity or liability caps needs Counsel sign-off.",
+        ],
+        blankOutline:
+          "- Standard terms & non-negotiables: \n- Which Drive / SharePoint folder has current templates: \n- What requires direct Legal approval: ",
+      };
+
+    case "Business Development":
+      return {
+        whyItMatters:
+          "Helps Engineering, Legal, and Leadership see how deals move to launch, what commercial guardrails apply, and where live deal notes live.",
+        exampleTitle: "Partner onboarding & pricing guardrails",
+        exampleBullets: [
+          "Go-live stages: Commercial sign-off -> Legal MSA -> Technical sandbox & certs -> Launch.",
+          "Where status lives: HubSpot Enterprise Pipeline and #partner-launches in Slack.",
+          "Commercial rules: Custom fee tiers or exclusivity require Deal Desk + Executive approval.",
+        ],
+        blankOutline:
+          "- How deals / partners move to launch: \n- Which CRM view or Slack channel has live status: \n- Pricing or deal guardrails: ",
+      };
+
+    case "Accounting & Finance":
+      return {
+        whyItMatters:
+          "Saves managers from pinging Finance on every purchase by spelling out approval thresholds, Total Contract Value rules, and monthly close cutoffs.",
+        exampleTitle: "Vendor spend approvals & monthly close",
+        exampleBullets: [
+          "Approval tiers: Under $5k Team Lead; $5k-$25k Finance; $25k+ Finance + Legal (based on full annual contract value, not monthly cost).",
+          "Where policies live: SharePoint -> Finance Hub > Global Procurement Policy.",
+          "Close cutoff: Submit invoices and accruals over $10k by Business Day 2.",
+        ],
+        blankOutline:
+          "- Approval thresholds & rules: \n- Where official forms / policies live: \n- Key deadlines or cutoffs: ",
+      };
+
+    default:
+      return {
+        whyItMatters:
+          "Connected tools hold raw docs and messages; your short notes tell a teammate's AI which sources are current, how your workflows run, and what rules apply.",
+        exampleTitle: `${label || "Team"} workflows & key sources`,
+        exampleBullets: [
+          "How it works: High-level summary of the process or area you own.",
+          "Where truth lives: Exact Notion pages, Drive folders, Slack channels, or repos to check.",
+          "Key rules: Common misconceptions or things that require your direct sign-off.",
+        ],
+        blankOutline:
+          "- How this area works: \n- Exact folders, docs, or channels to check: \n- Key rules or boundaries: ",
+      };
+  }
+}

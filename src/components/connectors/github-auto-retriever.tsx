@@ -1,0 +1,446 @@
+/**
+ * @title GitHub Connect & Auto-Retriever Widget
+ * @notice Connects GitHub (OAuth or Token) or scans an org/owner to auto-populate repositories, descriptions, and context notes.
+ */
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  GitBranch,
+  Sparkles,
+  CheckCircle2,
+  Square,
+  CheckSquare,
+  Loader2,
+  Lock,
+} from "lucide-react";
+import type { AutoPopulatedGitHubBundle } from "@/lib/connectors/github";
+
+interface GitHubAutoRetrieverProps {
+  returnToPath: string;
+  selectedRepos: string[];
+  whatLivesHere: string;
+  domainContext?: string;
+  autoRunOnMount?: boolean;
+  onUpdateTool: (nextRepos: string[], nextWhatLivesHere: string) => void;
+  onAutoPopulateProfileSections?: (bundle: AutoPopulatedGitHubBundle) => void;
+}
+
+export function GitHubAutoRetriever({
+  returnToPath,
+  selectedRepos,
+  whatLivesHere,
+  domainContext,
+  autoRunOnMount = false,
+  onUpdateTool,
+  onAutoPopulateProfileSections,
+}: GitHubAutoRetrieverProps) {
+  const [ghConnected, setGhConnected] = useState(false);
+  const [ghUsername, setGhUsername] = useState<string | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState(false);
+  const [userOrgs, setUserOrgs] = useState<string[]>([]);
+
+  const [tokenInput, setTokenInput] = useState("");
+  const [showTokenBox, setShowTokenBox] = useState(false);
+  const [connectingToken, setConnectingToken] = useState(false);
+
+  // Pre-seed org/owner input if user typed a bare org name (without "/") into resources
+  const bareOrgGuess = selectedRepos.find((r) => r && !r.includes("/")) || "";
+  const [orgOrOwnerQuery, setOrgOrOwnerQuery] = useState(bareOrgGuess);
+
+  const [retrieving, setRetrieving] = useState(false);
+  const [autoFilledNotice, setAutoFilledNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [discoveredBookmarks, setDiscoveredBookmarks] = useState<
+    Array<{
+      fullName: string;
+      label: string;
+      whatItCovers: string;
+      private?: boolean;
+      language?: string | null;
+    }>
+  >([]);
+
+  const runAutoRetrieve = useCallback(
+    async (queryOverride?: string) => {
+      const targetQuery = (queryOverride ?? orgOrOwnerQuery).trim();
+      setRetrieving(true);
+      setErrorMsg(null);
+      setAutoFilledNotice(null);
+
+      try {
+        const params = new URLSearchParams({
+          mode: "discover",
+          query: targetQuery,
+          context: domainContext || "",
+        });
+        const res = await fetch(`/api/connectors/github?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          setErrorMsg(data.error || "Failed to retrieve GitHub repositories.");
+          return;
+        }
+
+        if (Array.isArray(data.orgs)) {
+          setUserOrgs(data.orgs);
+        }
+
+        const reposMeta = new Map<
+          string,
+          { private: boolean; language: string | null }
+        >();
+        for (const r of data.repos || []) {
+          reposMeta.set(r.fullName, {
+            private: Boolean(r.private),
+            language: r.language || null,
+          });
+        }
+
+        const bundle = data.autoPopulated as AutoPopulatedGitHubBundle | null;
+        if (!bundle || bundle.repoBookmarks.length === 0) {
+          setErrorMsg(
+            targetQuery
+              ? `No accessible repositories found for "${targetQuery}". Connect your GitHub account if the repos are private.`
+              : "Connect GitHub or enter an org/username (e.g. APlusFinance) to retrieve repositories.",
+          );
+          return;
+        }
+
+        setDiscoveredBookmarks(
+          bundle.repoBookmarks.map((b) => ({
+            ...b,
+            private: reposMeta.get(b.fullName)?.private,
+            language: reposMeta.get(b.fullName)?.language,
+          })),
+        );
+
+        const recommendedFullNames = bundle.repoBookmarks
+          .filter((b) => b.recommended)
+          .map((b) => b.fullName);
+        const chosen =
+          recommendedFullNames.length > 0
+            ? recommendedFullNames
+            : bundle.repoBookmarks.map((b) => b.fullName);
+
+        onUpdateTool(chosen, bundle.whatLivesHereSummary);
+        onAutoPopulateProfileSections?.(bundle);
+        setAutoFilledNotice(
+          `Auto-filled ${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"}, descriptions, and context notes from GitHub.`,
+        );
+      } catch {
+        setErrorMsg("Network error while reaching GitHub.");
+      } finally {
+        setRetrieving(false);
+      }
+    },
+    [
+      domainContext,
+      onAutoPopulateProfileSections,
+      onUpdateTool,
+      orgOrOwnerQuery,
+    ],
+  );
+
+  useEffect(() => {
+    fetch("/api/connectors/github")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        const isConn = Boolean(d.githubConnected);
+        setGhConnected(isConn);
+        setGhUsername(d.githubUsername || null);
+        setOauthConfigured(Boolean(d.oauthConfigured));
+        setUserOrgs(Array.isArray(d.orgs) ? d.orgs : []);
+
+        if (autoRunOnMount && (isConn || bareOrgGuess)) {
+          runAutoRetrieve(bareOrgGuess);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleConnectToken = async () => {
+    if (!tokenInput.trim()) return;
+    setConnectingToken(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/connectors/github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "connect", token: tokenInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Invalid GitHub token.");
+        return;
+      }
+      setGhConnected(true);
+      setGhUsername(data.githubUsername);
+      setUserOrgs(data.orgs || []);
+      setTokenInput("");
+      setShowTokenBox(false);
+      await runAutoRetrieve(orgOrOwnerQuery);
+    } finally {
+      setConnectingToken(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    await fetch("/api/connectors/github", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "disconnect" }),
+    });
+    setGhConnected(false);
+    setGhUsername(null);
+    setUserOrgs([]);
+  };
+
+  const toggleRepoSelection = (fullName: string) => {
+    const cleanExisting = selectedRepos.filter((r) => r.includes("/"));
+    const next = cleanExisting.includes(fullName)
+      ? cleanExisting.filter((r) => r !== fullName)
+      : [...cleanExisting, fullName];
+    onUpdateTool(next, whatLivesHere);
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border border-indigo-200/80 bg-indigo-50/30 p-3.5">
+      {/* Top Connect / Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs">
+          <GitBranch className="h-4 w-4 text-indigo-600" />
+          {ghConnected ? (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              Connected as @{ghUsername}
+            </span>
+          ) : (
+            <span className="font-semibold text-slate-800">
+              Connect GitHub or enter an org to auto-fill repos &amp; context
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!ghConnected ? (
+            <>
+              {oauthConfigured && (
+                <a
+                  href={`/api/connectors/github/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  Connect GitHub
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowTokenBox((v) => !v)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {oauthConfigured
+                  ? "Use Token"
+                  : "Connect GitHub Token (Private Repos)"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleDisconnect}
+              className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+            >
+              Disconnect
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showTokenBox && !ghConnected && (
+        <div className="flex gap-2">
+          <input
+            type="password"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder="Paste GitHub Personal Access Token (repo + read:org scope)"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+          />
+          <button
+            type="button"
+            disabled={connectingToken || !tokenInput.trim()}
+            onClick={handleConnectToken}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {connectingToken && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            )}
+            Connect &amp; Auto-Fill
+          </button>
+        </div>
+      )}
+
+      {/* Quick Org Pills (when connected) */}
+      {ghConnected && (userOrgs.length > 0 || ghUsername) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500">
+            Quick pull:
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setOrgOrOwnerQuery("");
+              runAutoRetrieve("");
+            }}
+            className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-400"
+          >
+            All My Repos
+          </button>
+          {userOrgs.map((orgName) => (
+            <button
+              key={orgName}
+              type="button"
+              onClick={() => {
+                setOrgOrOwnerQuery(orgName);
+                runAutoRetrieve(orgName);
+              }}
+              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
+            >
+              {orgName}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Org / Owner / Repo Auto-Retrieve Bar */}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={orgOrOwnerQuery}
+          onChange={(e) => setOrgOrOwnerQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              runAutoRetrieve();
+            }
+          }}
+          placeholder={
+            ghConnected
+              ? "Leave blank for your repos, or enter GitHub org/owner (e.g. APlusFinance)"
+              : "Enter GitHub org, username, or URL (e.g. APlusFinance)"
+          }
+          className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+        />
+        <button
+          type="button"
+          disabled={retrieving || (!ghConnected && !orgOrOwnerQuery.trim())}
+          onClick={() => runAutoRetrieve()}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {retrieving ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Retrieving...
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-3.5 w-3.5" />
+              Auto-Retrieve Repos &amp; Context
+            </>
+          )}
+        </button>
+      </div>
+
+      {errorMsg && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {errorMsg}
+        </div>
+      )}
+
+      {autoFilledNotice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+          {autoFilledNotice}
+        </div>
+      )}
+
+      {/* Discovered Repo Picker */}
+      {discoveredBookmarks.length > 0 && (
+        <div className="space-y-1.5 pt-1">
+          <div className="text-[11px] font-bold text-slate-600">
+            Retrieved Repositories (click to toggle):
+          </div>
+          <div className="grid max-h-52 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
+            {discoveredBookmarks.map((repo) => {
+              const checked = selectedRepos.includes(repo.fullName);
+              return (
+                <button
+                  key={repo.fullName}
+                  type="button"
+                  onClick={() => toggleRepoSelection(repo.fullName)}
+                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-left text-xs transition ${
+                    checked
+                      ? "border-indigo-500 bg-white shadow-2xs"
+                      : "border-slate-200 bg-white/60 opacity-75 hover:opacity-100"
+                  }`}
+                >
+                  {checked ? (
+                    <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  ) : (
+                    <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-bold text-slate-900">
+                        {repo.fullName}
+                      </span>
+                      {repo.private && (
+                        <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+                      )}
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600">
+                      {repo.whatItCovers}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Editable Manual Repos & Summary */}
+      <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-600">
+            Selected Repositories (owner/repo)
+          </label>
+          <input
+            type="text"
+            value={selectedRepos.join(", ")}
+            onChange={(e) => {
+              const list = e.target.value
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              onUpdateTool(list, whatLivesHere);
+            }}
+            placeholder="e.g. APlusFinance/contracts, APlusFinance/app"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-600">
+            What lives here?
+          </label>
+          <input
+            type="text"
+            value={whatLivesHere}
+            onChange={(e) => onUpdateTool(selectedRepos, e.target.value)}
+            placeholder="Auto-filled from GitHub or describe what lives here"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

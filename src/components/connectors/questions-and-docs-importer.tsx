@@ -1,0 +1,411 @@
+/**
+ * @title Messaging (Slack / Teams) & Docs (Notion) Typical Questions Importer
+ * @notice Connects to Slack or Notion APIs, or analyzes pasted Slack/Teams/Doc threads, to show what teammates typically ask you.
+ */
+"use client";
+
+import { useState } from "react";
+import {
+  MessageSquareMore,
+  FileText,
+  Sparkles,
+  Loader2,
+  ArrowDownToLine,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+
+interface DiscoveredQuestionItem {
+  question: string;
+  askedByOrWhere: string;
+  whatContextToProvide: string;
+  suggestedNoteTitle: string;
+  starterNoteTemplate: string;
+}
+
+interface QuestionsAndDocsImporterProps {
+  onSelectQuestionPrompt: (title: string, starterContent: string) => void;
+  onImportBookmarks?: (
+    bookmarks: Array<{ label: string; target: string; note: string }>,
+  ) => void;
+}
+
+export function QuestionsAndDocsImporter({
+  onSelectQuestionPrompt,
+  onImportBookmarks,
+}: QuestionsAndDocsImporterProps) {
+  const [open, setOpen] = useState(false);
+  const [sourceTab, setSourceTab] = useState<"slack" | "notion" | "paste">(
+    "slack",
+  );
+
+  // Slack state
+  const [slackToken, setSlackToken] = useState("");
+  const [slackTeamName, setSlackTeamName] = useState<string | null>(null);
+  const [slackChannels, setSlackChannels] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+  const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
+  const [connectingSlack, setConnectingSlack] = useState(false);
+
+  // Notion state
+  const [notionToken, setNotionToken] = useState("");
+  const [notionQuery, setNotionQuery] = useState("");
+
+  // Paste Slack / Teams / Docs state
+  const [pastedText, setPastedText] = useState("");
+
+  const [analyzing, setAnalyzing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<DiscoveredQuestionItem[]>([]);
+
+  const handleLoadSlackChannels = async () => {
+    if (!slackToken.trim()) return;
+    setConnectingSlack(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/connectors/discover-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "slack-list-channels",
+          token: slackToken.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not connect to Slack.");
+        return;
+      }
+      setSlackTeamName(data.teamName || "Slack Workspace");
+      setSlackChannels(data.channels || []);
+      if (data.channels?.length > 0) {
+        setSelectedChannelIds(
+          data.channels.slice(0, 2).map((c: { id: string }) => c.id),
+        );
+      }
+    } finally {
+      setConnectingSlack(false);
+    }
+  };
+
+  const handleAnalyzeSlack = async () => {
+    if (!slackToken.trim() || selectedChannelIds.length === 0) return;
+    setAnalyzing(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/connectors/discover-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "slack-analyze",
+          token: slackToken.trim(),
+          channelIds: selectedChannelIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not analyze Slack channels.");
+        return;
+      }
+      setQuestions(data.typicalQuestions || []);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleAnalyzeNotion = async () => {
+    if (!notionToken.trim()) return;
+    setAnalyzing(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/connectors/discover-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "notion-analyze",
+          token: notionToken.trim(),
+          searchQuery: notionQuery.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not analyze Notion docs.");
+        return;
+      }
+      setQuestions(data.typicalQuestions || []);
+      if (data.extractedDocBookmarks?.length > 0) {
+        onImportBookmarks?.(data.extractedDocBookmarks);
+      }
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleAnalyzePasted = async () => {
+    if (!pastedText.trim()) return;
+    setAnalyzing(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/connectors/discover-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "paste-analyze",
+          pastedText: pastedText.trim(),
+          sourceName: "Slack / Teams / Docs",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not analyze messages.");
+        return;
+      }
+      setQuestions(data.typicalQuestions || []);
+      if (data.extractedDocBookmarks?.length > 0) {
+        onImportBookmarks?.(data.extractedDocBookmarks);
+      }
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/30 p-4">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <div className="flex items-center gap-2">
+          <MessageSquareMore className="h-4 w-4 shrink-0 text-indigo-600" />
+          <div>
+            <div className="text-xs font-bold text-slate-900">
+              Not sure what to write? Pull what teammates ask you in Slack,
+              Teams, or Docs
+            </div>
+            <div className="text-[11px] text-slate-600">
+              Connect Slack or Notion, or paste recent chat threads/docs to spot
+              the top questions people come to you for.
+            </div>
+          </div>
+        </div>
+        {open ? (
+          <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+        ) : (
+          <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+        )}
+      </button>
+
+      {open && (
+        <div className="mt-4 space-y-3 border-t border-indigo-200/60 pt-3.5">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSourceTab("slack")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                sourceTab === "slack"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Connect Slack
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab("notion")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                sourceTab === "notion"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Connect Notion Docs
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab("paste")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                sourceTab === "paste"
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Paste Slack / Teams / Google Doc
+            </button>
+          </div>
+
+          {sourceTab === "slack" && (
+            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={slackToken}
+                  onChange={(e) => setSlackToken(e.target.value)}
+                  placeholder="Slack Token (xoxp-... or xoxb-... with channels:history)"
+                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={connectingSlack || !slackToken.trim()}
+                  onClick={handleLoadSlackChannels}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {connectingSlack ? "Loading..." : "Load Channels"}
+                </button>
+              </div>
+
+              {slackChannels.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-600">
+                    {slackTeamName} — Pick channels where people ask your team
+                    questions:
+                  </div>
+                  <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                    {slackChannels.map((ch) => {
+                      const active = selectedChannelIds.includes(ch.id);
+                      return (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedChannelIds((prev) =>
+                              prev.includes(ch.id)
+                                ? prev.filter((id) => id !== ch.id)
+                                : [...prev, ch.id],
+                            )
+                          }
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                            active
+                              ? "border-indigo-600 bg-indigo-600 text-white"
+                              : "border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          {ch.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={analyzing || selectedChannelIds.length === 0}
+                    onClick={handleAnalyzeSlack}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white"
+                  >
+                    {analyzing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    Spot Typical Questions
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {sourceTab === "notion" && (
+            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="password"
+                  value={notionToken}
+                  onChange={(e) => setNotionToken(e.target.value)}
+                  placeholder="Notion Integration Token (ntn_... / secret_...)"
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <input
+                  type="text"
+                  value={notionQuery}
+                  onChange={(e) => setNotionQuery(e.target.value)}
+                  placeholder="Optional page search (e.g. Architecture, FAQ)"
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={analyzing || !notionToken.trim()}
+                onClick={handleAnalyzeNotion}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {analyzing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5" />
+                )}
+                Pull Topics &amp; FAQs from Notion
+              </button>
+            </div>
+          )}
+
+          {sourceTab === "paste" && (
+            <div className="space-y-2.5 rounded-xl bg-white p-3.5">
+              <textarea
+                rows={3}
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                placeholder="Paste recent Slack DMs, Microsoft Teams threads, or Google Doc FAQs where coworkers asked you how things work..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="button"
+                disabled={analyzing || !pastedText.trim()}
+                onClick={handleAnalyzePasted}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {analyzing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Spot What People Ask Me
+              </button>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {errorMsg}
+            </div>
+          )}
+
+          {questions.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <div className="text-[11px] font-bold text-slate-700">
+                Questions spotted — click any to draft a context note below:
+              </div>
+              {questions.map((q, idx) => (
+                <div
+                  key={idx}
+                  className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                >
+                  <div className="max-w-xl space-y-0.5">
+                    <div className="font-bold text-slate-900">
+                      “{q.question}”
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      <strong>What to add:</strong> {q.whatContextToProvide}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectQuestionPrompt(
+                        q.suggestedNoteTitle,
+                        q.starterNoteTemplate,
+                      )
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <ArrowDownToLine className="h-3 w-3" />
+                    Draft Note
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

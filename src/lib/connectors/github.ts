@@ -1,13 +1,13 @@
 /**
- * @title GitHub Live Discovery & Permission Checker
- * @notice Scans repositories during Card creation and verifies recipient-scoped Read access.
+ * @title GitHub Live Discovery, Auto-Retriever & Permission Checker
+ * @notice Connects GitHub, lists user orgs, auto-retrieves repo maps + context notes, and verifies recipient Read access.
  * @dev Never uses a card owner's token on behalf of a recipient.
  */
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getFastStructuredModel } from "@/lib/ai/models";
 
-interface GitHubRepoSummary {
+export interface GitHubRepoSummary {
   fullName: string;
   description: string;
   private: boolean;
@@ -15,18 +15,27 @@ interface GitHubRepoSummary {
   updatedAt: string;
   language: string | null;
   topics: string[];
+  topLevelPaths?: string;
   readmeExcerpt?: string;
 }
 
-/**
- * @notice Builds standard GitHub REST API headers with an optional user token.
- * @param token Optional user-scoped GitHub OAuth or personal access token.
- * @return HTTP header map.
- */
+export interface AutoPopulatedGitHubBundle {
+  whatLivesHereSummary: string;
+  roleOwnershipSummary: string;
+  repoBookmarks: Array<{
+    fullName: string;
+    label: string;
+    whatItCovers: string;
+    recommended: boolean;
+  }>;
+  contextNoteTitle: string;
+  contextNoteMarkdown: string;
+}
+
 function ghHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "TeamCheatSheet-Capability-Cards",
+    "User-Agent": "TeamCheatSheet-Skill-Cards",
   };
   if (token?.trim()) {
     headers.Authorization = `Bearer ${token.trim()}`;
@@ -34,30 +43,42 @@ function ghHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
-/**
- * @notice Validates a GitHub personal access token or OAuth token against `/user`.
- * @param token User-provided GitHub token.
- * @return Validation status and GitHub login handle when valid.
- */
 export async function verifyGitHubToken(token: string): Promise<{
   valid: boolean;
   username?: string;
   name?: string;
+  orgs?: string[];
   error?: string;
 }> {
   try {
-    const res = await fetch("https://api.github.com/user", {
-      headers: ghHeaders(token),
-      cache: "no-store",
-    });
-    if (!res.ok) {
+    const [userRes, orgsRes] = await Promise.all([
+      fetch("https://api.github.com/user", {
+        headers: ghHeaders(token),
+        cache: "no-store",
+      }),
+      fetch("https://api.github.com/user/orgs?per_page=30", {
+        headers: ghHeaders(token),
+        cache: "no-store",
+      }),
+    ]);
+
+    if (!userRes.ok) {
       return {
         valid: false,
-        error: `GitHub returned ${res.status}. Check that your token is valid.`,
+        error: `GitHub returned ${userRes.status}. Check that your token is valid.`,
       };
     }
-    const data = (await res.json()) as { login: string; name?: string };
-    return { valid: true, username: data.login, name: data.name };
+
+    const data = (await userRes.json()) as { login: string; name?: string };
+    let orgs: string[] = [];
+    if (orgsRes.ok) {
+      const orgList = (await orgsRes.json()) as Array<{ login?: string }>;
+      if (Array.isArray(orgList)) {
+        orgs = orgList.map((o) => String(o.login || "")).filter(Boolean);
+      }
+    }
+
+    return { valid: true, username: data.login, name: data.name, orgs };
   } catch (err) {
     return {
       valid: false,
@@ -66,10 +87,70 @@ export async function verifyGitHubToken(token: string): Promise<{
   }
 }
 
+export async function listUserGitHubOrgs(token?: string): Promise<string[]> {
+  if (!token?.trim()) return [];
+  try {
+    const res = await fetch("https://api.github.com/user/orgs?per_page=30", {
+      headers: ghHeaders(token),
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{ login?: string }>;
+    return Array.isArray(data)
+      ? data.map((o) => String(o.login || "")).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeGitHubTarget(raw?: string): string {
+  if (!raw) return "";
+  return raw
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/\/+$/, "");
+}
+
+function buildDeterministicFallbackBundle(
+  repos: GitHubRepoSummary[],
+  targetLabel: string,
+): AutoPopulatedGitHubBundle {
+  const repoBookmarks = repos.map((r, idx) => ({
+    fullName: r.fullName,
+    label: r.fullName.split("/").pop() || r.fullName,
+    whatItCovers:
+      r.description && r.description !== "No description provided"
+        ? r.description
+        : `${r.language || "Code"} repository${r.topLevelPaths ? ` (${r.topLevelPaths.slice(0, 80)})` : ""}`,
+    recommended: idx < 6,
+  }));
+
+  const topNames = repoBookmarks
+    .slice(0, 4)
+    .map((b) => b.fullName)
+    .join(", ");
+
+  const markdownLines = [
+    `Repository map retrieved from GitHub${targetLabel ? ` (${targetLabel})` : ""}:`,
+    "",
+    ...repoBookmarks.map((b) => `- ${b.fullName}: ${b.whatItCovers}`),
+    "",
+    "Guidance for teammates: Connect your company GitHub account in Claude, ChatGPT, or Copilot and inspect the repositories above based on the topic of your question.",
+  ];
+
+  return {
+    whatLivesHereSummary: `Source code, configs, and READMEs across ${topNames}`,
+    roleOwnershipSummary: `Maintains and works across ${topNames}.`,
+    repoBookmarks,
+    contextNoteTitle: `GitHub Repository Map${targetLabel ? ` (${targetLabel})` : ""}`,
+    contextNoteMarkdown: markdownLines.join("\n"),
+  };
+}
+
 /**
- * @notice Discovers candidate GitHub repositories and generates plain-English card suggestions.
- * @param options User token, optional org/repo filter, and interview context.
- * @return Discovered repository metadata plus AI recommendations.
+ * @notice Discovers GitHub repositories (org, user, single repo, or authenticated user's repos) and auto-generates bookmarks & context notes.
  */
 export async function discoverGitHubRepositories(options: {
   userToken?: string;
@@ -78,29 +159,51 @@ export async function discoverGitHubRepositories(options: {
 }) {
   const headers = ghHeaders(options.userToken);
   let reposRaw: Array<Record<string, unknown>> = [];
+  const target = normalizeGitHubTarget(options.ownerOrOrgQuery);
 
-  if (options.ownerOrOrgQuery?.trim()) {
-    const target = options.ownerOrOrgQuery.trim();
-    if (target.includes("/")) {
-      const r = await fetch(`https://api.github.com/repos/${target}`, {
-        headers,
-        cache: "no-store",
-      });
-      if (r.ok) {
-        reposRaw = [(await r.json()) as Record<string, unknown>];
-      }
-    } else {
-      const orgRes = await fetch(
-        `https://api.github.com/users/${encodeURIComponent(target)}/repos?sort=updated&per_page=8`,
-        { headers, cache: "no-store" },
-      );
-      if (orgRes.ok) {
-        reposRaw = (await orgRes.json()) as Array<Record<string, unknown>>;
+  if (target) {
+    // Allow comma-separated targets if user typed e.g. "APlusFinance, other-org/repo"
+    const targets = target
+      .split(",")
+      .map((s) => normalizeGitHubTarget(s))
+      .filter(Boolean)
+      .slice(0, 4);
+
+    for (const item of targets) {
+      if (item.includes("/")) {
+        const r = await fetch(`https://api.github.com/repos/${item}`, {
+          headers,
+          cache: "no-store",
+        });
+        if (r.ok) {
+          reposRaw.push((await r.json()) as Record<string, unknown>);
+        }
+      } else {
+        // Try /orgs/{org}/repos first so private org repos are included when token is present
+        const orgRes = await fetch(
+          `https://api.github.com/orgs/${encodeURIComponent(item)}/repos?sort=updated&per_page=12&type=all`,
+          { headers, cache: "no-store" },
+        );
+        if (orgRes.ok) {
+          const list = (await orgRes.json()) as Array<Record<string, unknown>>;
+          if (Array.isArray(list)) reposRaw.push(...list);
+        } else {
+          const userRes = await fetch(
+            `https://api.github.com/users/${encodeURIComponent(item)}/repos?sort=updated&per_page=12`,
+            { headers, cache: "no-store" },
+          );
+          if (userRes.ok) {
+            const list = (await userRes.json()) as Array<
+              Record<string, unknown>
+            >;
+            if (Array.isArray(list)) reposRaw.push(...list);
+          }
+        }
       }
     }
   } else if (options.userToken) {
     const userRes = await fetch(
-      "https://api.github.com/user/repos?sort=updated&per_page=8&affiliation=owner,collaborator,organization_member",
+      "https://api.github.com/user/repos?sort=updated&per_page=12&affiliation=owner,collaborator,organization_member",
       { headers, cache: "no-store" },
     );
     if (userRes.ok) {
@@ -108,25 +211,56 @@ export async function discoverGitHubRepositories(options: {
     }
   }
 
+  // Deduplicate by full_name
+  const seen = new Set<string>();
+  const uniqueRaw = reposRaw.filter((r) => {
+    const fn = String(r.full_name || "");
+    if (!fn || seen.has(fn)) return false;
+    seen.add(fn);
+    return true;
+  });
+
   const repos: GitHubRepoSummary[] = await Promise.all(
-    reposRaw.slice(0, 6).map(async (r) => {
+    uniqueRaw.slice(0, 10).map(async (r) => {
       const fullName = String(r.full_name || "");
       let readmeExcerpt = "";
+      let topLevelPaths = "";
+
       try {
-        const readmeRes = await fetch(
-          `https://api.github.com/repos/${fullName}/readme`,
-          { headers, cache: "no-store" },
-        );
+        const [readmeRes, contentsRes] = await Promise.all([
+          fetch(`https://api.github.com/repos/${fullName}/readme`, {
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`https://api.github.com/repos/${fullName}/contents`, {
+            headers,
+            cache: "no-store",
+          }),
+        ]);
+
         if (readmeRes.ok) {
           const readmeJson = (await readmeRes.json()) as { content?: string };
           if (readmeJson.content) {
             readmeExcerpt = Buffer.from(readmeJson.content, "base64")
               .toString("utf8")
-              .slice(0, 700);
+              .slice(0, 750);
+          }
+        }
+
+        if (contentsRes.ok) {
+          const items = (await contentsRes.json()) as Array<{
+            name?: string;
+            type?: string;
+          }>;
+          if (Array.isArray(items)) {
+            topLevelPaths = items
+              .slice(0, 18)
+              .map((i) => `${i.name}${i.type === "dir" ? "/" : ""}`)
+              .join(", ");
           }
         }
       } catch {
-        // Ignore missing README
+        // Optional metadata
       }
 
       return {
@@ -137,6 +271,7 @@ export async function discoverGitHubRepositories(options: {
         updatedAt: String(r.updated_at || ""),
         language: r.language ? String(r.language) : null,
         topics: Array.isArray(r.topics) ? r.topics.map(String) : [],
+        topLevelPaths,
         readmeExcerpt,
       };
     }),
@@ -146,54 +281,106 @@ export async function discoverGitHubRepositories(options: {
     return {
       repos: [],
       aiSuggestions: null,
+      autoPopulated: null,
     };
   }
+
+  const fallbackBundle = buildDeterministicFallbackBundle(repos, target);
 
   try {
     const { output } = await generateText({
       model: getFastStructuredModel(),
       output: Output.object({
         schema: z.object({
-          recommendedRepos: z.array(
+          whatLivesHereSummary: z
+            .string()
+            .describe(
+              "1 concise sentence summarizing what lives across these GitHub repos",
+            ),
+          roleOwnershipSummary: z
+            .string()
+            .describe(
+              "1-2 plain-English sentences describing the systems/code owned based on these repos",
+            ),
+          repoBookmarks: z.array(
             z.object({
               fullName: z.string(),
-              whyItMatters: z.string(),
-              suggestedQuestions: z.array(z.string()),
+              label: z
+                .string()
+                .describe(
+                  "Short human label, e.g. 'Smart Contracts' or 'Backend API'",
+                ),
+              whatItCovers: z
+                .string()
+                .describe(
+                  "Plain-English explanation of what questions or part of the system this repo covers",
+                ),
+              recommended: z.boolean(),
             }),
           ),
-          summaryNote: z.string(),
+          contextNoteTitle: z.string(),
+          contextNoteMarkdown: z
+            .string()
+            .describe(
+              "Concise plain-English repository map and architecture note telling teammates and their AI which repo covers what and how things fit together",
+            ),
+          suggestedQuestions: z.array(z.string()),
         }),
       }),
-      prompt: `You are helping an employee build an AI Capability Card so coworkers know which GitHub repos matter and what questions they can ask.
-Context shared so far: ${options.domainContext || "General engineering and architecture context"}
+      prompt: `Analyze these GitHub repositories to auto-fill an employee's Skill Card profile, repository bookmarks, and context notes so non-technical teammates (and their Claude/ChatGPT) know what each repo is for.
+User context: ${options.domainContext || "Engineering & technical systems"}
 
 Discovered GitHub repositories:
 ${repos
   .map(
     (r) =>
-      `- ${r.fullName} (${r.language || "mixed"}, ${r.private ? "private" : "public"}): ${r.description}\n  README excerpt: ${r.readmeExcerpt || "n/a"}`,
+      `- ${r.fullName} (${r.language || "mixed"}, ${r.private ? "private" : "public"}): ${r.description}\n  Top-level files: ${r.topLevelPaths || "n/a"}\n  README excerpt: ${r.readmeExcerpt || "n/a"}`,
   )
   .join("\n\n")}
 
-Pick the most useful repos for the Capability Card, explain briefly why each matters, and suggest 1-2 questions a coworker might ask.`,
+Rules:
+- Use clear, plain English without em-dashes.
+- Clearly distinguish which repo is for smart contracts, backend, frontend, SDKs, docs, or infra based on the files and READMEs.`,
     });
 
     return {
       repos,
-      aiSuggestions: output,
+      aiSuggestions: {
+        summaryNote: output.whatLivesHereSummary,
+        recommendedRepos: output.repoBookmarks
+          .filter((b) => b.recommended)
+          .map((b) => ({
+            fullName: b.fullName,
+            whyItMatters: b.whatItCovers,
+            suggestedQuestions: output.suggestedQuestions.slice(0, 2),
+          })),
+      },
+      autoPopulated: {
+        whatLivesHereSummary: output.whatLivesHereSummary,
+        roleOwnershipSummary: output.roleOwnershipSummary,
+        repoBookmarks: output.repoBookmarks,
+        contextNoteTitle: output.contextNoteTitle,
+        contextNoteMarkdown: output.contextNoteMarkdown,
+      } satisfies AutoPopulatedGitHubBundle,
     };
   } catch {
     return {
       repos,
-      aiSuggestions: null,
+      aiSuggestions: {
+        summaryNote: fallbackBundle.whatLivesHereSummary,
+        recommendedRepos: fallbackBundle.repoBookmarks.map((b) => ({
+          fullName: b.fullName,
+          whyItMatters: b.whatItCovers,
+          suggestedQuestions: [],
+        })),
+      },
+      autoPopulated: fallbackBundle,
     };
   }
 }
 
 /**
  * @notice Verifies whether the signed-in recipient has Read access to each listed GitHub repo.
- * @param options Repository `owner/repo` list and optional recipient GitHub token.
- * @return Per-repository access check results and optional README snippets.
  */
 export async function checkRecipientRepoPermissions(options: {
   repos: string[];
@@ -213,7 +400,7 @@ export async function checkRecipientRepoPermissions(options: {
 
   return Promise.all(
     options.repos.slice(0, 5).map(async (rawRepo) => {
-      const repo = rawRepo.trim().replace(/^https?:\/\/github\.com\//i, "");
+      const repo = normalizeGitHubTarget(rawRepo);
       if (!repo.includes("/")) {
         return {
           repo,

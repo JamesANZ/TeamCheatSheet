@@ -19,13 +19,15 @@ import {
   ArrowRight,
   ArrowLeft,
   Loader2,
-  GitBranch,
   Mic,
 } from "lucide-react";
 import {
+  getContextGuideForRole,
   SIGNUP_ROLE_OPTIONS,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
+import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
+import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   DomainJoinPolicy,
   OrgInvitation,
@@ -91,8 +93,14 @@ function OnboardingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get("next") || "/";
+  const requestedStep = Number(searchParams.get("step") || "1");
+  const ghAutoRetrieve = searchParams.get("ghAutoRetrieve") === "1";
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(
+    requestedStep === 2 || requestedStep === 3 || requestedStep === 4
+      ? requestedStep
+      : 1,
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generatingCard, setGeneratingCard] = useState(false);
@@ -150,9 +158,6 @@ function OnboardingContent() {
     [],
   );
   const [customToolName, setCustomToolName] = useState("");
-  const [ghConnected, setGhConnected] = useState(false);
-  const [ghUsername, setGhUsername] = useState<string | null>(null);
-  const [ghTokenInput, setGhTokenInput] = useState("");
 
   // Step 4: Context & Optional First Card
   const [contextDocs, setContextDocs] = useState<ReferenceDoc[]>([]);
@@ -168,6 +173,11 @@ function OnboardingContent() {
       SIGNUP_ROLE_OPTIONS.find((r) => r.id === roleChoice) ||
       SIGNUP_ROLE_OPTIONS[SIGNUP_ROLE_OPTIONS.length - 1],
     [roleChoice],
+  );
+
+  const contextGuide = useMemo(
+    () => getContextGuideForRole(resolvedDepartment),
+    [resolvedDepartment],
   );
 
   useEffect(() => {
@@ -195,8 +205,6 @@ function OnboardingContent() {
           setWhatIOwn(u.whatIOwn || "");
           setAskMeAbout(u.askMeAbout || []);
           setContextDocs(u.personalContextDocs || []);
-          setGhConnected(Boolean(u.githubConnected));
-          setGhUsername(u.githubUsername || null);
 
           const matchedPreset = SIGNUP_ROLE_OPTIONS.find(
             (opt) =>
@@ -507,23 +515,6 @@ function OnboardingContent() {
       },
     ]);
     setCustomToolName("");
-  };
-
-  const handleConnectGitHub = async () => {
-    if (!ghTokenInput.trim()) return;
-    const res = await fetch("/api/connectors/github", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "connect", token: ghTokenInput.trim() }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setGhConnected(true);
-      setGhUsername(data.githubUsername);
-      setGhTokenInput("");
-    } else {
-      setErrorMsg(data.error || "Invalid GitHub token.");
-    }
   };
 
   const handleAddContextNote = () => {
@@ -1442,86 +1433,98 @@ function OnboardingContent() {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600">
-                          {meta.resourceLabel} (comma-separated)
-                        </label>
-                        <input
-                          type="text"
-                          value={tool.resources.join(", ")}
-                          onChange={(e) => {
-                            const list = e.target.value
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean);
-                            setPreferredTools((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, resources: list } : item,
-                              ),
+                    {tool.toolKey === "github" ? (
+                      <GitHubAutoRetriever
+                        returnToPath="/onboarding?step=3"
+                        selectedRepos={tool.resources}
+                        whatLivesHere={tool.notes}
+                        domainContext={`${resolvedDepartment} | ${jobTitle} | ${whatIOwn}`}
+                        autoRunOnMount={ghAutoRetrieve}
+                        onUpdateTool={(nextRepos, nextNotes) => {
+                          setPreferredTools((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    resources: nextRepos,
+                                    notes: nextNotes,
+                                  }
+                                : item,
+                            ),
+                          );
+                        }}
+                        onAutoPopulateProfileSections={(bundle) => {
+                          setWhatIOwn((prev) =>
+                            prev.trim() ? prev : bundle.roleOwnershipSummary,
+                          );
+                          setContextDocs((prev) => {
+                            const filtered = prev.filter(
+                              (d) =>
+                                !d.title.startsWith("GitHub Repository Map"),
                             );
-                          }}
-                          placeholder={meta.resourcePlaceholder}
-                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
-                        />
+                            return [
+                              {
+                                id: `doc-gh-${Date.now()}`,
+                                title: bundle.contextNoteTitle,
+                                content: bundle.contextNoteMarkdown,
+                                docType: "repo_summary",
+                                addedAt: new Date().toISOString(),
+                              },
+                              ...filtered,
+                            ];
+                          });
+                        }}
+                      />
+                    ) : (
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            {meta.resourceLabel} (comma-separated)
+                          </label>
+                          <input
+                            type="text"
+                            value={tool.resources.join(", ")}
+                            onChange={(e) => {
+                              const list = e.target.value
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              setPreferredTools((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, resources: list }
+                                    : item,
+                                ),
+                              );
+                            }}
+                            placeholder={meta.resourcePlaceholder}
+                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            What lives here?
+                          </label>
+                          <input
+                            type="text"
+                            value={tool.notes}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPreferredTools((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, notes: val } : item,
+                                ),
+                              );
+                            }}
+                            placeholder="Why teammates should check this source"
+                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600">
-                          What lives here?
-                        </label>
-                        <input
-                          type="text"
-                          value={tool.notes}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setPreferredTools((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, notes: val } : item,
-                              ),
-                            );
-                          }}
-                          placeholder="Why teammates should check this source"
-                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
-                        />
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {preferredTools.some((t) => t.toolKey === "github") && (
-            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                  <GitBranch className="h-4 w-4" />
-                  Optional: Link GitHub Token for Live Repo Discovery
-                </span>
-                {ghConnected && (
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                    Connected as @{ghUsername}
-                  </span>
-                )}
-              </div>
-              {!ghConnected && (
-                <div className="mt-2.5 flex gap-2">
-                  <input
-                    type="password"
-                    value={ghTokenInput}
-                    onChange={(e) => setGhTokenInput(e.target.value)}
-                    placeholder="Personal Access Token (repo read scope)"
-                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleConnectGitHub}
-                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    Connect
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
@@ -1547,54 +1550,89 @@ function OnboardingContent() {
       )}
 
       {step === 4 && (
-        <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Add initial context, rules, or notes
+              Add context for the questions teammates typically ask you
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Save background notes, unwritten rules, or FAQs to your profile —
-              and optionally turn your setup into your first shareable
-              Capability Card right now.
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              {contextGuide.whyItMatters}
             </p>
           </div>
 
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5">
-            <label className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-700">
-              <span>Upload a markdown, text, CSV, or JSON note</span>
-              <input
-                type="file"
-                accept=".txt,.md,.csv,.json"
-                onChange={handleUploadContextFile}
-                className="text-xs"
-              />
-            </label>
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-800">
+                Example for {resolvedDepartment}: &ldquo;
+                {contextGuide.exampleTitle}&rdquo;
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!noteTitle.trim()) {
+                    setNoteTitle(contextGuide.exampleTitle);
+                  }
+                  setNoteContent((prev) =>
+                    prev.trim()
+                      ? `${prev}\n${contextGuide.blankOutline}`
+                      : contextGuide.blankOutline,
+                  );
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
+              >
+                Use 3-Point Outline
+              </button>
+            </div>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+              {contextGuide.exampleBullets.map((b, i) => (
+                <li key={i}>• {b}</li>
+              ))}
+            </ul>
           </div>
+
+          <QuestionsAndDocsImporter
+            onSelectQuestionPrompt={(title, starterContent) => {
+              setNoteTitle(title);
+              setNoteContent(starterContent);
+            }}
+          />
 
           <div className="space-y-2.5 rounded-2xl border border-slate-200 p-4">
             <input
               type="text"
               value={noteTitle}
               onChange={(e) => setNoteTitle(e.target.value)}
-              placeholder="Note title (e.g. Approval thresholds, Architecture overview, Team FAQ)"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              placeholder={`Topic title (e.g. ${contextGuide.exampleTitle})`}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
             />
             <textarea
               rows={4}
               value={noteContent}
               onChange={(e) => setNoteContent(e.target.value)}
-              placeholder="Paste key rules, thresholds, common answers, or pointers coworkers should know..."
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              placeholder={contextGuide.blankOutline}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed"
             />
-            <button
-              type="button"
-              onClick={handleAddContextNote}
-              disabled={!noteTitle.trim() || !noteContent.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Context Note
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline">
+                Or upload .md / .txt / .json note
+                <input
+                  type="file"
+                  accept=".txt,.md,.csv,.json"
+                  onChange={handleUploadContextFile}
+                  className="hidden"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={handleAddContextNote}
+                disabled={!noteTitle.trim() || !noteContent.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Context Note
+              </button>
+            </div>
           </div>
 
           {contextDocs.length > 0 && (

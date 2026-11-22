@@ -1,0 +1,83 @@
+/**
+ * @title Account-Scoped GitHub OAuth Callback
+ * @notice Exchanges GitHub OAuth code and binds the token to the signed-in TeamCheatSheet user.
+ */
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { getCurrentWorkUser } from "@/lib/auth/session";
+import { verifyGitHubToken } from "@/lib/connectors/github";
+import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
+
+export async function GET(req: Request) {
+  const user = await getCurrentWorkUser();
+  const url = new URL(req.url);
+  if (!user) {
+    return NextResponse.redirect(new URL("/login", url.origin));
+  }
+
+  const code = url.searchParams.get("code");
+  const rawState = url.searchParams.get("state") || "";
+
+  let returnTo = "/onboarding?step=3";
+  let stateNonce = "";
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(rawState, "base64url").toString("utf8"),
+    ) as { nonce?: string; returnTo?: string };
+    if (parsed.returnTo && parsed.returnTo.startsWith("/")) {
+      returnTo = parsed.returnTo;
+    }
+    stateNonce = parsed.nonce || "";
+  } catch {
+    // Use default returnTo
+  }
+
+  const cookieStore = await cookies();
+  const expectedNonce = cookieStore.get("tcs_gh_oauth_nonce")?.value || "";
+  cookieStore.delete("tcs_gh_oauth_nonce");
+
+  if (!code || !expectedNonce || stateNonce !== expectedNonce) {
+    const errUrl = new URL(returnTo, url.origin);
+    errUrl.searchParams.set("ghError", "oauth_failed");
+    return NextResponse.redirect(errUrl);
+  }
+
+  try {
+    const tokenRes = await fetch(
+      "https://github.com/login/oauth/access_token",
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          client_id: process.env.GITHUB_ID,
+          client_secret: process.env.GITHUB_SECRET,
+          code,
+        }),
+      },
+    );
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      throw new Error("Missing access_token from GitHub.");
+    }
+
+    const verified = await verifyGitHubToken(tokenJson.access_token);
+    if (verified.valid) {
+      await upsertWorkUser({
+        email: user.email,
+        githubToken: tokenJson.access_token,
+        githubUsername: verified.username,
+      });
+    }
+
+    const okUrl = new URL(returnTo, url.origin);
+    okUrl.searchParams.set("ghAutoRetrieve", "1");
+    return NextResponse.redirect(okUrl);
+  } catch {
+    const errUrl = new URL(returnTo, url.origin);
+    errUrl.searchParams.set("ghError", "oauth_failed");
+    return NextResponse.redirect(errUrl);
+  }
+}

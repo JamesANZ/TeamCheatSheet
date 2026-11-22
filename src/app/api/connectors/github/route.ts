@@ -1,21 +1,17 @@
 /**
- * @title GitHub Connector API
- * @notice Handles user-scoped GitHub token binding, AI repo discovery, and recipient access checks.
+ * @title GitHub Connector & Auto-Retrieval API
+ * @notice Handles user-scoped GitHub connection, org listing, AI repo/context auto-retrieval, and access checks.
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   checkRecipientRepoPermissions,
   discoverGitHubRepositories,
+  listUserGitHubOrgs,
   verifyGitHubToken,
 } from "@/lib/connectors/github";
 import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
 
-/**
- * @notice Inspects connection status, discovers repos (`mode=discover`), or verifies repo access (`mode=check-repos`).
- * @param req Incoming GET request with query parameters.
- * @return Connection status, discovery results, or access verification payload.
- */
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -24,18 +20,26 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const mode = searchParams.get("mode") || "status";
+  const oauthConfigured = Boolean(
+    process.env.GITHUB_ID && process.env.GITHUB_SECRET,
+  );
 
   if (mode === "discover") {
     const query = searchParams.get("query") || "";
     const context = searchParams.get("context") || "";
-    const discovery = await discoverGitHubRepositories({
-      userToken: user.githubToken,
-      ownerOrOrgQuery: query,
-      domainContext: context,
-    });
+    const [discovery, orgs] = await Promise.all([
+      discoverGitHubRepositories({
+        userToken: user.githubToken,
+        ownerOrOrgQuery: query,
+        domainContext: context,
+      }),
+      listUserGitHubOrgs(user.githubToken),
+    ]);
     return NextResponse.json({
       githubConnected: Boolean(user.githubToken),
       githubUsername: user.githubUsername || null,
+      oauthConfigured,
+      orgs,
       ...discovery,
     });
   }
@@ -53,21 +57,20 @@ export async function GET(req: Request) {
     return NextResponse.json({
       githubConnected: Boolean(user.githubToken),
       githubUsername: user.githubUsername || null,
+      oauthConfigured,
       checks,
     });
   }
 
+  const orgs = await listUserGitHubOrgs(user.githubToken);
   return NextResponse.json({
     githubConnected: Boolean(user.githubToken),
     githubUsername: user.githubUsername || null,
+    oauthConfigured,
+    orgs,
   });
 }
 
-/**
- * @notice Connects or disconnects a user-scoped GitHub Personal Access Token.
- * @param req Incoming POST request containing `action` and optional `token`.
- * @return Updated GitHub connection state.
- */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -85,7 +88,11 @@ export async function POST(req: Request) {
       githubToken: "",
       githubUsername: "",
     });
-    return NextResponse.json({ githubConnected: false, githubUsername: null });
+    return NextResponse.json({
+      githubConnected: false,
+      githubUsername: null,
+      orgs: [],
+    });
   }
 
   if (!body.token?.trim()) {
@@ -112,5 +119,6 @@ export async function POST(req: Request) {
   return NextResponse.json({
     githubConnected: true,
     githubUsername: check.username,
+    orgs: check.orgs || [],
   });
 }
