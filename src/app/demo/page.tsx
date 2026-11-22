@@ -16,6 +16,8 @@ import {
   User,
   Ban,
   Share2,
+  Sparkles,
+  AlertCircle,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/brand-logo";
 
@@ -88,17 +90,19 @@ export default function DemoWireframePage() {
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-1.5 rounded border border-line bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                Skill Cards for Claude, ChatGPT &amp; Copilot
+                Skill Cards for Enterprise Claude, ChatGPT &amp; Copilot
               </div>
 
               <h1 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-[40px] sm:leading-[1.12]">
-                Let coworkers&apos; AI check your team&apos;s real sources.
+                Connect coworkers&apos; AI to where your team&apos;s knowledge
+                actually lives.
               </h1>
 
               <p className="mt-3.5 max-w-xl text-[15px] leading-relaxed text-ink-secondary">
-                People ask on Slack when their AI isn&apos;t connected to your
-                tools and doesn&apos;t know where to look. Share a Skill Card
-                with the right connector, exact links, and key rules.
+                Most Slack questions can already be answered accurately by your
+                coworkers&apos; own Enterprise Claude or ChatGPT. They only ask
+                you because they lack the right tool connector and don&apos;t
+                know where the live repos, docs, and context live.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -131,22 +135,60 @@ export default function DemoWireframePage() {
                   Problem
                 </div>
                 <h2 className="mt-2 text-lg font-semibold text-ink">
-                  Coworkers have AI, but not your access or repo map.
+                  Her Enterprise AI could have answered this from the code.
                 </h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  Partnerships needs to know how bank smart contracts work.
-                  Without GitHub connected in Claude or a list of live repos,
-                  they have to interrupt Engineering on Slack.
+                  Jeanne (Partnerships) asks Engineering whether banks share one
+                  smart contract or get separate ones, how it works, and how
+                  upgrades are secured. Every part of that answer lives directly
+                  in our smart contracts and could have been derived accurately
+                  by her own Enterprise Claude or ChatGPT.
                 </p>
+
+                <div className="mt-5 overflow-hidden rounded-lg border border-[#25282E] bg-[#1A1D21] p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/inspiration-slack-question.png"
+                    alt="Slack message from Jeanne Bardin asking whether all bank smart contracts use one shared contract or separate contracts, how it works, and how upgrades are secured"
+                    className="w-full rounded"
+                  />
+                </div>
               </div>
 
-              <div className="mt-6 overflow-hidden rounded-lg border border-[#25282E] bg-[#1A1D21] p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/inspiration-slack-question.png"
-                  alt="Slack message from Partnerships asking Engineering whether bank smart contracts are shared or isolated and how upgrades are secured"
-                  className="w-full rounded"
-                />
+              <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
+                <div className="flex items-center gap-1.5 border-b border-line bg-surface-subtle px-3.5 py-2 text-xs font-semibold text-ink">
+                  <AlertCircle className="h-3.5 w-3.5 text-clay-600" />
+                  Why Jeanne still had to ask on Slack
+                </div>
+                <div className="divide-y divide-line text-xs">
+                  <div className="px-3.5 py-2.5">
+                    <div className="font-medium text-ink">
+                      1. No GitHub connector enabled
+                    </div>
+                    <p className="mt-0.5 leading-relaxed text-ink-secondary">
+                      Her Claude or ChatGPT wasn&apos;t connected to GitHub with
+                      read access, so her AI couldn&apos;t inspect the smart
+                      contracts directly.
+                    </p>
+                  </div>
+                  <div className="px-3.5 py-2.5">
+                    <div className="font-medium text-ink">
+                      2. Didn&apos;t know where the context &amp; knowledge
+                      lived
+                    </div>
+                    <p className="mt-0.5 leading-relaxed text-ink-secondary">
+                      Even with GitHub connected, she wouldn&apos;t know which
+                      repo holds the live bank contracts or which legacy code to
+                      skip.
+                    </p>
+                  </div>
+                  <div className="bg-surface-subtle/60 px-3.5 py-2 text-[11px] leading-relaxed text-ink-secondary">
+                    If Jeanne had the GitHub connector and knew where that
+                    knowledge lived, she wouldn&apos;t need to ask at all. Her
+                    AI connected to our smart contracts would give her the
+                    answer.
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -158,103 +200,136 @@ export default function DemoWireframePage() {
                   Solution
                 </div>
                 <h2 className="mt-2 text-lg font-semibold text-ink">
-                  Send one Skill Card instead of another Slack reply.
+                  Give her AI the GitHub connector and where to look.
                 </h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  Record a two-minute voice or text note. Jeanne gets a card
-                  that connects her Claude to the right repo, skips retired
-                  folders, and answers follow-ups automatically.
+                  Instead of typing another one-off Slack reply, send one Skill
+                  Card. It gets Jeanne connected to GitHub, points her
+                  Enterprise Claude or ChatGPT to the right smart contract repo
+                  and context, and lets her AI derive the answer from the
+                  source.
                 </p>
+
+                {/* Crisp Attio Object Record Table */}
+                <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
+                  <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-xs bg-brand-600" />
+                      <span className="text-xs font-semibold text-ink">
+                        Bank Smart Contracts
+                      </span>
+                    </div>
+                    <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                      Engineering
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-line text-xs">
+                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
+                        <User className="h-3 w-3" />
+                        Owner
+                      </span>
+                      <span className="col-span-8 font-medium text-ink">
+                        Staff Engineer
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
+                        <Plug className="h-3 w-3" />
+                        Connector
+                      </span>
+                      <span className="col-span-8 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink">
+                          <GitBranch className="h-3 w-3 text-brand-600" />
+                          GitHub
+                        </span>
+                        <span className="text-[11px] text-brand-700">
+                          1-click read request + AI setup
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
+                        <Bookmark className="h-3 w-3" />
+                        Where to look
+                      </span>
+                      <span className="col-span-8 flex flex-wrap gap-1">
+                        <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                          org/smart-contracts
+                        </code>
+                        <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                          docs/architecture.md
+                        </code>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
+                        <Ban className="h-3 w-3" />
+                        Ignore
+                      </span>
+                      <span className="col-span-8">
+                        <code className="font-mono text-[11px] text-ink-muted line-through">
+                          org/legacy-v1
+                        </code>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-start px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 pt-0.5 text-ink-muted">
+                        <FileText className="h-3 w-3" />
+                        Context
+                      </span>
+                      <span className="col-span-8 leading-snug text-ink-secondary">
+                        Bank vaults live in{" "}
+                        <code className="font-mono text-[11px] text-ink">
+                          contracts/banks/
+                        </code>
+                        ; upgrade multisig and timelock rules live in{" "}
+                        <code className="font-mono text-[11px] text-ink">
+                          contracts/governance/
+                        </code>
+                        .
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
+                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
+                        <Share2 className="h-3 w-3" />
+                        Sync
+                      </span>
+                      <span className="col-span-8 text-[11px] text-ink-secondary">
+                        Enterprise Claude · ChatGPT · Copilot · MCP
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* Crisp Attio Object Record Table */}
-              <div className="mt-6 overflow-hidden rounded-lg border border-line bg-surface">
-                <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-xs bg-brand-600" />
-                    <span className="text-xs font-semibold text-ink">
-                      Bank Smart Contracts
-                    </span>
-                  </div>
-                  <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
-                    Engineering
+              <div className="mt-5 overflow-hidden rounded-lg border border-brand-200 bg-brand-50/40">
+                <div className="flex items-center justify-between border-b border-brand-200/70 bg-brand-50/80 px-3.5 py-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                    Derived by Jeanne&apos;s Enterprise Claude
+                  </span>
+                  <span className="font-mono text-[10px] text-brand-700">
+                    from org/smart-contracts
                   </span>
                 </div>
-
-                <div className="divide-y divide-line text-xs">
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                      <User className="h-3 w-3" />
-                      Owner
-                    </span>
-                    <span className="col-span-8 font-medium text-ink">
-                      Staff Engineer
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                      <Plug className="h-3 w-3" />
-                      Connector
-                    </span>
-                    <span className="col-span-8 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink">
-                        <GitBranch className="h-3 w-3 text-brand-600" />
-                        GitHub
-                      </span>
-                      <span className="text-[11px] text-brand-700">
-                        1-click read request
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                      <Bookmark className="h-3 w-3" />
-                      Check
-                    </span>
-                    <span className="col-span-8 flex flex-wrap gap-1">
-                      <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                        org/smart-contracts
-                      </code>
-                      <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                        org/api
-                      </code>
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                      <Ban className="h-3 w-3" />
-                      Ignore
-                    </span>
-                    <span className="col-span-8">
-                      <code className="font-mono text-[11px] text-ink-muted line-through">
-                        org/legacy-v1
-                      </code>
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-start px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 pt-0.5 text-ink-muted">
-                      <FileText className="h-3 w-3" />
-                      Rules
-                    </span>
-                    <span className="col-span-8 leading-snug text-ink-secondary">
-                      One isolated contract per bank. Upgrades require 3-of-5
-                      signers and a 48h timelock.
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                    <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                      <Share2 className="h-3 w-3" />
-                      Sync
-                    </span>
-                    <span className="col-span-8 text-[11px] text-ink-secondary">
-                      Claude · ChatGPT · Copilot · MCP
-                    </span>
-                  </div>
+                <div className="px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">
+                  &ldquo;Each bank gets its own isolated contract deployed via{" "}
+                  <code className="font-mono text-[11px] text-ink">
+                    BankVaultFactory.sol
+                  </code>
+                  . Contracts are upgradeable, secured by a 3-of-5 multisig and
+                  a 48-hour timelock in{" "}
+                  <code className="font-mono text-[11px] text-ink">
+                    UpgradeTimelock.sol
+                  </code>
+                  .&rdquo;
                 </div>
               </div>
             </div>
@@ -268,8 +343,9 @@ export default function DemoWireframePage() {
                 1. Connectors
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Shows teammates how to enable GitHub, Drive, HubSpot, or Notion
-                in their AI, or request read access in one click.
+                Shows teammates how to connect GitHub, Drive, HubSpot, or Notion
+                in Enterprise Claude or ChatGPT, or request read access in one
+                click.
               </p>
             </div>
 
@@ -279,19 +355,20 @@ export default function DemoWireframePage() {
                 2. Bookmarks
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Lists the exact repos, folders, and pipelines that hold live
-                data so AI doesn&apos;t guess across outdated files.
+                Points their AI to the exact repos, folders, and pipelines where
+                live knowledge lives, while marking retired files to ignore.
               </p>
             </div>
 
             <div className="p-6">
               <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                 <FileText className="h-3.5 w-3.5 text-brand-600" />
-                3. Rules
+                3. Context
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Plain-English facts, architecture notes, and approval limits
-                captured straight from the person who owns the work.
+                Adds brief repo orientation, domain terms, and non-obvious
+                guardrails from the owner so coworkers&apos; AI reads the source
+                accurately.
               </p>
             </div>
           </section>
