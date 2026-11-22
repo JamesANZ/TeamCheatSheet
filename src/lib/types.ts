@@ -1,23 +1,26 @@
 /**
  * @title TeamCheatSheet Domain Types
- * @notice Core TypeScript interfaces for Capability Cards, Neo4j nodes, private invitations, and context packets.
+ * @notice Core TypeScript interfaces for Capability Cards, Organizations, Teams, user profiles, and invitations.
  */
 
-export type Department =
+export type PresetRoleCategory =
   | "Engineering"
   | "Legal"
-  | "Marketing"
   | "Business Development"
   | "Accounting & Finance"
-  | "Executive"
+  | "Product & Design"
+  | "Marketing"
   | "Operations"
+  | "Executive"
   | "Custom";
 
+/**
+ * @notice Supports preset role/team categories as well as any custom role or team name entered via "Other".
+ */
+export type Department = PresetRoleCategory | (string & {});
+
 export type WorkAIPlatform =
-  | "claude_enterprise"
-  | "chatgpt"
-  | "copilot"
-  | "builtin";
+  "claude_enterprise" | "chatgpt" | "copilot" | "builtin";
 
 export type ToolKey =
   | "github"
@@ -31,22 +34,138 @@ export type ToolKey =
   | "salesforce"
   | "linear_jira"
   | "accounting_erp"
-  | "custom_mcp";
+  | "custom_mcp"
+  | "other";
+
+export type OrgRole = "owner" | "admin" | "member";
+
+export type DomainJoinPolicy = "auto_join" | "request_approval" | "invite_only";
 
 /**
- * @notice Authenticated workplace employee stored in Neo4j.
+ * @notice Tool preference saved on a user's personal profile during onboarding or settings.
+ */
+export interface UserToolPreference {
+  id: string;
+  toolKey: ToolKey;
+  name: string;
+  resources: string[];
+  notes: string;
+}
+
+/**
+ * @notice Inline note, policy, or summary attached to a user profile or Capability Card.
+ */
+export interface ReferenceDoc {
+  id: string;
+  title: string;
+  content: string;
+  docType: "policy" | "playbook" | "notes" | "faq" | "repo_summary";
+  addedAt: string;
+}
+
+/**
+ * @notice Authenticated workplace employee stored in the workspace graph.
  */
 export interface WorkUser {
   id: string;
   name: string;
   email: string;
+  passwordHash?: string;
   role: string;
   department: Department;
+  whatIOwn?: string;
+  askMeAbout?: string[];
+  preferredTools?: UserToolPreference[];
+  personalContextDocs?: ReferenceDoc[];
+  onboardingCompleted?: boolean;
+  activeOrgId?: string;
   image?: string;
   githubToken?: string;
   githubUsername?: string;
   personalMcpToken?: string;
   createdAt: string;
+}
+
+/**
+ * @notice Membership record inside an Organization.
+ */
+export interface OrgMember {
+  userId: string;
+  email: string;
+  name: string;
+  orgRole: OrgRole;
+  jobTitle: string;
+  department: Department;
+  joinedAt: string;
+}
+
+/**
+ * @notice Organization container grouping members, custom teams, and Capability Cards.
+ */
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  allowedDomain?: string;
+  domainJoinPolicy?: DomainJoinPolicy;
+  inviteCode?: string;
+  inviteCodeEnabled?: boolean;
+  ownerId: string;
+  members: OrgMember[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * @notice Request from a user (e.g. matching @domain or searching by org slug) to join an Organization.
+ */
+export interface OrgJoinRequest {
+  id: string;
+  orgId: string;
+  orgName: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  userRole: string;
+  userDepartment: Department;
+  status: "pending" | "approved" | "declined";
+  createdAt: string;
+}
+
+/**
+ * @notice Custom team inside an Organization.
+ */
+export interface Team {
+  id: string;
+  orgId: string;
+  name: string;
+  slug: string;
+  description: string;
+  defaultTools: ToolKey[];
+  memberUserIds: string[];
+  leadUserId?: string;
+  createdAt: string;
+}
+
+/**
+ * @notice Invitation to join an Organization and optional starter Teams.
+ */
+export interface OrgInvitation {
+  id: string;
+  token: string;
+  orgId: string;
+  orgName: string;
+  invitedEmail: string;
+  invitedName?: string;
+  orgRole: OrgRole;
+  teamIds: string[];
+  invitedByUserId: string;
+  invitedByName: string;
+  status: "pending" | "accepted" | "revoked";
+  createdAt: string;
+  acceptedAt?: string;
+  revokedAt?: string;
 }
 
 /**
@@ -57,7 +176,7 @@ export interface ToolCatalogItem {
   name: string;
   category: string;
   shortDescription: string;
-  typicalDepartments: Department[];
+  typicalDepartments: PresetRoleCategory[];
   resourceLabel: string;
   resourcePlaceholder: string;
   supportsLiveDiscoveryInV1: boolean;
@@ -78,7 +197,18 @@ export interface CardToolConnector {
 }
 
 /**
- * @notice Domain concept node stored in Neo4j with a 1536-dim vector embedding.
+ * @notice Specific repo, folder, channel, or URL bookmark telling teammates what lives where.
+ */
+export interface CardBookmark {
+  id: string;
+  label: string;
+  target: string;
+  toolKey?: ToolKey;
+  note: string;
+}
+
+/**
+ * @notice Domain concept node with semantic embedding for focused retrieval.
  */
 export interface CardConcept {
   id: string;
@@ -112,22 +242,14 @@ export interface ExampleQuestion {
 }
 
 /**
- * @notice Inline note, policy, or summary attached directly to a card.
- */
-export interface ReferenceDoc {
-  id: string;
-  title: string;
-  content: string;
-  docType: "policy" | "playbook" | "notes" | "faq" | "repo_summary";
-  addedAt: string;
-}
-
-/**
  * @notice Complete AI Capability Card packaging team context, rules, and tool connectors.
  */
 export interface CapabilityCard {
   id: string;
   slug: string;
+  orgId?: string;
+  teamId?: string;
+  teamName?: string;
   title: string;
   department: Department;
   tagline: string;
@@ -144,6 +266,7 @@ export interface CapabilityCard {
   rules: CardRule[];
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
+  bookmarks?: CardBookmark[];
   referenceDocs: ReferenceDoc[];
   createdAt: string;
   updatedAt: string;
@@ -244,7 +367,7 @@ export interface UpdateSuggestion {
 }
 
 /**
- * @notice Focused context packet assembled via Neo4j vector search and 1-hop traversal.
+ * @notice Focused context packet assembled via semantic search and 1-hop concept links.
  */
 export interface GraphContextPacket {
   cardsUsed: Array<{

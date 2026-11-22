@@ -5,6 +5,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useChat } from "@ai-sdk/react";
@@ -20,7 +21,7 @@ import {
   Check,
   Loader2,
   X,
-  Network,
+  PlusCircle,
 } from "lucide-react";
 import { CapabilityCard } from "@/lib/types";
 import { FormattedText } from "@/components/ui/formatted-text";
@@ -39,9 +40,6 @@ interface McpSyncBundle {
   portableInstructionsPack: string;
 }
 
-/**
- * @notice Interactive Q&A workspace combining selected Capability Cards with Neo4j context filtering.
- */
 function AskWorkspaceContent() {
   const { status: authStatus } = useSession();
   const router = useRouter();
@@ -150,7 +148,7 @@ function AskWorkspaceContent() {
     .flatMap((c) =>
       c.exampleQuestions.map((eq) => ({
         id: `${c.id}-${eq.id}`,
-        department: c.department,
+        department: c.teamName || c.department,
         cardTitle: c.title,
         question: eq.question,
       })),
@@ -189,52 +187,54 @@ function AskWorkspaceContent() {
             </div>
 
             <p className="mt-1 text-xs text-slate-500">
-              Enable multiple cards (e.g. Engineering + Legal + BD) to answer
-              cross-team questions.
+              Enable multiple cards across teams to answer cross-functional
+              questions.
             </p>
 
-            <div className="mt-4 space-y-2">
-              {cards.map((card) => {
-                const checked = selectedCardIds.includes(card.id);
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => toggleCard(card.id)}
-                    className={`flex w-full items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
-                      checked
-                        ? "border-indigo-500 bg-indigo-50/50"
-                        : "border-slate-200 bg-white opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    {checked ? (
-                      <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-                    ) : (
-                      <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                    )}
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">
-                        {card.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {card.department} • {card.ownerName}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <Network className="h-3.5 w-3.5 text-indigo-600" />
-                Focused Neo4j Context
+            {cards.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-600">
+                <p>You do not have any active Capability Cards yet.</p>
+                <Link
+                  href="/cards/new"
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  Create a Card
+                </Link>
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed">
-                Vector and relationship links retrieve only the concepts, rules,
-                and tools relevant to each question.
-              </p>
-            </div>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {cards.map((card) => {
+                  const checked = selectedCardIds.includes(card.id);
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => toggleCard(card.id)}
+                      className={`flex w-full items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
+                        checked
+                          ? "border-indigo-500 bg-indigo-50/50"
+                          : "border-slate-200 bg-white opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      {checked ? (
+                        <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                      ) : (
+                        <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                      )}
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">
+                          {card.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {card.teamName || card.department} • {card.ownerName}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <button
               type="button"
@@ -265,49 +265,30 @@ function AskWorkspaceContent() {
                   </p>
                 </div>
 
-                {activeCards.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendMessage({
-                        text: "Why is onboarding our new banking partner (Acme Regional Bank) taking longer than expected across Engineering, Legal, and Business Development?",
-                      })
-                    }
-                    className="w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 text-left transition hover:border-indigo-400"
-                  >
-                    <div className="text-[11px] font-bold tracking-wider text-indigo-700 uppercase">
-                      Cross-Team Example
+                {starterQuestions.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-slate-700">
+                      Starter Questions from Your Active Cards:
                     </div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">
-                      “Why is onboarding our new banking partner taking longer
-                      than expected across Engineering, Legal, and Business
-                      Development?”
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {starterQuestions.map((sq) => (
+                        <button
+                          key={sq.id}
+                          type="button"
+                          onClick={() => sendMessage({ text: sq.question })}
+                          className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40"
+                        >
+                          <span className="text-[10px] font-bold text-indigo-600 uppercase">
+                            {sq.department}
+                          </span>
+                          <div className="mt-1 text-xs font-semibold leading-snug text-slate-900">
+                            “{sq.question}”
+                          </div>
+                        </button>
+                      ))}
                     </div>
-                  </button>
+                  </div>
                 )}
-
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-700">
-                    Starter Questions:
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {starterQuestions.map((sq) => (
-                      <button
-                        key={sq.id}
-                        type="button"
-                        onClick={() => sendMessage({ text: sq.question })}
-                        className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40"
-                      >
-                        <span className="text-[10px] font-bold text-indigo-600 uppercase">
-                          {sq.department}
-                        </span>
-                        <div className="mt-1 text-xs font-semibold leading-snug text-slate-900">
-                          “{sq.question}”
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
             ) : (
               messages.map((m) => {
@@ -351,7 +332,7 @@ function AskWorkspaceContent() {
             {(chatStatus === "submitted" || chatStatus === "streaming") && (
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                Checking Neo4j concepts and tool permissions...
+                Checking your active cards and tool access...
               </div>
             )}
           </div>
@@ -377,7 +358,7 @@ function AskWorkspaceContent() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   selectedCardIds.length === 0
-                    ? "Select at least one Capability Card on the left..."
+                    ? "Create or select at least one Capability Card on the left..."
                     : "Ask a question in plain English..."
                 }
                 disabled={selectedCardIds.length === 0}
@@ -433,26 +414,33 @@ function AskWorkspaceContent() {
                     1. Recommended Tool Connectors
                   </div>
                   <div className="mt-2.5 space-y-2">
-                    {mcpBundle.recommendedConnectors.map((rc, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900">
-                            {rc.name} ({rc.requirement})
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            {rc.cardTitle}
-                          </span>
-                        </div>
-                        {rc.resources.length > 0 && (
-                          <div className="mt-1 font-mono text-[11px] text-indigo-700">
-                            {rc.resources.join(", ")}
+                    {mcpBundle.recommendedConnectors.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No external tool connectors configured on your active
+                        cards yet.
+                      </p>
+                    ) : (
+                      mcpBundle.recommendedConnectors.map((rc, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-900">
+                              {rc.name} ({rc.requirement})
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              {rc.cardTitle}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {rc.resources.length > 0 && (
+                            <div className="mt-1 font-mono text-[11px] text-indigo-700">
+                              {rc.resources.join(", ")}
+                            </div>
+                          )}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -521,9 +509,6 @@ function AskWorkspaceContent() {
   );
 }
 
-/**
- * @notice Q&A route entry point wrapped in `Suspense`.
- */
 export default function AskPage() {
   return (
     <Suspense

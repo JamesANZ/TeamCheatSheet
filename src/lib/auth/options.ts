@@ -1,42 +1,37 @@
 /**
  * @title NextAuth Configuration
- * @notice Configures verified workplace identity sign-in and optional GitHub, Google, and Entra OAuth.
- * @dev Syncs authenticated user records and user-scoped GitHub OAuth tokens into the TeamCheatSheet graph.
+ * @notice Configures verified email + password sign-in and invalidates any stale tokens for non-existent users.
  */
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GithubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
 import AzureADProvider from "next-auth/providers/azure-ad";
-import { getUserByEmail, upsertWorkUser } from "@/lib/neo4j/graph-repository";
-import { Department } from "@/lib/types";
+import {
+  authenticateWorkUser,
+  getUserByEmail,
+  upsertWorkUser,
+} from "@/lib/neo4j/graph-repository";
 
 const providers: NextAuthOptions["providers"] = [
   CredentialsProvider({
-    id: "work-identity",
-    name: "Work Identity",
+    id: "credentials",
+    name: "Email & Password",
     credentials: {
       email: { label: "Work Email", type: "email" },
-      name: { label: "Full Name", type: "text" },
-      role: { label: "Job Title", type: "text" },
-      department: { label: "Department", type: "text" },
+      password: { label: "Password", type: "password" },
     },
     async authorize(credentials) {
       const email = credentials?.email?.trim().toLowerCase();
-      if (!email || !email.includes("@")) {
+      const password = credentials?.password || "";
+      if (!email || !password) {
         return null;
       }
 
-      const existing = getUserByEmail(email);
-      const user = await upsertWorkUser({
-        email,
-        name: credentials?.name || existing?.name,
-        role: credentials?.role || existing?.role,
-        department:
-          (credentials?.department as Department | undefined) ||
-          existing?.department ||
-          "Custom",
-      });
+      const user = authenticateWorkUser(email, password);
+      if (!user) {
+        return null;
+      }
 
       return {
         id: user.id,
@@ -44,6 +39,8 @@ const providers: NextAuthOptions["providers"] = [
         email: user.email,
         role: user.role,
         department: user.department,
+        onboardingCompleted: Boolean(user.onboardingCompleted),
+        activeOrgId: user.activeOrgId || null,
       };
     },
   }),
@@ -90,6 +87,10 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account, profile }) {
       if (!user.email) return false;
 
+      if (account?.provider === "credentials") {
+        return true;
+      }
+
       const ghUsername =
         account?.provider === "github" && profile && "login" in profile
           ? String(profile.login)
@@ -107,6 +108,8 @@ export const authOptions: NextAuthOptions = {
       user.id = saved.id;
       user.role = saved.role;
       user.department = saved.department;
+      user.onboardingCompleted = Boolean(saved.onboardingCompleted);
+      user.activeOrgId = saved.activeOrgId || null;
       return true;
     },
     async jwt({ token, user }) {
@@ -114,31 +117,67 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id;
         token.role = user.role;
         token.department = user.department;
+        token.onboardingCompleted = Boolean(user.onboardingCompleted);
+        token.activeOrgId = user.activeOrgId || null;
       }
       if (token.email) {
         const latest = getUserByEmail(token.email);
-        if (latest) {
-          token.id = latest.id;
-          token.name = latest.name;
-          token.role = latest.role;
-          token.department = latest.department;
-          token.githubUsername = latest.githubUsername;
+        if (!latest) {
+          // Stale JWT cookie from a removed account — wipe identity fields
+          delete token.id;
+          delete token.email;
+          delete token.name;
+          delete token.role;
+          delete token.department;
+          return {};
         }
+        token.id = latest.id;
+        token.name = latest.name;
+        token.role = latest.role;
+        token.department = latest.department;
+        token.onboardingCompleted = Boolean(latest.onboardingCompleted);
+        token.activeOrgId = latest.activeOrgId || null;
+        token.githubUsername = latest.githubUsername;
       }
       return token;
     },
     async session({ session, token }) {
-      if (session.user && token.email) {
-        const latest = getUserByEmail(token.email);
-        session.user.id = latest?.id || token.id || "";
-        session.user.name = latest?.name || session.user.name || "";
-        session.user.email = token.email;
-        session.user.role = latest?.role || token.role || "Team Member";
-        session.user.department =
-          latest?.department || token.department || "Custom";
-        session.user.githubConnected = Boolean(latest?.githubToken);
-        session.user.githubUsername = latest?.githubUsername || null;
+      if (!token.email || !token.id) {
+        session.user = {
+          id: "",
+          name: "",
+          email: "",
+          role: "",
+          department: "Operations",
+          onboardingCompleted: false,
+          activeOrgId: null,
+        };
+        return session;
       }
+
+      const latest = getUserByEmail(token.email);
+      if (!latest) {
+        session.user = {
+          id: "",
+          name: "",
+          email: "",
+          role: "",
+          department: "Operations",
+          onboardingCompleted: false,
+          activeOrgId: null,
+        };
+        return session;
+      }
+
+      session.user.id = latest.id;
+      session.user.name = latest.name;
+      session.user.email = latest.email;
+      session.user.role = latest.role || "Team Member";
+      session.user.department = latest.department || "Operations";
+      session.user.onboardingCompleted = Boolean(latest.onboardingCompleted);
+      session.user.activeOrgId = latest.activeOrgId || null;
+      session.user.githubConnected = Boolean(latest.githubToken);
+      session.user.githubUsername = latest.githubUsername || null;
       return session;
     },
   },

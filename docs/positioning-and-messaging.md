@@ -22,11 +22,13 @@ Plain-English copy focused on sharing the tools and context people need to work 
 ## 3. 30-Second Walkthrough
 
 ### The Problem
+
 1. **People do not know which tools or folders other teams use** (GitHub repos in Engineering, SharePoint folders in Legal, budget rules in Finance).
 2. **Connecting a tool without background context leads to bad AI answers** because AI misses outdated files and unwritten rules.
 3. **Experts repeat themselves on Slack** instead of sharing their setup once.
 
 ### The Solution
+
 1. **Capture in plain English:** Chat with TeamCheatSheet for a few minutes to explain how your team works and pick which tools coworkers should connect.
 2. **Share privately:** Invite specific colleagues. Company repo and folder permissions are always respected.
 3. **Use anywhere:** Teammates follow a quick checklist for Claude, ChatGPT, Copilot, or built-in chat and get grounded answers right away.
@@ -45,5 +47,5 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ## 5. Copy Guardrails
 
-- **Use:** *tools to connect, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default.*
-- **Avoid:** *GraphRAG, ontology, knowledge fabric, vector embeddings, context orchestration, agentic mesh.*
+- **Use:** _tools to connect, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default._
+- **Avoid:** _GraphRAG, ontology, knowledge fabric, vector embeddings, context orchestration, agentic mesh._

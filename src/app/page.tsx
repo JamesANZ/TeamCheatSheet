@@ -1,6 +1,6 @@
 /**
  * @title Workspace Dashboard Page
- * @notice Displays pending invitations, shared cards, maintained cards, and safe requestable stubs.
+ * @notice Minimal, clean dashboard for creating and sharing Skill Cards with teammates.
  */
 "use client";
 
@@ -10,33 +10,24 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
   PlusCircle,
-  MessageSquareText,
   MailCheck,
-  Shield,
-  Wrench,
-  Sparkles,
+  Plug,
+  Bookmark,
+  Mic,
   ArrowRight,
   Lock,
-  Bell,
   CheckCircle2,
+  Building2,
 } from "lucide-react";
+import { getDepartmentBadgeClasses } from "@/lib/catalog/templates-and-tools";
 import {
-  AccessRequestItem,
   CapabilityCard,
   CardInvitation,
   Department,
+  Organization,
+  OrgInvitation,
+  Team,
 } from "@/lib/types";
-
-const DEPT_COLORS: Record<Department, string> = {
-  Engineering: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  Legal: "bg-amber-50 text-amber-800 border-amber-200",
-  "Business Development": "bg-emerald-50 text-emerald-700 border-emerald-200",
-  "Accounting & Finance": "bg-sky-50 text-sky-700 border-sky-200",
-  Marketing: "bg-pink-50 text-pink-700 border-pink-200",
-  Executive: "bg-purple-50 text-purple-700 border-purple-200",
-  Operations: "bg-teal-50 text-teal-700 border-teal-200",
-  Custom: "bg-slate-100 text-slate-700 border-slate-200",
-};
 
 interface OverviewResponse {
   user: {
@@ -45,10 +36,12 @@ interface OverviewResponse {
     email: string;
     role: string;
     department: Department;
-    githubConnected: boolean;
-    githubUsername: string | null;
-    personalMcpToken: string;
+    onboardingCompleted: boolean;
+    activeOrgId: string | null;
   };
+  activeOrg: Organization | null;
+  teams: Team[];
+  pendingOrgInvitations: OrgInvitation[];
   ownedCards: CapabilityCard[];
   sharedCards: Array<{ card: CapabilityCard; invitation: CardInvitation }>;
   pendingInvitations: CardInvitation[];
@@ -58,21 +51,16 @@ interface OverviewResponse {
     department: Department;
     tagline: string;
     ownerName: string;
-    ownerEmail: string;
   }>;
-  pendingSuggestionCount: number;
-  openAccessRequests: AccessRequestItem[];
 }
 
-/**
- * @notice Main authenticated dashboard listing Capability Cards and invitations.
- */
 export default function HomePage() {
   const { status } = useSession();
   const router = useRouter();
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [requestedStubIds, setRequestedStubIds] = useState<string[]>([]);
+  const [teamFilter, setTeamFilter] = useState<string>("all");
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -81,339 +69,245 @@ export default function HomePage() {
     }
     if (status === "authenticated") {
       fetch("/api/cards")
-        .then((r) => r.json())
+        .then(async (r) => {
+          if (r.status === 401) {
+            router.replace("/login");
+            return null;
+          }
+          return r.json();
+        })
         .then((d) => {
-          setData(d);
+          if (d) setData(d);
           setLoading(false);
         })
         .catch(() => setLoading(false));
     }
   }, [status, router]);
 
-  /**
-   * @notice Requests an invitation from a card maintainer for an unshared card stub.
-   * @param cardId Target card identifier.
-   */
-  const handleRequestCardInvite = async (cardId: string) => {
-    await fetch("/api/access-requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        cardId,
-        requestType: "card_invite",
-      }),
-    });
-    setRequestedStubIds((prev) => [...prev, cardId]);
-  };
-
   if (status === "loading" || loading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 w-64 rounded-lg bg-slate-200" />
-          <div className="h-32 rounded-2xl bg-slate-200" />
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="h-48 rounded-2xl bg-slate-200" />
-            <div className="h-48 rounded-2xl bg-slate-200" />
-          </div>
-        </div>
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="h-48 animate-pulse rounded-2xl bg-slate-200" />
       </div>
     );
   }
 
   if (!data) return null;
 
-  const totalActiveCards = data.ownedCards.length + data.sharedCards.length;
+  const matchesTeam = (card: CapabilityCard) =>
+    teamFilter === "all" ||
+    card.teamId === teamFilter ||
+    card.department === teamFilter;
+
+  const filteredOwned = data.ownedCards.filter(matchesTeam);
+  const filteredShared = data.sharedCards.filter(({ card }) =>
+    matchesTeam(card),
+  );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:flex-row lg:items-center">
+    <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
-            <Shield className="h-4 w-4" />
-            Private Workspace • {data.user.name} ({data.user.role})
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Your AI Capability Cards
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            Skill Cards
           </h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Share the tools and context coworkers need to work smoothly with
-            your team inside{" "}
-            <strong>Claude Enterprise, ChatGPT, Microsoft Copilot</strong>, or
-            right here.
+          <p className="text-xs text-slate-500">
+            {data.activeOrg ? `${data.activeOrg.name} • ` : ""}
+            {data.user.name} ({data.user.role})
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {totalActiveCards > 0 && (
-            <Link
-              href="/ask"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-            >
-              <MessageSquareText className="h-4 w-4 text-indigo-600" />
-              Ask Across {totalActiveCards} Active{" "}
-              {totalActiveCards === 1 ? "Card" : "Cards"}
-            </Link>
-          )}
-          <Link
-            href="/cards/new"
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-          >
-            <PlusCircle className="h-4 w-4" />
-            Create Card
-          </Link>
-        </div>
+        <Link
+          href="/cards/new"
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+        >
+          <PlusCircle className="h-4 w-4" />
+          New Skill Card
+        </Link>
       </div>
 
-      {data.pendingInvitations.length > 0 && (
-        <section className="rounded-3xl border-2 border-indigo-300 bg-indigo-50/70 p-6">
-          <div className="flex items-center gap-2 text-sm font-bold text-indigo-950">
-            <MailCheck className="h-5 w-5 text-indigo-600" />
-            {data.pendingInvitations.length} pending card{" "}
-            {data.pendingInvitations.length === 1
-              ? "invitation"
-              : "invitations"}
-          </div>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {data.pendingInvitations.map((inv) => (
-              <div
-                key={inv.id}
-                className="flex items-center justify-between rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm"
-              >
-                <div>
-                  <span
-                    className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      DEPT_COLORS[inv.cardDepartment] || DEPT_COLORS.Custom
-                    }`}
-                  >
-                    {inv.cardDepartment}
-                  </span>
-                  <h3 className="mt-1.5 font-bold text-slate-900">
-                    {inv.cardTitle}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Shared by {inv.invitedByName}
-                  </p>
-                </div>
-                <Link
-                  href={`/invite/${inv.token}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  Start Setup
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {(data.pendingSuggestionCount > 0 ||
-        data.openAccessRequests.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
-          <div className="flex items-center gap-2.5">
-            <Bell className="h-4 w-4 text-amber-600" />
+      {/* Incomplete Org / Onboarding Prompt */}
+      {(!data.user.onboardingCompleted || !data.activeOrg) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 px-5 py-3.5 text-xs">
+          <div className="flex items-center gap-2.5 text-slate-800">
+            <Building2 className="h-4 w-4 text-indigo-600" />
             <span>
-              <strong>Maintainer Inbox:</strong>{" "}
-              {data.pendingSuggestionCount > 0 &&
-                `${data.pendingSuggestionCount} suggested card update${data.pendingSuggestionCount > 1 ? "s" : ""}. `}
-              {data.openAccessRequests.length > 0 &&
-                `${data.openAccessRequests.length} access request${data.openAccessRequests.length > 1 ? "s" : ""}.`}
+              <strong>
+                {!data.activeOrg
+                  ? "Set up your organisation & teams"
+                  : "Finish adding your role & tools"}
+              </strong>{" "}
+              so you can invite teammates and share cards.
             </span>
           </div>
-          {data.ownedCards[0] && (
-            <Link
-              href={`/cards/${data.ownedCards[0].id}?tab=updates`}
-              className="text-xs font-bold text-amber-900 underline hover:text-amber-700"
-            >
-              Review →
-            </Link>
-          )}
+          <Link
+            href="/onboarding"
+            className="font-bold text-indigo-700 hover:underline"
+          >
+            Finish setup →
+          </Link>
         </div>
       )}
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
+      {/* Pending Org Invites */}
+      {data.pendingOrgInvitations.map((inv) => (
+        <div
+          key={inv.id}
+          className="flex items-center justify-between rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 text-xs"
+        >
           <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Cards Shared With Me ({data.sharedCards.length})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Team context and tool setups you are authorized to use.
-            </p>
+            <strong>{inv.invitedByName}</strong> invited you to join{" "}
+            <strong>{inv.orgName}</strong>.
           </div>
-          {data.sharedCards.length > 1 && (
-            <Link
-              href="/ask"
-              className="text-xs font-semibold text-indigo-600 hover:underline"
-            >
-              Combine cards in Q&amp;A →
-            </Link>
-          )}
+          <Link
+            href={`/invite/org/${inv.token}`}
+            className="rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white"
+          >
+            Join Org
+          </Link>
         </div>
+      ))}
 
-        {data.sharedCards.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            No shared cards accepted yet.
-          </div>
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {data.sharedCards.map(({ card, invitation }) => (
-              <div
-                key={card.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow-md"
-              >
+      {/* Pending Card Invites */}
+      {data.pendingInvitations.length > 0 && (
+        <div className="space-y-2">
+          {data.pendingInvitations.map((inv) => (
+            <div
+              key={inv.id}
+              className="flex items-center justify-between rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-2xs"
+            >
+              <div className="flex items-center gap-3">
+                <MailCheck className="h-5 w-5 text-indigo-600" />
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        DEPT_COLORS[card.department] || DEPT_COLORS.Custom
-                      }`}
-                    >
-                      {card.department}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      v{card.version} • {card.ownerName}
-                    </span>
+                  <div className="text-sm font-bold text-slate-900">
+                    {inv.cardTitle}
                   </div>
-
-                  <Link href={`/cards/${card.id}`} className="group mt-3 block">
-                    <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600">
-                      {card.title}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                      {card.tagline || card.summary}
-                    </p>
-                  </Link>
-
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {card.toolConnectors.map((conn) => (
-                      <span
-                        key={conn.id}
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                      >
-                        <Wrench className="h-3 w-3 text-slate-400" />
-                        {conn.name}
-                      </span>
-                    ))}
+                  <div className="text-xs text-slate-500">
+                    Shared by {inv.invitedByName}
                   </div>
-
-                  {card.exampleQuestions[0] && (
-                    <Link
-                      href={`/ask?cardId=${card.id}&q=${encodeURIComponent(card.exampleQuestions[0].question)}`}
-                      className="mt-4 block rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50"
-                    >
-                      <span className="font-semibold text-indigo-600">
-                        Try:{" "}
-                      </span>
-                      “{card.exampleQuestions[0].question}”
-                    </Link>
-                  )}
-                </div>
-
-                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                  <Link
-                    href={`/invite/${invitation.token}`}
-                    className="text-xs font-medium text-slate-600 hover:text-indigo-600"
-                  >
-                    Setup ({invitation.selectedPlatform.replace("_", " ")})
-                  </Link>
-                  <Link
-                    href={`/cards/${card.id}`}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-                  >
-                    Open
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
                 </div>
               </div>
+              <Link
+                href={`/invite/${inv.token}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+              >
+                Open Card
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Team Filter */}
+      {data.teams.length > 0 &&
+        data.ownedCards.length + data.sharedCards.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTeamFilter("all")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                teamFilter === "all"
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-600"
+              }`}
+            >
+              All Teams
+            </button>
+            {data.teams.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTeamFilter(t.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  teamFilter === t.id
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-200 bg-white text-slate-600"
+                }`}
+              >
+                {t.name}
+              </button>
             ))}
           </div>
         )}
-      </section>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Cards I Maintain ({data.ownedCards.length})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Manage invitations, tool connectors, and updates.
-            </p>
-          </div>
-          <Link
-            href="/cards/new"
-            className="text-xs font-semibold text-indigo-600 hover:underline"
-          >
-            + New card
-          </Link>
-        </div>
+      {/* My Skill Cards */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-bold text-slate-900">
+          My Skill Cards ({filteredOwned.length})
+        </h2>
 
-        {data.ownedCards.length === 0 ? (
+        {filteredOwned.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-            <Sparkles className="mx-auto h-7 w-7 text-indigo-500" />
+            <Mic className="mx-auto h-6 w-6 text-indigo-600" />
             <h3 className="mt-2 text-sm font-bold text-slate-900">
-              Create your first Capability Card
+              Create your Skill Card in 2 minutes
             </h3>
             <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
-              Chat in plain English for 3 minutes to share common questions,
-              rules, and tool connectors with coworkers.
+              Do a quick voice or text interview to package your connectors,
+              bookmarks, and notes for teammates.
             </p>
             <Link
               href="/cards/new"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
             >
-              Start AI Interview
+              Start Voice / Text Interview
             </Link>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {data.ownedCards.map((card) => (
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredOwned.map((card) => (
               <div
                 key={card.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
               >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      DEPT_COLORS[card.department] || DEPT_COLORS.Custom
-                    }`}
-                  >
-                    {card.department} • Owner
-                  </span>
-                  <span className="text-xs font-medium text-slate-500">
-                    v{card.version} • {card.concepts.length} concepts
-                  </span>
-                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getDepartmentBadgeClasses(
+                        card.teamName || card.department,
+                      )}`}
+                    >
+                      {card.teamName || card.department}
+                    </span>
+                    <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Plug className="h-3 w-3" />
+                        {card.toolConnectors.length}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Bookmark className="h-3 w-3" />
+                        {(card.bookmarks || []).length}
+                      </span>
+                    </div>
+                  </div>
 
-                <Link href={`/cards/${card.id}`} className="group mt-3 block">
-                  <h3 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600">
-                    {card.title}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    {card.summary}
-                  </p>
-                </Link>
-
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                   <Link
                     href={`/cards/${card.id}`}
-                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="group mt-2.5 block"
                   >
-                    View Card
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600">
+                      {card.title}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                      {card.summary}
+                    </p>
                   </Link>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                   <Link
                     href={`/cards/${card.id}?tab=sharing`}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="text-xs font-bold text-indigo-600 hover:underline"
                   >
-                    Invite Coworkers
+                    Share Card →
                   </Link>
                   <Link
-                    href={`/cards/${card.id}?tab=updates`}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    href={`/cards/${card.id}`}
+                    className="text-xs font-semibold text-slate-600 hover:text-slate-900"
                   >
-                    Updates &amp; History
+                    Open
                   </Link>
                 </div>
               </div>
@@ -422,50 +316,86 @@ export default function HomePage() {
         )}
       </section>
 
-      {data.discoverableStubs.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-slate-500" />
-            <h2 className="text-base font-bold text-slate-900">
-              Requestable Team Cards
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Contents stay private until the maintainer approves your invite.
-          </p>
+      {/* Shared With Me */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-bold text-slate-900">
+          Shared With Me ({filteredShared.length})
+        </h2>
 
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {filteredShared.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+            Skill Cards teammates share with you will appear here.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredShared.map(({ card }) => (
+              <Link
+                key={card.id}
+                href={`/cards/${card.id}`}
+                className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-indigo-300"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getDepartmentBadgeClasses(
+                      card.teamName || card.department,
+                    )}`}
+                  >
+                    {card.teamName || card.department}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {card.ownerName}
+                  </span>
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold text-slate-900 group-hover:text-indigo-600">
+                  {card.title}
+                </h3>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                  {card.tagline || card.summary}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Requestable Org Cards */}
+      {data.discoverableStubs.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <Lock className="h-3.5 w-3.5 text-slate-400" />
+            Other Cards in {data.activeOrg?.name || "Your Org"}
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
             {data.discoverableStubs.map((stub) => {
               const requested = requestedStubIds.includes(stub.id);
               return (
                 <div
                   key={stub.id}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <div>
-                    <span
-                      className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                        DEPT_COLORS[stub.department] || DEPT_COLORS.Custom
-                      }`}
-                    >
-                      {stub.department}
-                    </span>
-                    <div className="mt-1 text-sm font-bold text-slate-900">
+                    <div className="text-xs font-bold text-slate-900">
                       {stub.title}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {stub.ownerName} • {stub.tagline}
+                    <div className="text-[11px] text-slate-500">
+                      {stub.ownerName} • {stub.department}
                     </div>
                   </div>
                   <button
                     type="button"
                     disabled={requested}
-                    onClick={() => handleRequestCardInvite(stub.id)}
-                    className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      requested
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-                    }`}
+                    onClick={async () => {
+                      await fetch("/api/access-requests", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          cardId: stub.id,
+                          requestType: "card_invite",
+                        }),
+                      });
+                      setRequestedStubIds((prev) => [...prev, stub.id]);
+                    }}
+                    className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:border-emerald-200 disabled:bg-emerald-50 disabled:text-emerald-700"
                   >
                     {requested ? (
                       <span className="inline-flex items-center gap-1">
@@ -473,7 +403,7 @@ export default function HomePage() {
                         Requested
                       </span>
                     ) : (
-                      "Request Invite"
+                      "Request"
                     )}
                   </button>
                 </div>

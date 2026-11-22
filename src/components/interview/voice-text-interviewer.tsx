@@ -1,0 +1,530 @@
+/**
+ * @title Simultaneous Voice + Text Virtual Interviewer
+ * @notice Lets card creators talk over mic, type/paste bookmarks & text, or use both simultaneously.
+ */
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { UIMessage } from "ai";
+import { Mic, MicOff, Volume2, VolumeX, Send, Loader2 } from "lucide-react";
+import { FormattedText } from "@/components/ui/formatted-text";
+
+interface BrowserSpeechRecognitionEvent {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      [altIndex: number]: { transcript: string };
+    };
+  };
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+interface VoiceTextInterviewerProps {
+  starterPrompt: string;
+  messages: UIMessage[];
+  chatStatus: string;
+  onSendMessage: (text: string) => void;
+}
+
+export function VoiceTextInterviewer({
+  starterPrompt,
+  messages,
+  chatStatus,
+  onSendMessage,
+}: VoiceTextInterviewerProps) {
+  const [textInput, setTextInput] = useState("");
+  const [interimSpeech, setInterimSpeech] = useState("");
+  const [micActive, setMicActive] = useState(false);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
+  const [autoSendVoice, setAutoSendVoice] = useState(false);
+  const [transcribingClip, setTranscribingClip] = useState(false);
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
+
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const shouldKeepListeningRef = useRef(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestTextRef = useRef("");
+  const userTypingFocusedRef = useRef(false);
+  const lastSpokenMsgIdRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  latestTextRef.current = textInput;
+
+  // Auto-scroll messages smoothly
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, interimSpeech, chatStatus]);
+
+  const stopAiSpeech = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const speakTextOutLoud = useCallback(
+    (text: string) => {
+      if (
+        !voiceOutputEnabled ||
+        typeof window === "undefined" ||
+        !("speechSynthesis" in window)
+      ) {
+        return;
+      }
+      const clean = text.replace(/[*#`_~]/g, "").trim();
+      if (!clean) return;
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.rate = 1.03;
+
+      const voices = window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find((v) =>
+          /Samantha|Daniel|Karen|Google US English/i.test(v.name),
+        ) || voices.find((v) => v.lang.startsWith("en"));
+      if (preferred) {
+        utterance.voice = preferred;
+      }
+      window.speechSynthesis.speak(utterance);
+    },
+    [voiceOutputEnabled],
+  );
+
+  // Speak completed assistant replies when mic or voice output is active
+  useEffect(() => {
+    if (!micActive || !voiceOutputEnabled || chatStatus !== "ready") return;
+    if (messages.length === 0) return;
+
+    const last = messages[messages.length - 1];
+    if (last.role !== "assistant" || last.id === lastSpokenMsgIdRef.current) {
+      return;
+    }
+
+    const fullText = (last.parts || [])
+      .filter((p): p is { type: "text"; text: string } => p.type === "text")
+      .map((p) => p.text)
+      .join(" ")
+      .trim();
+
+    if (fullText) {
+      lastSpokenMsgIdRef.current = last.id;
+      speakTextOutLoud(fullText);
+    }
+  }, [messages, chatStatus, micActive, voiceOutputEnabled, speakTextOutLoud]);
+
+  const submitCurrentTurn = useCallback(
+    (overrideText?: string) => {
+      if (autoSendTimerRef.current) {
+        clearTimeout(autoSendTimerRef.current);
+        autoSendTimerRef.current = null;
+      }
+      const finalPayload = (overrideText ?? latestTextRef.current).trim();
+      if (!finalPayload || chatStatus !== "ready") return;
+
+      stopAiSpeech();
+      onSendMessage(finalPayload);
+      setTextInput("");
+      setInterimSpeech("");
+    },
+    [chatStatus, onSendMessage, stopAiSpeech],
+  );
+
+  const stopListening = useCallback(() => {
+    shouldKeepListeningRef.current = false;
+    setMicActive(false);
+    setInterimSpeech("");
+
+    if (autoSendTimerRef.current) {
+      clearTimeout(autoSendTimerRef.current);
+      autoSendTimerRef.current = null;
+    }
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      mediaRecorderRef.current.stop();
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopListening();
+      stopAiSpeech();
+    };
+  }, [stopListening, stopAiSpeech]);
+
+  const startListening = async () => {
+    setVoiceHint(null);
+    stopAiSpeech();
+
+    const SpeechRecognitionCtor =
+      typeof window !== "undefined"
+        ? (
+            window as unknown as {
+              SpeechRecognition?: new () => BrowserSpeechRecognition;
+              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+            }
+          ).SpeechRecognition ||
+          (
+            window as unknown as {
+              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+            }
+          ).webkitSpeechRecognition
+        : undefined;
+
+    if (SpeechRecognitionCtor) {
+      try {
+        const recognition = new SpeechRecognitionCtor();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+
+        recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
+          stopAiSpeech();
+          let finalChunk = "";
+          let interimChunk = "";
+
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const transcript = res[0]?.transcript || "";
+            if (res.isFinal) {
+              finalChunk += transcript + " ";
+            } else {
+              interimChunk += transcript;
+            }
+          }
+
+          setInterimSpeech(interimChunk);
+
+          if (finalChunk.trim()) {
+            setTextInput((prev) => {
+              const sep = prev && !prev.endsWith(" ") ? " " : "";
+              const updated = `${prev}${sep}${finalChunk.trim()}`;
+              latestTextRef.current = updated;
+              return updated;
+            });
+
+            if (autoSendVoice && !userTypingFocusedRef.current) {
+              if (autoSendTimerRef.current) {
+                clearTimeout(autoSendTimerRef.current);
+              }
+              autoSendTimerRef.current = setTimeout(() => {
+                submitCurrentTurn();
+              }, 1700);
+            }
+          }
+        };
+
+        recognition.onerror = (e: { error: string }) => {
+          if (e.error === "not-allowed") {
+            setVoiceHint(
+              "Microphone permission was blocked. Allow mic access in your browser bar.",
+            );
+            stopListening();
+          }
+        };
+
+        recognition.onend = () => {
+          if (shouldKeepListeningRef.current) {
+            try {
+              recognition.start();
+            } catch {
+              // Ignore rapid restart
+            }
+          }
+        };
+
+        recognitionRef.current = recognition;
+        shouldKeepListeningRef.current = true;
+        recognition.start();
+        setMicActive(true);
+
+        if (messages.length === 0 && voiceOutputEnabled) {
+          speakTextOutLoud(starterPrompt);
+        }
+        return;
+      } catch {
+        // Fall through to MediaRecorder fallback
+      }
+    }
+
+    // Fallback: MediaRecorder + server transcription
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        if (blob.size < 500) return;
+
+        setTranscribingClip(true);
+        try {
+          const fd = new FormData();
+          fd.append("audio", blob, "voice.webm");
+          const res = await fetch("/api/interview/transcribe", {
+            method: "POST",
+            body: fd,
+          });
+          const data = await res.json();
+          if (res.ok && data.text) {
+            setTextInput((prev) =>
+              prev ? `${prev} ${data.text}` : String(data.text),
+            );
+          }
+        } finally {
+          setTranscribingClip(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setMicActive(true);
+    } catch {
+      setVoiceHint(
+        "Could not access microphone. Check browser mic permissions or continue typing below.",
+      );
+    }
+  };
+
+  const handleToggleMic = () => {
+    if (micActive) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  };
+
+  return (
+    <div className="flex h-[540px] flex-col justify-between p-5">
+      {/* Voice + Text Controls Bar */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleMic}
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+              micActive
+                ? "bg-rose-600 text-white shadow-sm hover:bg-rose-700"
+                : "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+            }`}
+          >
+            {micActive ? (
+              <>
+                <span className="h-2 w-2 animate-ping rounded-full bg-white" />
+                <MicOff className="h-3.5 w-3.5" />
+                Listening (Click to Stop)
+              </>
+            ) : (
+              <>
+                <Mic className="h-3.5 w-3.5" />
+                Talk by Voice
+              </>
+            )}
+          </button>
+
+          {micActive && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={autoSendVoice}
+                onChange={(e) => setAutoSendVoice(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              Auto-send on pause
+            </label>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="hidden text-[11px] text-slate-500 sm:inline">
+            Speak, type, or paste links at the same time
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !voiceOutputEnabled;
+              setVoiceOutputEnabled(next);
+              if (!next) stopAiSpeech();
+            }}
+            title={
+              voiceOutputEnabled
+                ? "AI voice replies enabled"
+                : "AI voice replies muted"
+            }
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+              voiceOutputEnabled
+                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                : "border-slate-200 bg-white text-slate-500"
+            }`}
+          >
+            {voiceOutputEnabled ? (
+              <Volume2 className="h-3.5 w-3.5" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
+            {voiceOutputEnabled ? "AI Audio On" : "Muted"}
+          </button>
+        </div>
+      </div>
+
+      {voiceHint && (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {voiceHint}
+        </div>
+      )}
+
+      {/* Conversation Feed */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 space-y-3 overflow-y-auto pr-1"
+      >
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+          <div className="text-[11px] font-bold text-indigo-700">
+            AI Interviewer
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-slate-800">
+            {starterPrompt}
+          </p>
+        </div>
+
+        {messages.map((m) => {
+          const text = (m.parts || [])
+            .filter(
+              (p): p is { type: "text"; text: string } => p.type === "text",
+            )
+            .map((p) => p.text)
+            .join("");
+          return (
+            <div
+              key={m.id}
+              className={`rounded-2xl p-3.5 ${
+                m.role === "user"
+                  ? "ml-8 bg-slate-900 text-sm text-white"
+                  : "mr-8 border border-slate-200 bg-slate-50"
+              }`}
+            >
+              <div
+                className={`mb-1 text-[11px] font-semibold ${
+                  m.role === "user" ? "text-slate-300" : "text-indigo-600"
+                }`}
+              >
+                {m.role === "user" ? "You" : "AI Interviewer"}
+              </div>
+              {m.role === "user" ? (
+                <p className="whitespace-pre-wrap leading-relaxed">{text}</p>
+              ) : (
+                <FormattedText text={text} />
+              )}
+            </div>
+          );
+        })}
+
+        {(chatStatus === "submitted" || chatStatus === "streaming") && (
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+            Thinking...
+          </div>
+        )}
+      </div>
+
+      {/* Live Voice + Text Compose Box */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const combined = [textInput.trim(), interimSpeech.trim()]
+            .filter(Boolean)
+            .join(" ");
+          submitCurrentTurn(combined);
+        }}
+        className="mt-3 border-t border-slate-100 pt-3"
+      >
+        {(interimSpeech || transcribingClip) && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs text-indigo-800">
+            <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+            <span className="truncate">
+              {transcribingClip
+                ? "Transcribing voice clip..."
+                : `Hearing: "${interimSpeech}"`}
+            </span>
+          </div>
+        )}
+
+        <div className="flex gap-2">
+          <textarea
+            rows={2}
+            value={textInput}
+            onFocus={() => {
+              userTypingFocusedRef.current = true;
+            }}
+            onBlur={() => {
+              userTypingFocusedRef.current = false;
+            }}
+            onChange={(e) => {
+              stopAiSpeech();
+              setTextInput(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                const combined = [textInput.trim(), interimSpeech.trim()]
+                  .filter(Boolean)
+                  .join(" ");
+                submitCurrentTurn(combined);
+              }
+            }}
+            placeholder={
+              micActive
+                ? "Speak naturally while pasting repo names, links, or notes right here..."
+                : "Type or click 'Talk by Voice' — e.g. 'Connect GitHub in Claude; org/contracts is for smart contracts, org/api is for backend...'"
+            }
+            className="flex-1 resize-none rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={
+              (!textInput.trim() && !interimSpeech.trim()) ||
+              chatStatus !== "ready"
+            }
+            className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 text-white transition hover:bg-slate-800 disabled:opacity-40"
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

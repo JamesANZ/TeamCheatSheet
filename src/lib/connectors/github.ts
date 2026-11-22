@@ -253,11 +253,18 @@ export async function checkRecipientRepoPermissions(options: {
         };
 
         let readmeSnippet = "";
+        let topLevelPaths = "";
         try {
-          const readmeRes = await fetch(
-            `https://api.github.com/repos/${repo}/readme`,
-            { headers, cache: "no-store" },
-          );
+          const [readmeRes, contentsRes] = await Promise.all([
+            fetch(`https://api.github.com/repos/${repo}/readme`, {
+              headers,
+              cache: "no-store",
+            }),
+            fetch(`https://api.github.com/repos/${repo}/contents`, {
+              headers,
+              cache: "no-store",
+            }),
+          ]);
           if (readmeRes.ok) {
             const rJson = (await readmeRes.json()) as { content?: string };
             if (rJson.content) {
@@ -266,9 +273,28 @@ export async function checkRecipientRepoPermissions(options: {
                 .slice(0, 600);
             }
           }
+          if (contentsRes.ok) {
+            const items = (await contentsRes.json()) as Array<{
+              name?: string;
+              type?: string;
+            }>;
+            if (Array.isArray(items)) {
+              topLevelPaths = items
+                .slice(0, 20)
+                .map((i) => `${i.name}${i.type === "dir" ? "/" : ""}`)
+                .join(", ");
+            }
+          }
         } catch {
-          // Optional README
+          // Optional README & contents
         }
+
+        const combinedSnippet = [
+          topLevelPaths ? `Top-level files/folders: ${topLevelPaths}` : "",
+          readmeSnippet ? `README: ${readmeSnippet}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
 
         return {
           repo,
@@ -276,7 +302,7 @@ export async function checkRecipientRepoPermissions(options: {
           visibility: repoData.private ? "private" : "public",
           reason: "Verified Read access.",
           description: repoData.description || undefined,
-          readmeSnippet: readmeSnippet || undefined,
+          readmeSnippet: combinedSnippet || undefined,
           htmlUrl: repoData.html_url || `https://github.com/${repo}`,
         };
       } catch {

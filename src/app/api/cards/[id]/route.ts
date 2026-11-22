@@ -110,6 +110,7 @@ export async function PATCH(
         | "rules"
         | "exampleQuestions"
         | "toolConnectors"
+        | "bookmarks"
         | "referenceDocs"
       >
     >;

@@ -6,7 +6,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { signIn, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import {
   CheckCircle2,
   Circle,
@@ -242,20 +242,21 @@ export default function GuidedInviteSetupPage({
                       : "Not signed in yet."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    signIn("work-identity", {
-                      email: invitation.invitedEmail,
-                      name: invitation.invitedName || undefined,
-                      callbackUrl: `/invite/${token}`,
-                    })
-                  }
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  Sign in as {invitation.invitedEmail}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/login?email=${encodeURIComponent(invitation.invitedEmail)}&callbackUrl=${encodeURIComponent(`/invite/${token}`)}`}
+                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Sign in as {invitation.invitedEmail}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    href={`/signup?email=${encodeURIComponent(invitation.invitedEmail)}&callbackUrl=${encodeURIComponent(`/invite/${token}`)}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    Create Account
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

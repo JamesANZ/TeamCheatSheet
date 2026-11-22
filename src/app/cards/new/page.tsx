@@ -1,33 +1,40 @@
 /**
- * @title Conversational AI Card Studio Page
- * @notice Guides employees through a plain-English interview, tool connector selection, and human-reviewed publishing.
+ * @title Skill Card Studio Page
+ * @notice Build a shareable Skill Card via simultaneous Voice + Text AI interview, Connectors, Bookmarks, and Owner Notes.
  */
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import {
   Sparkles,
-  Send,
   Wrench,
-  FileText,
+  Bookmark,
+  StickyNote,
   CheckCircle2,
   Plus,
   Trash2,
   GitBranch,
   Search,
-  Network,
   Loader2,
+  Users,
 } from "lucide-react";
 import {
   DEPARTMENT_TEMPLATES,
+  resolveTemplateForDepartment,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
-import { Department, ToolKey } from "@/lib/types";
-import { FormattedText } from "@/components/ui/formatted-text";
+import {
+  CardBookmark,
+  Department,
+  Team,
+  ToolKey,
+  UserToolPreference,
+} from "@/lib/types";
+import { VoiceTextInterviewer } from "@/components/interview/voice-text-interviewer";
 
 interface DraftConnector {
   toolKey: ToolKey;
@@ -37,6 +44,13 @@ interface DraftConnector {
   whyNeeded: string;
 }
 
+interface DraftBookmark {
+  label: string;
+  target: string;
+  toolKey?: ToolKey;
+  note: string;
+}
+
 interface DraftCard {
   title: string;
   department: Department;
@@ -44,17 +58,19 @@ interface DraftCard {
   summary: string;
   outOfScope: string;
   visibility: "private" | "org_stub_requestable";
-  concepts: Array<{
-    name: string;
-    summary: string;
-    details: string;
-    relatedConceptNames: string[];
-  }>;
+  toolConnectors: DraftConnector[];
+  bookmarks: DraftBookmark[];
   rules: Array<{
     title: string;
     instruction: string;
     authoritySource: string;
     conceptNames: string[];
+  }>;
+  concepts: Array<{
+    name: string;
+    summary: string;
+    details: string;
+    relatedConceptNames: string[];
   }>;
   exampleQuestions: Array<{
     question: string;
@@ -62,34 +78,34 @@ interface DraftCard {
     investigationHint: string;
     conceptNames: string[];
   }>;
-  toolConnectors: DraftConnector[];
 }
 
-/**
- * @notice Interactive two-column studio for creating and approving Capability Cards.
- */
-export default function CreateCardPage() {
+function CreateCardStudioContent() {
   const { status } = useSession();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fromProfile = searchParams.get("fromProfile") === "1";
 
   const [department, setDepartment] = useState<Department>("Engineering");
-  const [leftTab, setLeftTab] = useState<"interview" | "tools" | "docs">(
-    "interview",
-  );
-  const [chatInput, setChatInput] = useState("");
+  const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
+  const [orgTeams, setOrgTeams] = useState<Team[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [profileSummarySeed, setProfileSummarySeed] = useState<string>("");
+
+  const [leftTab, setLeftTab] = useState<
+    "interview" | "connectors" | "bookmarks" | "notes"
+  >("interview");
 
   const [selectedConnectors, setSelectedConnectors] = useState<
     DraftConnector[]
-  >([
-    {
-      toolKey: "github",
-      name: "GitHub",
-      requirement: "optional",
-      resources: [],
-      whyNeeded:
-        "Connect in Claude, ChatGPT, or Copilot to verify live repository files.",
-    },
-  ]);
+  >([]);
+  const [customToolInput, setCustomToolInput] = useState("");
+
+  const [bookmarks, setBookmarks] = useState<DraftBookmark[]>([]);
+  const [bmLabel, setBmLabel] = useState("");
+  const [bmTarget, setBmTarget] = useState("");
+  const [bmNote, setBmNote] = useState("");
+  const [bmToolKey, setBmToolKey] = useState<ToolKey>("github");
 
   const [docs, setDocs] = useState<
     Array<{
@@ -104,21 +120,14 @@ export default function CreateCardPage() {
   const [ghTokenInput, setGhTokenInput] = useState("");
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
-  const [ghSearchOwner, setGhSearchOwner] = useState("OpenZeppelin");
+  const [ghSearchOwner, setGhSearchOwner] = useState("");
   const [ghDiscovering, setGhDiscovering] = useState(false);
   const [ghDiscoveryResult, setGhDiscoveryResult] = useState<{
-    repos: Array<{
-      fullName: string;
-      description: string;
-      private: boolean;
-      language: string | null;
-    }>;
     aiSuggestions: {
       summaryNote: string;
       recommendedRepos: Array<{
         fullName: string;
         whyItMatters: string;
-        suggestedQuestions: string[];
       }>;
     } | null;
   } | null>(null);
@@ -129,52 +138,125 @@ export default function CreateCardPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const activeTemplate = useMemo(
-    () =>
-      DEPARTMENT_TEMPLATES.find((t) => t.department === department) ||
-      DEPARTMENT_TEMPLATES[0],
+    () => resolveTemplateForDepartment(department),
     [department],
   );
 
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login");
+      return;
     }
-  }, [status, router]);
+    if (status === "authenticated") {
+      fetch("/api/profile")
+        .then(async (r) => {
+          if (r.status === 401) {
+            router.replace("/login");
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
+        .then((data) => {
+          if (!data?.user) return;
+          const u = data.user;
+          if (u.department) setDepartment(u.department);
+          setGhConnected(Boolean(u.githubConnected));
+          setGhUsername(u.githubUsername || null);
 
-  useEffect(() => {
-    fetch("/api/connectors/github")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) {
-          setGhConnected(Boolean(d.githubConnected));
-          setGhUsername(d.githubUsername || null);
-        }
-      })
-      .catch(() => {});
-  }, []);
+          if (data.activeOrg) setActiveOrgId(data.activeOrg.id);
+          if (Array.isArray(data.teams)) {
+            setOrgTeams(data.teams);
+            const matched = data.teams.find(
+              (t: Team) =>
+                t.name.toLowerCase() ===
+                String(u.department || "").toLowerCase(),
+            );
+            if (matched) setSelectedTeamId(matched.id);
+          }
 
-  const handleSelectDepartment = (dept: Department) => {
-    setDepartment(dept);
-    const tmpl = DEPARTMENT_TEMPLATES.find((t) => t.department === dept);
-    if (tmpl && !draft) {
-      setSelectedConnectors(
-        tmpl.suggestedTools.slice(0, 2).map((tk) => ({
-          toolKey: tk,
-          name: TOOL_CONNECTOR_CATALOG[tk].name,
-          requirement: "optional",
-          resources: [],
-          whyNeeded: TOOL_CONNECTOR_CATALOG[tk].shortDescription,
-        })),
-      );
+          if (Array.isArray(u.preferredTools) && u.preferredTools.length > 0) {
+            setSelectedConnectors(
+              u.preferredTools.map((pt: UserToolPreference) => ({
+                toolKey: pt.toolKey,
+                name: pt.name,
+                requirement: "optional" as const,
+                resources: pt.resources || [],
+                whyNeeded:
+                  pt.notes ||
+                  `Connect ${pt.name} in Claude, ChatGPT, or Copilot.`,
+              })),
+            );
+
+            // Seed bookmarks from user's saved tool resources
+            const seededBookmarks: DraftBookmark[] = [];
+            for (const pt of u.preferredTools as UserToolPreference[]) {
+              for (const resItem of pt.resources || []) {
+                seededBookmarks.push({
+                  label: resItem.split("/").pop() || resItem,
+                  target: resItem,
+                  toolKey: pt.toolKey,
+                  note: pt.notes || `${pt.name} bookmark`,
+                });
+              }
+            }
+            if (seededBookmarks.length > 0) {
+              setBookmarks(seededBookmarks);
+            }
+          } else {
+            const tmpl = resolveTemplateForDepartment(
+              u.department || "Engineering",
+            );
+            setSelectedConnectors(
+              tmpl.suggestedTools.slice(0, 1).map((tk) => ({
+                toolKey: tk,
+                name: TOOL_CONNECTOR_CATALOG[tk].name,
+                requirement: "optional",
+                resources: [],
+                whyNeeded: `Connect ${TOOL_CONNECTOR_CATALOG[tk].name} in Claude, ChatGPT, or Copilot.`,
+              })),
+            );
+          }
+
+          const seedLines = [
+            u.whatIOwn ? `What I own: ${u.whatIOwn}` : "",
+            Array.isArray(u.askMeAbout) && u.askMeAbout.length > 0
+              ? `Ask me about: ${u.askMeAbout.join(", ")}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          setProfileSummarySeed(seedLines);
+
+          if (fromProfile && Array.isArray(u.personalContextDocs)) {
+            setDocs(
+              u.personalContextDocs.map(
+                (d: { title: string; content: string }) => ({
+                  title: d.title,
+                  content: d.content,
+                  docType: "notes" as const,
+                }),
+              ),
+            );
+          }
+        })
+        .catch(() => {});
     }
-  };
+  }, [status, router, fromProfile]);
 
   const interviewBodyRef = useRef({
     department,
     selectedConnectors,
+    bookmarks,
     docs,
+    profileSummarySeed,
   });
-  interviewBodyRef.current = { department, selectedConnectors, docs };
+  interviewBodyRef.current = {
+    department,
+    selectedConnectors,
+    bookmarks,
+    docs,
+    profileSummarySeed,
+  };
 
   const transport = useMemo(
     () =>
@@ -183,23 +265,25 @@ export default function CreateCardPage() {
         body: () => ({
           department: interviewBodyRef.current.department,
           selectedTools: interviewBodyRef.current.selectedConnectors.map(
-            (c) => `${c.name} (${c.resources.join(", ") || "general"})`,
+            (c) => c.name,
           ),
-          attachedDocsSummary: interviewBodyRef.current.docs
-            .map((d) => `${d.title}: ${d.content.slice(0, 300)}`)
+          bookmarksSummary: interviewBodyRef.current.bookmarks
+            .map((b) => `${b.label} (${b.target}): ${b.note}`)
+            .join("\n"),
+          attachedDocsSummary: [
+            interviewBodyRef.current.profileSummarySeed,
+            ...interviewBodyRef.current.docs.map(
+              (d) => `${d.title}: ${d.content.slice(0, 300)}`,
+            ),
+          ]
+            .filter(Boolean)
             .join("\n"),
         }),
       }),
     [],
   );
 
-  const {
-    messages,
-    sendMessage,
-    status: chatStatus,
-  } = useChat({
-    transport,
-  });
+  const { messages, sendMessage, status: chatStatus } = useChat({ transport });
 
   const transcriptText = useMemo(() => {
     return messages
@@ -208,12 +292,13 @@ export default function CreateCardPage() {
           .filter((p): p is { type: "text"; text: string } => p.type === "text")
           .map((p) => p.text)
           .join(" ");
-        return `${m.role === "user" ? "Expert" : "Interviewer"}: ${txt}`;
+        return `${m.role === "user" ? "Owner" : "Interviewer"}: ${txt}`;
       })
       .join("\n\n");
   }, [messages]);
 
   const handleToggleTool = (toolKey: ToolKey) => {
+    if (toolKey === "other") return;
     const exists = selectedConnectors.some((c) => c.toolKey === toolKey);
     if (exists) {
       setSelectedConnectors((prev) =>
@@ -228,10 +313,28 @@ export default function CreateCardPage() {
           name: meta.name,
           requirement: "optional",
           resources: [],
-          whyNeeded: meta.shortDescription,
+          whyNeeded: `Connect ${meta.name} in Claude, ChatGPT, or Copilot.`,
         },
       ]);
     }
+  };
+
+  const handleAddBookmark = () => {
+    if (!bmTarget.trim()) return;
+    const target = bmTarget.trim();
+    const label = bmLabel.trim() || target.split("/").pop() || target;
+    setBookmarks((prev) => [
+      ...prev,
+      {
+        label,
+        target,
+        toolKey: bmToolKey,
+        note: bmNote.trim() || `Relevant reference for ${label}`,
+      },
+    ]);
+    setBmLabel("");
+    setBmTarget("");
+    setBmNote("");
   };
 
   const handleConnectGitHubToken = async () => {
@@ -246,7 +349,6 @@ export default function CreateCardPage() {
       setGhConnected(true);
       setGhUsername(data.githubUsername);
       setGhTokenInput("");
-      setGhSearchOwner("");
     } else {
       setErrorMsg(data.error || "Could not verify GitHub token.");
     }
@@ -259,16 +361,18 @@ export default function CreateCardPage() {
       const params = new URLSearchParams({
         mode: "discover",
         query: ghSearchOwner.trim(),
-        context: transcriptText.slice(-1200) || activeTemplate.headline,
+        context:
+          transcriptText.slice(-1200) ||
+          profileSummarySeed ||
+          activeTemplate.headline,
       });
       const res = await fetch(`/api/connectors/github?${params.toString()}`);
       const data = await res.json();
       setGhDiscoveryResult({
-        repos: data.repos || [],
         aiSuggestions: data.aiSuggestions || null,
       });
     } catch {
-      setErrorMsg("GitHub discovery failed. Check network or repository name.");
+      setErrorMsg("GitHub scan failed. Check repo/org name.");
     } finally {
       setGhDiscovering(false);
     }
@@ -278,15 +382,28 @@ export default function CreateCardPage() {
     fullName: string,
     whyItMatters: string,
   ) => {
+    setBookmarks((prev) => {
+      if (prev.some((b) => b.target === fullName)) return prev;
+      return [
+        ...prev,
+        {
+          label: fullName.split("/").pop() || fullName,
+          target: fullName,
+          toolKey: "github",
+          note: whyItMatters,
+        },
+      ];
+    });
+
     setSelectedConnectors((prev) => {
       const existingGh = prev.find((c) => c.toolKey === "github");
       if (existingGh) {
-        const nextResources = Array.from(
-          new Set([...existingGh.resources, fullName]),
-        );
         return prev.map((c) =>
           c.toolKey === "github"
-            ? { ...c, resources: nextResources, whyNeeded: whyItMatters }
+            ? {
+                ...c,
+                resources: Array.from(new Set([...c.resources, fullName])),
+              }
             : c,
         );
       }
@@ -297,66 +414,44 @@ export default function CreateCardPage() {
           name: "GitHub",
           requirement: "optional",
           resources: [fullName],
-          whyNeeded: whyItMatters,
+          whyNeeded:
+            "Connect your enterprise GitHub in Claude, ChatGPT, or Copilot.",
         },
       ];
     });
-  };
-
-  const handleAddDoc = () => {
-    if (!newDocTitle.trim() || !newDocContent.trim()) return;
-    setDocs((prev) => [
-      ...prev,
-      {
-        title: newDocTitle.trim(),
-        content: newDocContent.trim(),
-        docType: "notes",
-      },
-    ]);
-    setNewDocTitle("");
-    setNewDocContent("");
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    setDocs((prev) => [
-      ...prev,
-      {
-        title: file.name,
-        content: text.slice(0, 12000),
-        docType: "policy",
-      },
-    ]);
-    e.target.value = "";
   };
 
   const handleGeneratePreview = async () => {
     setExtracting(true);
     setErrorMsg(null);
     try {
+      const combinedTranscript = [profileSummarySeed, transcriptText]
+        .filter(Boolean)
+        .join("\n\n");
+
       const res = await fetch("/api/interview/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           department,
-          transcript: transcriptText,
+          transcript: combinedTranscript,
+          bookmarks,
           referenceDocs: docs,
           preselectedConnectors: selectedConnectors,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Could not generate card preview.");
+        throw new Error(data.error || "Could not build Skill Card.");
       }
       setDraft({
         ...data.draft,
+        bookmarks: data.draft.bookmarks || bookmarks,
         visibility: "org_stub_requestable",
       });
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Failed to extract card preview.",
+        err instanceof Error ? err.message : "Failed to build Skill Card.",
       );
     } finally {
       setExtracting(false);
@@ -373,234 +468,173 @@ export default function CreateCardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...draft,
+          orgId: activeOrgId || undefined,
+          teamId: selectedTeamId || undefined,
+          bookmarks: draft.bookmarks as Array<Omit<CardBookmark, "id">>,
           referenceDocs: docs,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to publish card.");
+        throw new Error(data.error || "Failed to save Skill Card.");
       }
-      router.push(`/cards/${data.card.id}?created=1`);
+      router.push(`/cards/${data.card.id}`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to publish.");
       setPublishing(false);
     }
   };
 
+  const canBuild =
+    messages.length > 0 ||
+    bookmarks.length > 0 ||
+    docs.length > 0 ||
+    Boolean(profileSummarySeed);
+
+  const starterPrompt = `Tell me (by voice, text, or both) what connectors teammates should turn on in Claude or ChatGPT, which repos or folders matter for which questions, and any quick notes they should know.`;
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600">
-              <Sparkles className="h-4 w-4" />
-              Capability Card Studio
-            </span>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Create a Shareable Capability Card
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Explain how your team works in plain English and pick which tools
-              coworkers should connect in{" "}
-              <strong>Claude, ChatGPT, or Copilot</strong>. Nothing is shared
-              until you approve the preview.
-            </p>
-          </div>
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-6">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+            New Skill Card
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Do a quick voice or text interview, or add your connectors,
+            bookmarks, and notes directly.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={department}
+            onChange={(e) => setDepartment(e.target.value as Department)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+          >
+            {DEPARTMENT_TEMPLATES.map((t) => (
+              <option key={t.department} value={t.department}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
+          {orgTeams.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-slate-400" />
+              <select
+                value={selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+              >
+                <option value="">Team: General</option>
+                {orgTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Team: {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleGeneratePreview}
-            disabled={
-              extracting || (messages.length === 0 && docs.length === 0)
-            }
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+            disabled={extracting || !canBuild}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
           >
             {extracting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Building Preview...
+                Building...
               </>
             ) : (
               <>
-                <Network className="h-4 w-4" />
-                Generate Card Preview
+                <Sparkles className="h-4 w-4" />
+                Build Skill Card
               </>
             )}
           </button>
         </div>
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {DEPARTMENT_TEMPLATES.map((t) => (
-            <button
-              key={t.department}
-              type="button"
-              onClick={() => handleSelectDepartment(t.department)}
-              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                department === t.department
-                  ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                  : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
           {errorMsg}
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="flex flex-col rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
-          <div className="flex border-b border-slate-200 px-4 pt-3">
+        {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
+        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7">
+          <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">
             <button
               type="button"
               onClick={() => setLeftTab("interview")}
-              className={`border-b-2 px-4 py-2.5 text-xs font-bold transition ${
+              className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
                 leftTab === "interview"
                   ? "border-indigo-600 text-indigo-600"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              1. Interview
+              Voice &amp; Text Interview
             </button>
             <button
               type="button"
-              onClick={() => setLeftTab("tools")}
-              className={`border-b-2 px-4 py-2.5 text-xs font-bold transition ${
-                leftTab === "tools"
+              onClick={() => setLeftTab("connectors")}
+              className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                leftTab === "connectors"
                   ? "border-indigo-600 text-indigo-600"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              2. Tool Connectors ({selectedConnectors.length})
+              Connectors ({selectedConnectors.length})
             </button>
             <button
               type="button"
-              onClick={() => setLeftTab("docs")}
-              className={`border-b-2 px-4 py-2.5 text-xs font-bold transition ${
-                leftTab === "docs"
+              onClick={() => setLeftTab("bookmarks")}
+              className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                leftTab === "bookmarks"
                   ? "border-indigo-600 text-indigo-600"
                   : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              3. Notes &amp; Docs ({docs.length})
+              Bookmarks ({bookmarks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab("notes")}
+              className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                leftTab === "notes"
+                  ? "border-indigo-600 text-indigo-600"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Notes ({docs.length})
             </button>
           </div>
 
           {leftTab === "interview" && (
-            <div className="flex h-[560px] flex-col justify-between p-5">
-              <div className="space-y-4 overflow-y-auto pr-2">
-                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
-                  <div className="text-xs font-bold text-indigo-900">
-                    AI Interviewer ({department})
-                  </div>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-700">
-                    {activeTemplate.starterInterviewPrompt}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {activeTemplate.sampleQuestionsToAskCreator.map((q, i) => (
-                      <span
-                        key={i}
-                        className="rounded-lg bg-white px-2.5 py-1 text-[11px] text-slate-600 shadow-2xs"
-                      >
-                        • {q}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {messages.map((m) => {
-                  const text = (m.parts || [])
-                    .filter(
-                      (p): p is { type: "text"; text: string } =>
-                        p.type === "text",
-                    )
-                    .map((p) => p.text)
-                    .join("");
-                  return (
-                    <div
-                      key={m.id}
-                      className={`rounded-2xl p-4 ${
-                        m.role === "user"
-                          ? "ml-8 bg-slate-900 text-sm text-white"
-                          : "mr-8 border border-slate-200 bg-slate-50"
-                      }`}
-                    >
-                      <div
-                        className={`mb-1 text-[11px] font-semibold ${
-                          m.role === "user"
-                            ? "text-slate-300"
-                            : "text-indigo-600"
-                        }`}
-                      >
-                        {m.role === "user" ? "You" : "AI Interviewer"}
-                      </div>
-                      {m.role === "user" ? (
-                        <p className="whitespace-pre-wrap leading-relaxed">
-                          {text}
-                        </p>
-                      ) : (
-                        <FormattedText text={text} />
-                      )}
-                    </div>
-                  );
-                })}
-
-                {(chatStatus === "submitted" || chatStatus === "streaming") && (
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                    Thinking...
-                  </div>
-                )}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!chatInput.trim() || chatStatus !== "ready") return;
-                  sendMessage({ text: chatInput.trim() });
-                  setChatInput("");
-                }}
-                className="mt-4 border-t border-slate-100 pt-3"
-              >
-                <div className="flex gap-2">
-                  <textarea
-                    rows={2}
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Share what your team owns, common coworker questions, unwritten rules, and key repos or folders..."
-                    className="flex-1 resize-none rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!chatInput.trim() || chatStatus !== "ready"}
-                    className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 text-white transition hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                  </button>
-                </div>
-              </form>
-            </div>
+            <VoiceTextInterviewer
+              starterPrompt={starterPrompt}
+              messages={messages}
+              chatStatus={chatStatus}
+              onSendMessage={(text) => sendMessage({ text })}
+            />
           )}
 
-          {leftTab === "tools" && (
-            <div className="max-h-[560px] space-y-5 overflow-y-auto p-5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Recommended Tool Connectors
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Optional. Tells recipients which connectors and folders or
-                  repos to enable in Claude, ChatGPT, or Copilot.
-                </p>
-              </div>
+          {leftTab === "connectors" && (
+            <div className="max-h-[540px] space-y-4 overflow-y-auto p-5">
+              <p className="text-xs text-slate-500">
+                Which connectors should teammates turn on in Claude, ChatGPT, or
+                Copilot?
+              </p>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {(Object.keys(TOOL_CONNECTOR_CATALOG) as ToolKey[]).map(
-                  (key) => {
+                {(Object.keys(TOOL_CONNECTOR_CATALOG) as ToolKey[])
+                  .filter((k) => k !== "other")
+                  .map((key) => {
                     const item = TOOL_CONNECTOR_CATALOG[key];
                     const active = selectedConnectors.some(
                       (c) => c.toolKey === key,
@@ -610,167 +644,224 @@ export default function CreateCardPage() {
                         key={key}
                         type="button"
                         onClick={() => handleToggleTool(key)}
-                        className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
                           active
-                            ? "border-indigo-600 bg-indigo-50/70"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-800"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between">
-                          <span className="text-xs font-bold text-slate-900">
-                            {item.name}
-                          </span>
-                          {active && (
-                            <CheckCircle2 className="h-4 w-4 text-indigo-600" />
-                          )}
-                        </div>
-                        <span className="mt-0.5 text-[11px] text-slate-500">
-                          {item.category}
-                        </span>
+                        <span className="truncate">{item.name}</span>
+                        {active && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                        )}
                       </button>
                     );
-                  },
-                )}
+                  })}
               </div>
 
-              {selectedConnectors.length > 0 && (
-                <div className="space-y-3 border-t border-slate-100 pt-4">
-                  <div className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                    Selected Connector Details
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customToolInput}
+                  onChange={(e) => setCustomToolInput(e.target.value)}
+                  placeholder="Other connector (e.g. Figma, Snowflake)"
+                  className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!customToolInput.trim()) return;
+                    setSelectedConnectors((prev) => [
+                      ...prev,
+                      {
+                        toolKey: "other",
+                        name: customToolInput.trim(),
+                        requirement: "optional",
+                        resources: [],
+                        whyNeeded: `Connect ${customToolInput.trim()}`,
+                      },
+                    ]);
+                    setCustomToolInput("");
+                  }}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                >
+                  + Add
+                </button>
+              </div>
+
+              {selectedConnectors.map((conn, idx) => (
+                <div
+                  key={`${conn.toolKey}-${idx}`}
+                  className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <Wrench className="h-3.5 w-3.5 text-indigo-600" />
+                      {conn.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedConnectors((prev) =>
+                          prev.filter((_, i) => i !== idx),
+                        )
+                      }
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                  {selectedConnectors.map((conn, idx) => {
-                    const meta = TOOL_CONNECTOR_CATALOG[conn.toolKey];
-                    return (
-                      <div
-                        key={conn.toolKey}
-                        className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Wrench className="h-4 w-4 text-indigo-600" />
-                            <span className="text-sm font-bold text-slate-900">
-                              {conn.name}
-                            </span>
-                          </div>
-                          <select
-                            value={conn.requirement}
-                            onChange={(e) => {
-                              const val = e.target.value as
-                                | "required"
-                                | "optional";
-                              setSelectedConnectors((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, requirement: val } : c,
-                                ),
-                              );
-                            }}
-                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
-                          >
-                            <option value="optional">Optional</option>
-                            <option value="required">Required</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600">
-                            {meta.resourceLabel} (comma-separated)
-                          </label>
-                          <input
-                            type="text"
-                            value={conn.resources.join(", ")}
-                            onChange={(e) => {
-                              const list = e.target.value
-                                .split(",")
-                                .map((s) => s.trim())
-                                .filter(Boolean);
-                              setSelectedConnectors((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, resources: list } : c,
-                                ),
-                              );
-                            }}
-                            placeholder={meta.resourcePlaceholder}
-                            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600">
-                            Why connect this?
-                          </label>
-                          <input
-                            type="text"
-                            value={conn.whyNeeded}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedConnectors((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, whyNeeded: val } : c,
-                                ),
-                              );
-                            }}
-                            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <input
+                    type="text"
+                    value={conn.whyNeeded}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedConnectors((prev) =>
+                        prev.map((c, i) =>
+                          i === idx ? { ...c, whyNeeded: val } : c,
+                        ),
+                      );
+                    }}
+                    placeholder="Setup note for teammates (e.g. Connect enterprise GitHub on Claude)"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
                 </div>
-              )}
+              ))}
+            </div>
+          )}
 
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
-                    <GitBranch className="h-4 w-4" />
-                    Live GitHub Discovery
+          {leftTab === "bookmarks" && (
+            <div className="max-h-[540px] space-y-4 overflow-y-auto p-5">
+              <p className="text-xs text-slate-500">
+                Point teammates to exact repos, folders, or links and note what
+                each one covers.
+              </p>
+
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={bmTarget}
+                    onChange={(e) => setBmTarget(e.target.value)}
+                    placeholder="Repo, folder, or URL (e.g. org/contracts)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                  />
+                  <select
+                    value={bmToolKey}
+                    onChange={(e) => setBmToolKey(e.target.value as ToolKey)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  >
+                    {(Object.keys(TOOL_CONNECTOR_CATALOG) as ToolKey[]).map(
+                      (k) => (
+                        <option key={k} value={k}>
+                          {TOOL_CONNECTOR_CATALOG[k].name}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={bmLabel}
+                    onChange={(e) => setBmLabel(e.target.value)}
+                    placeholder="Short label (e.g. Smart Contracts)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={bmNote}
+                    onChange={(e) => setBmNote(e.target.value)}
+                    placeholder="What questions is this relevant for?"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!bmTarget.trim()}
+                  onClick={handleAddBookmark}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Bookmark
+                </button>
+              </div>
+
+              {bookmarks.map((bm, i) => (
+                <div
+                  key={i}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <Bookmark className="h-3.5 w-3.5 text-indigo-600" />
+                      <span className="font-bold text-slate-900">
+                        {bm.label}
+                      </span>
+                      <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-indigo-700">
+                        {bm.target}
+                      </code>
+                    </div>
+                    <p className="mt-1 text-slate-600">{bm.note}</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBookmarks((prev) => prev.filter((_, idx) => idx !== i))
+                    }
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+
+              {/* Quick GitHub Repo Scanner */}
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold text-indigo-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <GitBranch className="h-3.5 w-3.5" />
+                    Auto-Discover GitHub Bookmarks
+                  </span>
                   {ghConnected && (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                      Connected as @{ghUsername}
+                    <span className="text-[11px] text-emerald-700">
+                      @{ghUsername}
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-xs text-slate-600">
-                  Scan a GitHub org or repo to auto-suggest repositories and
-                  starter questions.
-                </p>
 
                 {!ghConnected && (
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-2 flex gap-2">
                     <input
                       type="password"
                       value={ghTokenInput}
                       onChange={(e) => setGhTokenInput(e.target.value)}
-                      placeholder="Optional: Personal GitHub Token (for private repos)"
-                      className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      placeholder="Optional GitHub Token (for private repos)"
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
                     />
                     <button
                       type="button"
                       onClick={handleConnectGitHubToken}
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold"
                     >
-                      Link Token
+                      Link
                     </button>
                   </div>
                 )}
 
-                <div className="mt-2.5 flex gap-2">
+                <div className="mt-2 flex gap-2">
                   <input
                     type="text"
                     value={ghSearchOwner}
                     onChange={(e) => setGhSearchOwner(e.target.value)}
-                    placeholder={
-                      ghConnected
-                        ? "Blank for your repos, or enter org/user (e.g. OpenZeppelin)"
-                        : "GitHub org or owner/repo (e.g. OpenZeppelin)"
-                    }
-                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    placeholder="GitHub org or owner/repo"
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                   />
                   <button
                     type="button"
                     disabled={ghDiscovering}
                     onClick={handleRunGitHubDiscovery}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     {ghDiscovering ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -782,21 +873,18 @@ export default function CreateCardPage() {
                 </div>
 
                 {ghDiscoveryResult?.aiSuggestions && (
-                  <div className="mt-3 space-y-2 rounded-xl bg-white p-3">
-                    <div className="text-xs font-semibold text-slate-800">
-                      {ghDiscoveryResult.aiSuggestions.summaryNote}
-                    </div>
+                  <div className="mt-2.5 space-y-1.5">
                     {ghDiscoveryResult.aiSuggestions.recommendedRepos.map(
                       (rec) => (
                         <div
                           key={rec.fullName}
-                          className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5"
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 text-xs"
                         >
-                          <div className="text-xs">
+                          <div>
                             <div className="font-bold text-slate-900">
                               {rec.fullName}
                             </div>
-                            <div className="text-slate-600">
+                            <div className="text-[11px] text-slate-600">
                               {rec.whyItMatters}
                             </div>
                           </div>
@@ -808,9 +896,9 @@ export default function CreateCardPage() {
                                 rec.whyItMatters,
                               )
                             }
-                            className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                            className="shrink-0 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white"
                           >
-                            + Add
+                            + Bookmark
                           </button>
                         </div>
                       ),
@@ -821,274 +909,212 @@ export default function CreateCardPage() {
             </div>
           )}
 
-          {leftTab === "docs" && (
-            <div className="max-h-[560px] space-y-4 overflow-y-auto p-5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Reference Notes or Policies (Optional)
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Embedded directly into your card so invited coworkers get
-                  answers even without external tool connections.
-                </p>
-              </div>
+          {leftTab === "notes" && (
+            <div className="max-h-[540px] space-y-4 overflow-y-auto p-5">
+              <p className="text-xs text-slate-500">
+                Leave key notes or upload markdown/text files so teammates&apos;
+                AI knows the rules.
+              </p>
 
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
-                <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700">
-                  <span>Upload .md, .txt, .csv, or .json</span>
-                  <input
-                    type="file"
-                    accept=".txt,.md,.csv,.json"
-                    onChange={handleFileUpload}
-                    className="text-xs"
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-2 rounded-2xl border border-slate-200 p-4">
+              <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
                 <input
                   type="text"
                   value={newDocTitle}
                   onChange={(e) => setNewDocTitle(e.target.value)}
-                  placeholder="Note title (e.g. Partner Redline Rules)"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                  placeholder="Note title"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
                 />
                 <textarea
                   rows={4}
                   value={newDocContent}
                   onChange={(e) => setNewDocContent(e.target.value)}
-                  placeholder="Paste guidelines, thresholds, FAQs, or rules..."
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                  placeholder="e.g. For smart contract questions, connect enterprise GitHub in Claude first..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
                 />
-                <button
-                  type="button"
-                  onClick={handleAddDoc}
-                  disabled={!newDocTitle.trim() || !newDocContent.trim()}
-                  className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Note
-                </button>
+                <div className="flex items-center justify-between">
+                  <label className="cursor-pointer text-xs font-semibold text-indigo-600 hover:underline">
+                    Upload .md / .txt
+                    <input
+                      type="file"
+                      accept=".txt,.md,.csv,.json"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const text = await file.text();
+                        setDocs((prev) => [
+                          ...prev,
+                          {
+                            title: file.name,
+                            content: text.slice(0, 12000),
+                            docType: "notes",
+                          },
+                        ]);
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!newDocTitle.trim() || !newDocContent.trim()}
+                    onClick={() => {
+                      setDocs((prev) => [
+                        ...prev,
+                        {
+                          title: newDocTitle.trim(),
+                          content: newDocContent.trim(),
+                          docType: "notes",
+                        },
+                      ]);
+                      setNewDocTitle("");
+                      setNewDocContent("");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Note
+                  </button>
+                </div>
               </div>
 
-              {docs.length > 0 && (
-                <div className="space-y-2">
-                  {docs.map((d, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-indigo-600" />
-                        <div>
-                          <div className="font-bold text-slate-900">
-                            {d.title}
-                          </div>
-                          <div className="text-slate-500">
-                            {d.content.length} chars
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDocs((prev) => prev.filter((_, idx) => idx !== i))
-                        }
-                        className="text-rose-600 hover:text-rose-800"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
+              {docs.map((d, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                >
+                  <span className="font-bold text-slate-900">{d.title}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDocs((prev) => prev.filter((_, idx) => idx !== i))
+                    }
+                    className="text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              )}
+              ))}
             </div>
           )}
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
+        {/* Right: Clean Skill Card Preview */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:col-span-5">
           {!draft ? (
             <div className="flex h-full min-h-[420px] flex-col items-center justify-center text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                <Network className="h-6 w-6" />
-              </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">
-                Card Preview &amp; Approval
+              <Sparkles className="h-8 w-8 text-indigo-500" />
+              <h3 className="mt-3 text-sm font-bold text-slate-900">
+                Skill Card Preview
               </h3>
-              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
-                Chat on the left or paste notes, choose tool connectors, then
-                click <strong>Generate Card Preview</strong> to review and edit
-                before publishing.
+              <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
+                Talk or type in the interview on the left, then click{" "}
+                <strong>Build Skill Card</strong> to review your Connectors,
+                Bookmarks, and Notes.
               </p>
             </div>
           ) : (
-            <div className="max-h-[600px] space-y-5 overflow-y-auto pr-1">
+            <div className="max-h-[580px] space-y-4 overflow-y-auto pr-1">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <span className="text-[11px] font-bold tracking-wider text-indigo-600 uppercase">
-                    Draft Preview
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Review &amp; Approve Card
-                  </h3>
-                </div>
+                <span className="text-xs font-bold text-indigo-600">
+                  Review Skill Card
+                </span>
                 <button
                   type="button"
                   disabled={publishing}
                   onClick={handlePublishCard}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {publishing ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
-                  Approve &amp; Publish
+                  Save &amp; Share Card
                 </button>
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Card Title
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.title}
-                    onChange={(e) =>
-                      setDraft({ ...draft, title: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Summary
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={draft.summary}
-                    onChange={(e) =>
-                      setDraft({ ...draft, summary: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs leading-relaxed"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Visibility
-                  </label>
-                  <select
-                    value={draft.visibility}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        visibility: e.target.value as
-                          | "private"
-                          | "org_stub_requestable",
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="private">
-                      Invite-Only (Hidden from uninvited coworkers)
-                    </option>
-                    <option value="org_stub_requestable">
-                      Requestable Title (Private content, visible title &amp;
-                      owner)
-                    </option>
-                  </select>
-                </div>
+              <div>
+                <input
+                  type="text"
+                  value={draft.title}
+                  onChange={(e) =>
+                    setDraft({ ...draft, title: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900"
+                />
+                <textarea
+                  rows={2}
+                  value={draft.summary}
+                  onChange={(e) =>
+                    setDraft({ ...draft, summary: e.target.value })
+                  }
+                  className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-600"
+                />
               </div>
 
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-800">
-                  Connected Concepts ({draft.concepts.length})
+              {/* 1. Connectors */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <Wrench className="h-3.5 w-3.5 text-indigo-600" />
+                  Connectors to Add ({draft.toolConnectors.length})
                 </div>
-                {draft.concepts.map((c, idx) => (
+                {draft.toolConnectors.map((tc, i) => (
                   <div
-                    key={idx}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                    key={i}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <input
-                        type="text"
-                        value={c.name}
-                        onChange={(e) => {
-                          const next = [...draft.concepts];
-                          next[idx] = { ...c, name: e.target.value };
-                          setDraft({ ...draft, concepts: next });
-                        }}
-                        className="w-full bg-transparent font-bold text-slate-900 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            concepts: draft.concepts.filter(
-                              (_, i) => i !== idx,
-                            ),
-                          })
-                        }
-                        className="ml-2 text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="font-bold text-slate-900">{tc.name}</div>
+                    <div className="text-[11px] text-slate-600">
+                      {tc.whyNeeded}
                     </div>
-                    <textarea
-                      rows={2}
-                      value={c.summary}
-                      onChange={(e) => {
-                        const next = [...draft.concepts];
-                        next[idx] = { ...c, summary: e.target.value };
-                        setDraft({ ...draft, concepts: next });
-                      }}
-                      className="mt-1 w-full rounded border border-slate-200 bg-white p-1.5 text-xs text-slate-600"
-                    />
-                    {c.relatedConceptNames.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {c.relatedConceptNames.map((rel, rIdx) => (
-                          <span
-                            key={rIdx}
-                            className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700"
-                          >
-                            ↔ {rel}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
 
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-800">
-                  Starter Questions ({draft.exampleQuestions.length})
+              {/* 2. Bookmarks */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <Bookmark className="h-3.5 w-3.5 text-indigo-600" />
+                  Bookmarks ({draft.bookmarks.length})
                 </div>
-                {draft.exampleQuestions.map((eq, idx) => (
+                {draft.bookmarks.map((bm, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-2.5 text-xs"
+                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs"
                   >
-                    <input
-                      type="text"
-                      value={eq.question}
-                      onChange={(e) => {
-                        const next = [...draft.exampleQuestions];
-                        next[idx] = { ...eq, question: e.target.value };
-                        setDraft({ ...draft, exampleQuestions: next });
-                      }}
-                      className="w-full font-medium text-slate-800 focus:outline-none"
-                    />
+                    <div className="w-full space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={bm.label}
+                          onChange={(e) => {
+                            const next = [...draft.bookmarks];
+                            next[idx] = { ...bm, label: e.target.value };
+                            setDraft({ ...draft, bookmarks: next });
+                          }}
+                          className="w-1/2 bg-transparent font-bold text-slate-900 focus:outline-none"
+                        />
+                        <code className="rounded bg-white px-1.5 py-0.5 text-[11px] text-indigo-700">
+                          {bm.target}
+                        </code>
+                      </div>
+                      <input
+                        type="text"
+                        value={bm.note}
+                        onChange={(e) => {
+                          const next = [...draft.bookmarks];
+                          next[idx] = { ...bm, note: e.target.value };
+                          setDraft({ ...draft, bookmarks: next });
+                        }}
+                        className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
                         setDraft({
                           ...draft,
-                          exampleQuestions: draft.exampleQuestions.filter(
+                          bookmarks: draft.bookmarks.filter(
                             (_, i) => i !== idx,
                           ),
                         })
@@ -1101,22 +1127,39 @@ export default function CreateCardPage() {
                 ))}
               </div>
 
+              {/* 3. Owner Notes */}
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-800">
-                  Tool Connectors ({draft.toolConnectors.length})
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <StickyNote className="h-3.5 w-3.5 text-indigo-600" />
+                  Owner Notes ({draft.rules.length})
                 </div>
-                {draft.toolConnectors.map((tc, i) => (
+                {draft.rules.map((r, idx) => (
                   <div
-                    key={i}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                    key={idx}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-2.5 text-xs"
                   >
-                    <span className="font-bold text-slate-900">{tc.name}</span>{" "}
-                    <span className="text-slate-500">({tc.requirement})</span>
-                    {tc.resources.length > 0 && (
-                      <div className="text-[11px] text-indigo-700">
-                        {tc.resources.join(", ")}
-                      </div>
-                    )}
+                    <textarea
+                      rows={2}
+                      value={r.instruction}
+                      onChange={(e) => {
+                        const next = [...draft.rules];
+                        next[idx] = { ...r, instruction: e.target.value };
+                        setDraft({ ...draft, rules: next });
+                      }}
+                      className="w-full bg-transparent text-slate-700 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          rules: draft.rules.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1125,5 +1168,19 @@ export default function CreateCardPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CreateCardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center text-sm text-slate-500">
+          Loading...
+        </div>
+      }
+    >
+      <CreateCardStudioContent />
+    </Suspense>
   );
 }

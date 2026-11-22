@@ -60,34 +60,44 @@ export async function GET(req: Request) {
     ).values(),
   );
 
-  const portableInstructionsPack = `# TeamCheatSheet Capability Cards: Personal AI Pack for ${user.name}
+  const portableInstructionsPack = `# Skill Card Pack for ${user.name}
 Generated for: ${user.email} (${user.role})
-Active Cards (${cards.length}): ${cards.map((c) => `${c.title} (${c.department})`).join(", ")}
+Active Skill Cards (${cards.length}): ${cards.map((c) => `${c.title} (${c.teamName || c.department})`).join(", ")}
 
-## 1. Recommended Tool Connectors
+## How Your AI Should Use This Pack
+1. Check the **Recommended Tool Connectors** and **Bookmarks** below first using your connected tools (e.g. GitHub, Google Drive, SharePoint, Slack).
+2. Apply the card owner's **Mental Model & Notes** to navigate the right repos/folders, skip outdated paths, and translate technical details into plain English.
+3. If a question is not answered verbatim in the notes, inspect the bookmarked sources via your connectors OR make a smart, educated deduction grounded in the owner's context (clearly noting what was verified live vs. inferred).
+
+## 1. Recommended Tool Connectors & Access
 ${
   consolidatedConnectors.length > 0
     ? consolidatedConnectors
         .map(
           ({ cardTitle, connector }) =>
-            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): Connect ${connector.resources.join(", ")} (${connector.whyNeeded})`,
+            `- **${connector.name}** (${connector.requirement.toUpperCase()} for *${cardTitle}*): ${connector.resources.length > 0 ? `Sources: ${connector.resources.join(", ")} — ` : ""}${connector.whyNeeded}`,
         )
         .join("\n")
-    : "- No external tool connectors required; all knowledge is embedded."
+    : "- No external tool connectors required; all context is embedded below."
 }
 
-## 2. Approved Team Knowledge & Rules
+## 2. Bookmarks & Owner Notes
 ${cards
   .map(
-    (card) => `### ${card.title} (${card.department}, Maintained by ${card.ownerName})
+    (
+      card,
+    ) => `### ${card.title} (${card.teamName || card.department}, Owner: ${card.ownerName})
 Summary: ${card.summary}
-Out of Scope: ${card.outOfScope}
+${
+  card.bookmarks && card.bookmarks.length > 0
+    ? `\nBookmarks:\n${card.bookmarks.map((b) => `- **${b.label}** (\`${b.target}\`): ${b.note}`).join("\n")}\n`
+    : ""
+}
+Owner Notes:
+${card.rules.map((r) => `- **${r.title}**: ${r.instruction}`).join("\n")}
 
-Key Concepts:
-${card.concepts.map((c) => `- **${c.name}**: ${c.summary} ${c.details}`).join("\n")}
-
-Rules:
-${card.rules.map((r) => `- **${r.title}**: ${r.instruction}`).join("\n")}`,
+Topics:
+${card.concepts.map((c) => `- **${c.name}**: ${c.summary} ${c.details}`).join("\n")}`,
   )
   .join("\n\n")}
 `;
@@ -133,7 +143,10 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         jsonrpc: "2.0",
-        error: { code: -32001, message: "Unauthorized TeamCheatSheet MCP token." },
+        error: {
+          code: -32001,
+          message: "Unauthorized TeamCheatSheet MCP token.",
+        },
         id: null,
       },
       { status: 401 },
@@ -182,7 +195,7 @@ export async function POST(req: Request) {
           {
             name: "investigate_with_capability_cards",
             description:
-              "Query Neo4j-linked concepts and rules across authorized Capability Cards to answer a workplace question.",
+              "Query linked concepts and rules across authorized Capability Cards to answer a workplace question.",
             inputSchema: {
               type: "object",
               properties: {
@@ -220,6 +233,8 @@ export async function POST(req: Request) {
                   maintainer: `${c.ownerName} (${c.ownerEmail})`,
                   summary: c.summary,
                   recommendedToolConnectors: c.toolConnectors,
+                  bookmarks: c.bookmarks || [],
+                  ownerNotes: c.rules,
                   starterQuestions: c.exampleQuestions.map((q) => q.question),
                 })),
                 null,
@@ -241,10 +256,12 @@ export async function POST(req: Request) {
 
       const { text } = await generateText({
         model: getPrimaryChatModel(),
-        prompt: `Answer "${question}" concisely in plain English for ${mcpUser.name} using ONLY these authorized Capability Cards. Do not use em-dashes.
+        prompt: `Answer "${question}" concisely in plain English for ${mcpUser.name} using these Skill Cards. Do not use em-dashes.
+Use the bookmarked repos/folders, owner notes, and domain mental model below. If a detail is not stated verbatim, make an educated, reasoned deduction from the creator's context and point out which bookmarked repo/connector (${JSON.stringify(packet.relevantConnectors.map((r) => r.connector.name))}) to inspect live to confirm.
 Cards: ${JSON.stringify(packet.cardsUsed)}
-Matched Neo4j Concepts: ${JSON.stringify(packet.matchedConcepts)}
-Rules: ${JSON.stringify(packet.matchedRules)}
+Matched Concepts: ${JSON.stringify(packet.matchedConcepts)}
+Bookmarks & Docs: ${JSON.stringify(packet.matchedDocs)}
+Owner Notes & Rules: ${JSON.stringify(packet.matchedRules)}
 Recommended Connectors: ${JSON.stringify(packet.relevantConnectors)}`,
       });
 

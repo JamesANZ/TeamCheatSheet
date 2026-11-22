@@ -1,6 +1,6 @@
 /**
  * @title Grounded Multi-Card Q&A Chat API
- * @notice Assembles a focused Neo4j context window, checks recipient GitHub access, and streams answers.
+ * @notice Assembles a focused context window across active cards, checks recipient GitHub access, and streams answers.
  */
 import {
   convertToModelMessages,
@@ -145,20 +145,19 @@ export async function POST(req: Request) {
 
   const instructions = `You are TeamCheatSheet Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using ONLY the authorized Capability Cards and permission-verified sources below.
 
-STYLE & GROUNDING RULES:
+STYLE & REASONING RULES:
 1. Lead with a concise, direct, plain-English answer. Never use em-dashes.
-2. Follow every Card Rule listed below.
-3. When multiple cards contribute (e.g. Engineering + Legal + BD), group points clearly by team.
-4. End with a brief **"Grounded Sources & Tool Status"** list covering:
-   - Which Capability Card(s) and maintainer(s) grounded the answer.
-   - Live tool checks performed (or note clearly if live repo/folder checks were skipped due to missing permissions).
-   - Any relevant card from "Other Requestable Company Cards" they could request access to.
-5. Never guess details not supported by the matched concepts, docs, or live checks.
+2. Follow every Card Rule / Owner Note listed below.
+3. Combine live tool findings AND the card creator's expert context:
+   - When a fact is directly confirmed by the card notes, bookmarks, or live repo/tool checks, state it directly.
+   - When the exact question is not answered word-for-word, DO NOT just punt: make a smart, educated deduction grounded in the live access available + the card owner's architectural/domain mental model, and briefly label what is confirmed vs. inferred.
+   - If the user has not connected a recommended connector yet (for example GitHub read access), tell them clearly that connecting it in Claude, ChatGPT, Copilot, or here will let AI inspect the bookmarked repos/folders directly.
+4. End with a short **"Sources & Access Used"** footer listing the Skill Card owner, bookmarks/repos checked, and any connector access that would unlock deeper live inspection.
 
 === AUTHORIZED CARDS IN CONTEXT ===
 ${cardsBlock}
 
-=== MATCHED NEO4J GRAPH CONCEPTS ===
+=== MATCHED TEAM CONCEPTS ===
 ${conceptsBlock || "None"}
 
 === CARD RULES ===

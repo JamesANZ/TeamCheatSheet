@@ -1,6 +1,6 @@
 /**
- * @title Capability Card Graph Extractor API
- * @notice Converts an interview transcript and attached notes into structured Concepts, Rules, and Questions.
+ * @title Skill Card Extractor API
+ * @notice Converts a voice/text interview, bookmarks, and notes into a clean Skill Card (Connectors, Bookmarks, Notes, Starter Questions).
  */
 import { NextResponse } from "next/server";
 import { generateText, Output } from "ai";
@@ -25,47 +25,82 @@ const toolKeysEnum = z.enum([
   "linear_jira",
   "accounting_erp",
   "custom_mcp",
+  "other",
 ]);
 
 const extractedCardSchema = z.object({
   title: z
     .string()
-    .describe("Concise plain-English card title, e.g. 'Banking Partner Legal Card'"),
+    .describe(
+      "Short plain-English Skill Card title, e.g. 'Engineering Skill Card' or 'Smart Contracts & Backend Skill Card'",
+    ),
   tagline: z
     .string()
-    .describe("One short sentence explaining what this card helps coworkers do"),
+    .describe(
+      "One short sentence explaining what this Skill Card helps teammates answer",
+    ),
   summary: z
     .string()
-    .describe("2 concise plain-English sentences summarizing what this card covers"),
+    .describe("1-2 plain-English sentences summarizing how to use this card"),
   outOfScope: z
     .string()
-    .describe("Brief note on what requires direct human sign-off"),
-  concepts: z
+    .describe("Short note on when to ping the card owner directly"),
+  recommendedConnectors: z.array(
+    z.object({
+      toolKey: toolKeysEnum,
+      requirement: z.enum(["required", "optional"]),
+      resources: z.array(z.string()),
+      whyNeeded: z
+        .string()
+        .describe(
+          "Clear instruction for connecting this in Claude, ChatGPT, or Copilot",
+        ),
+    }),
+  ),
+  bookmarks: z
     .array(
       z.object({
-        name: z.string().describe("Short concept name stored as a Neo4j node"),
-        summary: z.string().describe("1 sentence plain-English takeaway"),
-        details: z
+        label: z
           .string()
-          .describe("Clear explanation capturing practical nuances and rules"),
-        relatedConceptNames: z
-          .array(z.string())
-          .describe("Names of related concepts in this card or across teams"),
+          .describe(
+            "Short human label, e.g. 'Smart Contracts Repo' or 'Backend API Repo'",
+          ),
+        target: z
+          .string()
+          .describe(
+            "Exact repo (owner/repo), Drive/SharePoint folder, Slack channel, or URL",
+          ),
+        toolKey: toolKeysEnum,
+        note: z
+          .string()
+          .describe(
+            "Plain-English note on what questions or topics this specific bookmark is relevant for",
+          ),
       }),
     )
-    .min(2)
-    .max(6),
+    .max(10),
   rules: z
     .array(
       z.object({
-        title: z.string().describe("Short rule title"),
+        title: z.string().describe("Short owner note headline"),
         instruction: z
           .string()
-          .describe("How an AI assistant should check or frame answers"),
+          .describe("Plain-English note or rule for teammates and their AI"),
         authoritySource: z
           .string()
-          .describe("Authoritative folder, repo, or policy"),
+          .describe("Relevant repo, folder, or owner note"),
         conceptNames: z.array(z.string()),
+      }),
+    )
+    .min(1)
+    .max(6),
+  concepts: z
+    .array(
+      z.object({
+        name: z.string().describe("Short topic name"),
+        summary: z.string().describe("1 sentence plain-English explanation"),
+        details: z.string().describe("Key practical details from the owner"),
+        relatedConceptNames: z.array(z.string()),
       }),
     )
     .min(1)
@@ -75,33 +110,20 @@ const extractedCardSchema = z.object({
       z.object({
         question: z
           .string()
-          .describe("Realistic question a coworker in another team would ask"),
-        whyItMatters: z.string().describe("Short reason this question matters"),
+          .describe(
+            "Realistic question a teammate can ask once they add this card",
+          ),
+        whyItMatters: z.string().describe("Short reason"),
         investigationHint: z
           .string()
-          .describe("Which concepts and tools answer it"),
+          .describe("Which bookmark or connector to check"),
         conceptNames: z.array(z.string()),
       }),
     )
     .min(2)
-    .max(5),
-  recommendedConnectors: z.array(
-    z.object({
-      toolKey: toolKeysEnum,
-      requirement: z.enum(["required", "optional"]),
-      resources: z.array(z.string()),
-      whyNeeded: z
-        .string()
-        .describe("Short reason to connect this tool in Claude, ChatGPT, or Copilot"),
-    }),
-  ),
+    .max(4),
 });
 
-/**
- * @notice Extracts a draft Capability Card from interview messages, notes, and selected connectors.
- * @param req Incoming JSON payload with `department`, `transcript`, `referenceDocs`, and `preselectedConnectors`.
- * @return Structured draft card ready for human review.
- */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -111,9 +133,16 @@ export async function POST(req: Request) {
   const body = (await req.json()) as {
     department: Department;
     transcript: string;
+    bookmarks?: Array<{
+      label: string;
+      target: string;
+      toolKey?: ToolKey;
+      note: string;
+    }>;
     referenceDocs?: Array<{ title: string; content: string; docType: string }>;
     preselectedConnectors?: Array<{
       toolKey: ToolKey;
+      name?: string;
       requirement: "required" | "optional";
       resources: string[];
       whyNeeded: string;
@@ -121,43 +150,62 @@ export async function POST(req: Request) {
   };
 
   const docsBlock = (body.referenceDocs || [])
-    .map((d) => `Document "${d.title}" (${d.docType}):\n${d.content}`)
+    .map((d) => `Note "${d.title}":\n${d.content}`)
     .join("\n\n");
+
+  const bookmarksBlock = (body.bookmarks || [])
+    .map(
+      (b) =>
+        `- ${b.label} (${b.target}${b.toolKey ? `, tool=${b.toolKey}` : ""}): ${b.note}`,
+    )
+    .join("\n");
 
   const connectorsBlock = (body.preselectedConnectors || [])
     .map(
       (c) =>
-        `- ${TOOL_CONNECTOR_CATALOG[c.toolKey]?.name || c.toolKey} (${c.requirement}): resources=[${c.resources.join(", ")}] - ${c.whyNeeded}`,
+        `- ${c.name || TOOL_CONNECTOR_CATALOG[c.toolKey]?.name || c.toolKey} (${c.requirement}): resources=[${c.resources.join(", ")}] - ${c.whyNeeded}`,
     )
     .join("\n");
 
   const { output } = await generateText({
     model: getFastStructuredModel(),
     output: Output.object({ schema: extractedCardSchema }),
-    prompt: `Extract a concise, plain-English AI Capability Card from this ${body.department} interview and notes.
+    prompt: `Build a clean, concise Skill Card from this ${body.department} virtual interview, bookmarks, and notes.
 
 Creator: ${user.name} (${user.role}, ${body.department})
 
-Interview Transcript:
-${body.transcript || "No conversation text yet. Infer sensible starter structure from attached docs and connectors."}
+Interview Transcript (Voice & Text):
+${body.transcript || "Infer directly from the creator's bookmarks, connectors, and notes below."}
 
-${docsBlock ? `Attached Notes:\n${docsBlock}\n` : ""}
-${connectorsBlock ? `Selected Tool Connectors:\n${connectorsBlock}\n` : ""}
+${bookmarksBlock ? `Explicit Bookmarks Provided:\n${bookmarksBlock}\n` : ""}
+${connectorsBlock ? `Selected Connectors:\n${connectorsBlock}\n` : ""}
+${docsBlock ? `Attached Owner Notes:\n${docsBlock}\n` : ""}
 
 GUIDELINES:
-- Write concisely in plain business English. Never use em-dashes.
-- Link related concepts via \`relatedConceptNames\` for Neo4j traversal.
-- Keep creator-selected tool connectors and mark external tools 'optional' unless strictly required.`,
+- Keep everything crisp, practical, and easy to scan. Never use em-dashes.
+- Make \`bookmarks\` super clear about what lives where (for example, which repo covers smart contracts vs. which repo covers backend services).
+- Preserve any explicit bookmarks and connectors the creator provided.
+- Put practical instructions (like "Connect our enterprise GitHub in Claude's GitHub connector for smart contract questions") into \`recommendedConnectors\` and \`rules\` (Owner Notes).`,
   });
 
-  const hydratedConnectors = output.recommendedConnectors.map((c) => ({
-    toolKey: c.toolKey,
-    name: TOOL_CONNECTOR_CATALOG[c.toolKey]?.name || c.toolKey,
-    requirement: c.requirement,
-    resources: c.resources,
-    whyNeeded: c.whyNeeded,
-    accessContactEmail: user.email,
-  }));
+  const preselectedMap = new Map(
+    (body.preselectedConnectors || []).map((c) => [c.toolKey, c]),
+  );
+
+  const hydratedConnectors = output.recommendedConnectors.map((c) => {
+    const pre = preselectedMap.get(c.toolKey);
+    return {
+      toolKey: c.toolKey,
+      name:
+        (pre?.name && pre.name.trim()) ||
+        TOOL_CONNECTOR_CATALOG[c.toolKey]?.name ||
+        c.toolKey,
+      requirement: c.requirement,
+      resources: c.resources,
+      whyNeeded: c.whyNeeded,
+      accessContactEmail: user.email,
+    };
+  });
 
   return NextResponse.json({
     draft: {
@@ -166,10 +214,11 @@ GUIDELINES:
       tagline: output.tagline,
       summary: output.summary,
       outOfScope: output.outOfScope,
-      concepts: output.concepts,
-      rules: output.rules,
-      exampleQuestions: output.exampleQuestions,
       toolConnectors: hydratedConnectors,
+      bookmarks: output.bookmarks,
+      rules: output.rules,
+      concepts: output.concepts,
+      exampleQuestions: output.exampleQuestions,
     },
   });
 }

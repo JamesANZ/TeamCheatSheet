@@ -7,8 +7,10 @@ import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   createCapabilityCard,
   getWorkspaceOverviewForUser,
+  toPublicUserProfile,
 } from "@/lib/neo4j/graph-repository";
 import {
+  CardBookmark,
   CardConcept,
   CardRule,
   CardToolConnector,
@@ -17,10 +19,6 @@ import {
   ReferenceDoc,
 } from "@/lib/types";
 
-/**
- * @notice Returns owned cards, accepted shared cards, pending invitations, and safe requestable stubs.
- * @return Workspace overview JSON payload.
- */
 export async function GET() {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -29,25 +27,11 @@ export async function GET() {
 
   const overview = getWorkspaceOverviewForUser(user.email, user.id);
   return NextResponse.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      department: user.department,
-      githubConnected: Boolean(user.githubToken),
-      githubUsername: user.githubUsername || null,
-      personalMcpToken: user.personalMcpToken,
-    },
+    user: toPublicUserProfile(user),
     ...overview,
   });
 }
 
-/**
- * @notice Publishes a human-reviewed Capability Card and indexes its concepts in Neo4j.
- * @param req Incoming JSON payload with card metadata, concepts, rules, questions, and connectors.
- * @return Newly created `CapabilityCard` JSON response.
- */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -56,6 +40,8 @@ export async function POST(req: Request) {
 
   const body = (await req.json()) as {
     title: string;
+    orgId?: string;
+    teamId?: string;
     department: Department;
     tagline: string;
     summary: string;
@@ -65,6 +51,7 @@ export async function POST(req: Request) {
     rules: Array<Omit<CardRule, "id">>;
     exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
     toolConnectors: Array<Omit<CardToolConnector, "id">>;
+    bookmarks?: Array<Omit<CardBookmark, "id">>;
     referenceDocs?: Array<Omit<ReferenceDoc, "id" | "addedAt">>;
   };
 
@@ -77,8 +64,10 @@ export async function POST(req: Request) {
 
   const created = await createCapabilityCard({
     owner: user,
+    orgId: body.orgId || user.activeOrgId,
+    teamId: body.teamId,
     title: body.title.trim(),
-    department: body.department || user.department || "Custom",
+    department: body.department || user.department || "Operations",
     tagline: body.tagline?.trim() || "",
     summary: body.summary?.trim() || "",
     outOfScope:
@@ -89,6 +78,7 @@ export async function POST(req: Request) {
     rules: body.rules || [],
     exampleQuestions: body.exampleQuestions || [],
     toolConnectors: body.toolConnectors || [],
+    bookmarks: body.bookmarks || [],
     referenceDocs: body.referenceDocs || [],
   });
 

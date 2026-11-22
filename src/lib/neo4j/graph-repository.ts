@@ -1,6 +1,6 @@
 /**
- * @title Neo4j Capability Card Graph Repository
- * @notice Persists users, cards, invitations, versions, and 1536-dim concept embeddings in Neo4j Aura.
+ * @title Capability Card & Organization Graph Repository
+ * @notice Persists users, organizations, custom teams, cards, invitations, and concept embeddings in Neo4j.
  * @dev Maintains a resilient local/serverless state mirror so queries stay fast and offline-safe.
  */
 import fs from "fs";
@@ -9,32 +9,38 @@ import crypto from "crypto";
 import {
   AccessRequestItem,
   CapabilityCard,
+  CardBookmark,
   CardConcept,
   CardInvitation,
   CardRule,
   CardToolConnector,
   CardVersion,
   Department,
+  DomainJoinPolicy,
   ExampleQuestion,
   GraphContextPacket,
+  Organization,
+  OrgInvitation,
+  OrgJoinRequest,
+  OrgMember,
+  OrgRole,
   ReferenceDoc,
+  Team,
+  ToolKey,
   UpdateSuggestion,
+  UserToolPreference,
   WorkAIPlatform,
   WorkUser,
 } from "@/lib/types";
-import {
-  SEED_ACCESS_REQUESTS,
-  SEED_CARDS,
-  SEED_INVITATIONS,
-  SEED_SUGGESTIONS,
-  SEED_USERS,
-  SEED_VERSIONS,
-} from "@/lib/neo4j/seed-data";
 import { checkNeo4jHealth, withNeo4jSession } from "@/lib/neo4j/driver";
 import { cosineSim, embedText, embedTexts } from "@/lib/ai/models";
 
 interface PersistedGraphState {
   users: WorkUser[];
+  organizations: Organization[];
+  teams: Team[];
+  orgInvitations: OrgInvitation[];
+  orgJoinRequests: OrgJoinRequest[];
   cards: CapabilityCard[];
   invitations: CardInvitation[];
   versions: CardVersion[];
@@ -50,75 +56,239 @@ const STATE_FILE = path.join(DATA_DIR, "local-graph.json");
 
 declare global {
   // eslint-disable-next-line no-var
-  var __teamCheatSheetGraphCache: PersistedGraphState | undefined;
+  var __teamCheatSheetGraphCacheV2: PersistedGraphState | undefined;
+}
+
+function normalizeState(
+  raw: Partial<PersistedGraphState>,
+): PersistedGraphState {
+  return {
+    users: Array.isArray(raw.users) ? raw.users : [],
+    organizations: Array.isArray(raw.organizations) ? raw.organizations : [],
+    teams: Array.isArray(raw.teams) ? raw.teams : [],
+    orgInvitations: Array.isArray(raw.orgInvitations) ? raw.orgInvitations : [],
+    orgJoinRequests: Array.isArray(raw.orgJoinRequests)
+      ? raw.orgJoinRequests
+      : [],
+    cards: Array.isArray(raw.cards) ? raw.cards : [],
+    invitations: Array.isArray(raw.invitations) ? raw.invitations : [],
+    versions: Array.isArray(raw.versions) ? raw.versions : [],
+    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions : [],
+    accessRequests: Array.isArray(raw.accessRequests) ? raw.accessRequests : [],
+    syncedToAuraAt: raw.syncedToAuraAt,
+  };
 }
 
 /**
- * @notice Loads graph state from memory cache, disk mirror, or initial seed data.
- * @return Hydrated `PersistedGraphState` instance.
+ * @notice Loads workspace state from memory cache, disk mirror, or a clean empty workspace.
  */
 function loadGraphState(): PersistedGraphState {
-  if (global.__teamCheatSheetGraphCache) {
-    return global.__teamCheatSheetGraphCache;
+  if (global.__teamCheatSheetGraphCacheV2) {
+    global.__teamCheatSheetGraphCacheV2 = normalizeState(
+      global.__teamCheatSheetGraphCacheV2,
+    );
+    return global.__teamCheatSheetGraphCacheV2;
   }
 
   try {
     if (fs.existsSync(STATE_FILE)) {
       const raw = fs.readFileSync(STATE_FILE, "utf8");
-      const parsed = JSON.parse(raw) as PersistedGraphState;
-      global.__teamCheatSheetGraphCache = parsed;
-      return parsed;
+      const parsed = JSON.parse(raw) as Partial<PersistedGraphState>;
+      const hydrated = normalizeState(parsed);
+      global.__teamCheatSheetGraphCacheV2 = hydrated;
+      return hydrated;
     }
   } catch {
-    // Re-initialize cleanly from seed if corrupted
+    // Re-initialize cleanly if unreadable
   }
 
-  const initial: PersistedGraphState = {
-    users: structuredClone(SEED_USERS),
-    cards: structuredClone(SEED_CARDS),
-    invitations: structuredClone(SEED_INVITATIONS),
-    versions: structuredClone(SEED_VERSIONS),
-    suggestions: structuredClone(SEED_SUGGESTIONS),
-    accessRequests: structuredClone(SEED_ACCESS_REQUESTS),
-  };
-
+  const initial = normalizeState({});
   saveGraphState(initial);
   return initial;
 }
 
 /**
- * @notice Persists updated graph state to memory and disk mirror when writable.
- * @param state Updated `PersistedGraphState`.
+ * @notice Persists updated state to memory and disk mirror when writable.
  */
 function saveGraphState(state: PersistedGraphState): void {
-  global.__teamCheatSheetGraphCache = state;
+  global.__teamCheatSheetGraphCacheV2 = state;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf8");
   } catch {
-    // Ignore read-only serverless fs errors if deployed without local disk
+    // Ignore read-only serverless fs errors
   }
 }
 
-/**
- * @notice Converts a human-readable title into a URL-safe slug.
- * @param value Raw card title.
- * @return Lowercase hyphenated slug.
- */
 function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-    .slice(0, 64);
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "")
+      .slice(0, 64) || "item"
+  );
 }
 
-/**
- * @notice Writes a Capability Card and all linked Concepts, Rules, Questions, and Connectors to Neo4j.
- * @param card Capability Card to upsert into Neo4j Aura.
- */
+// ============================================================================
+// Password Hashing & Verification
+// ============================================================================
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash?: string): boolean {
+  if (!storedHash || !storedHash.startsWith("scrypt:")) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  const actual = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+// ============================================================================
+// Background Neo4j Sync Helpers
+// ============================================================================
+
+async function syncUserToNeo4j(user: WorkUser): Promise<void> {
+  await withNeo4jSession(async (session) => {
+    await session.run(
+      `
+      MERGE (u:User {id: $id})
+      SET u.email = $email,
+          u.name = $name,
+          u.role = $role,
+          u.department = $department,
+          u.whatIOwn = $whatIOwn,
+          u.askMeAbout = $askMeAbout,
+          u.onboardingCompleted = $onboardingCompleted,
+          u.activeOrgId = $activeOrgId,
+          u.githubUsername = $githubUsername,
+          u.createdAt = $createdAt
+      `,
+      {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        department: user.department,
+        whatIOwn: user.whatIOwn ?? "",
+        askMeAbout: user.askMeAbout ?? [],
+        onboardingCompleted: Boolean(user.onboardingCompleted),
+        activeOrgId: user.activeOrgId ?? "",
+        githubUsername: user.githubUsername ?? "",
+        createdAt: user.createdAt,
+      },
+    );
+  });
+}
+
+async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
+  await withNeo4jSession(async (session) => {
+    await session.executeWrite(async (tx) => {
+      await tx.run(
+        `
+        MERGE (o:Organization {id: $id})
+        SET o.name = $name,
+            o.slug = $slug,
+            o.description = $description,
+            o.allowedDomain = $allowedDomain,
+            o.ownerId = $ownerId,
+            o.createdAt = $createdAt,
+            o.updatedAt = $updatedAt
+        WITH o
+        OPTIONAL MATCH (u:User)-[r:MEMBER_OF_ORG]->(o)
+        DELETE r
+        `,
+        {
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          description: org.description,
+          allowedDomain: org.allowedDomain ?? "",
+          ownerId: org.ownerId,
+          createdAt: org.createdAt,
+          updatedAt: org.updatedAt,
+        },
+      );
+
+      for (const m of org.members) {
+        await tx.run(
+          `
+          MATCH (o:Organization {id: $orgId})
+          MERGE (u:User {id: $userId})
+          ON CREATE SET u.email = $email, u.name = $name, u.role = $jobTitle, u.department = $department
+          MERGE (u)-[r:MEMBER_OF_ORG]->(o)
+          SET r.orgRole = $orgRole, r.joinedAt = $joinedAt
+          `,
+          {
+            orgId: org.id,
+            userId: m.userId,
+            email: m.email.toLowerCase(),
+            name: m.name,
+            jobTitle: m.jobTitle,
+            department: m.department,
+            orgRole: m.orgRole,
+            joinedAt: m.joinedAt,
+          },
+        );
+      }
+    });
+  });
+}
+
+async function syncTeamToNeo4j(team: Team): Promise<void> {
+  await withNeo4jSession(async (session) => {
+    await session.executeWrite(async (tx) => {
+      await tx.run(
+        `
+        MATCH (o:Organization {id: $orgId})
+        MERGE (tm:Team {id: $id})
+        SET tm.orgId = $orgId,
+            tm.name = $name,
+            tm.slug = $slug,
+            tm.description = $description,
+            tm.defaultTools = $defaultTools,
+            tm.leadUserId = $leadUserId,
+            tm.createdAt = $createdAt
+        MERGE (tm)-[:IN_ORG]->(o)
+        WITH tm
+        OPTIONAL MATCH (u:User)-[r:MEMBER_OF_TEAM]->(tm)
+        DELETE r
+        `,
+        {
+          id: team.id,
+          orgId: team.orgId,
+          name: team.name,
+          slug: team.slug,
+          description: team.description,
+          defaultTools: team.defaultTools,
+          leadUserId: team.leadUserId ?? "",
+          createdAt: team.createdAt,
+        },
+      );
+
+      for (const uid of team.memberUserIds) {
+        await tx.run(
+          `
+          MATCH (tm:Team {id: $teamId})
+          MATCH (u:User {id: $userId})
+          MERGE (u)-[:MEMBER_OF_TEAM]->(tm)
+          `,
+          { teamId: team.id, userId: uid },
+        );
+      }
+    });
+  });
+}
+
 async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
@@ -128,6 +298,9 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
         ON CREATE SET owner.email = $ownerEmail, owner.name = $ownerName, owner.role = $ownerRole
         MERGE (c:Card {id: $id})
         SET c.slug = $slug,
+            c.orgId = $orgId,
+            c.teamId = $teamId,
+            c.teamName = $teamName,
             c.title = $title,
             c.department = $department,
             c.tagline = $tagline,
@@ -144,12 +317,18 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
             c.updatedAt = $updatedAt
         MERGE (owner)-[:OWNS]->(c)
         WITH c
-        OPTIONAL MATCH (c)-[oldRel:COVERS|HAS_RULE|HAS_QUESTION|USES_TOOL|HAS_DOC]->(oldNode)
+        OPTIONAL MATCH (c)-[oldOrgRel:BELONGS_TO_ORG|BELONGS_TO_TEAM]->()
+        DELETE oldOrgRel
+        WITH c
+        OPTIONAL MATCH (c)-[oldRel:COVERS|HAS_RULE|HAS_QUESTION|USES_TOOL|HAS_BOOKMARK|HAS_DOC]->(oldNode)
         DETACH DELETE oldNode
         `,
         {
           id: card.id,
           slug: card.slug,
+          orgId: card.orgId ?? "",
+          teamId: card.teamId ?? "",
+          teamName: card.teamName ?? "",
           title: card.title,
           department: card.department,
           tagline: card.tagline,
@@ -166,6 +345,32 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
           updatedAt: card.updatedAt,
         },
       );
+
+      if (card.orgId) {
+        await tx.run(
+          `
+          MATCH (c:Card {id: $cardId})
+          OPTIONAL MATCH (o:Organization {id: $orgId})
+          FOREACH (_ IN CASE WHEN o IS NOT NULL THEN [1] ELSE [] END |
+            MERGE (c)-[:BELONGS_TO_ORG]->(o)
+          )
+          `,
+          { cardId: card.id, orgId: card.orgId },
+        );
+      }
+
+      if (card.teamId) {
+        await tx.run(
+          `
+          MATCH (c:Card {id: $cardId})
+          OPTIONAL MATCH (tm:Team {id: $teamId})
+          FOREACH (_ IN CASE WHEN tm IS NOT NULL THEN [1] ELSE [] END |
+            MERGE (c)-[:BELONGS_TO_TEAM]->(tm)
+          )
+          `,
+          { cardId: card.id, teamId: card.teamId },
+        );
+      }
 
       for (const concept of card.concepts) {
         await tx.run(
@@ -207,7 +412,6 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
         }
       }
 
-      // Cross-card shared concept links (e.g. "Banking Partner Onboarding" across Eng, Legal, BD)
       await tx.run(
         `
         MATCH (c:Card {id: $cardId})-[:COVERS]->(a:Concept)
@@ -298,14 +502,33 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
           },
         );
       }
+
+      for (const bm of card.bookmarks || []) {
+        await tx.run(
+          `
+          MATCH (c:Card {id: $cardId})
+          MERGE (b:Bookmark {id: $id})
+          SET b.cardId = $cardId,
+              b.label = $label,
+              b.target = $target,
+              b.toolKey = $toolKey,
+              b.note = $note
+          MERGE (c)-[:HAS_BOOKMARK]->(b)
+          `,
+          {
+            cardId: card.id,
+            id: bm.id,
+            label: bm.label,
+            target: bm.target,
+            toolKey: bm.toolKey ?? "",
+            note: bm.note,
+          },
+        );
+      }
     });
   });
 }
 
-/**
- * @notice Writes an invitation node and `INVITED_TO` access edge into Neo4j Aura.
- * @param inv Invitation record to sync.
- */
 async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
@@ -357,10 +580,6 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
   });
 }
 
-/**
- * @notice Syncs all users, Capability Cards, concept embeddings, and invitations to Neo4j Aura.
- * @return Connectivity status and counts of synced cards and invitations.
- */
 export async function syncFullGraphToNeo4jAura(): Promise<{
   online: boolean;
   syncedCards: number;
@@ -379,7 +598,6 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 
   const state = loadGraphState();
 
-  // Ensure all concepts have embeddings computed before syncing
   let embeddingsUpdated = false;
   for (const card of state.cards) {
     const missing = card.concepts.filter(
@@ -402,29 +620,15 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
     saveGraphState(state);
   }
 
-  await withNeo4jSession(async (session) => {
-    for (const user of state.users) {
-      await session.run(
-        `
-        MERGE (u:User {id: $id})
-        SET u.email = toLower($email),
-            u.name = $name,
-            u.role = $role,
-            u.department = $department,
-            u.createdAt = $createdAt
-        `,
-        {
-          id: user.id,
-          email: user.email.toLowerCase(),
-          name: user.name,
-          role: user.role,
-          department: user.department,
-          createdAt: user.createdAt,
-        },
-      );
-    }
-  });
-
+  for (const user of state.users) {
+    await syncUserToNeo4j(user);
+  }
+  for (const org of state.organizations) {
+    await syncOrganizationToNeo4j(org);
+  }
+  for (const team of state.teams) {
+    await syncTeamToNeo4j(team);
+  }
   for (const card of state.cards) {
     await syncCardToNeo4j(card);
   }
@@ -443,14 +647,105 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 }
 
 // ============================================================================
-// Users & Auth Helpers
+// Users, Registration, Authentication & Personal Profile
 // ============================================================================
 
-/**
- * @notice Creates or updates a workplace user and syncs the node to Neo4j.
- * @param input User identity fields and optional GitHub OAuth credentials.
- * @return Upserted `WorkUser` record.
- */
+export function toPublicUserProfile(user: WorkUser) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    department: user.department,
+    whatIOwn: user.whatIOwn || "",
+    askMeAbout: user.askMeAbout || [],
+    preferredTools: user.preferredTools || [],
+    personalContextDocs: user.personalContextDocs || [],
+    onboardingCompleted: Boolean(user.onboardingCompleted),
+    activeOrgId: user.activeOrgId || null,
+    githubConnected: Boolean(user.githubToken),
+    githubUsername: user.githubUsername || null,
+    personalMcpToken: user.personalMcpToken || "",
+    createdAt: user.createdAt,
+  };
+}
+
+export async function registerWorkUser(input: {
+  email: string;
+  password: string;
+  name: string;
+  role?: string;
+  department: Department;
+}): Promise<WorkUser> {
+  const state = loadGraphState();
+  const normalizedEmail = input.email.trim().toLowerCase();
+
+  if (!normalizedEmail || !normalizedEmail.includes("@")) {
+    throw new Error("Enter a valid work email address.");
+  }
+  if (!input.password || input.password.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+
+  const existing = state.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail,
+  );
+  if (existing && existing.passwordHash) {
+    throw new Error(
+      "An account with this email already exists. Please sign in instead.",
+    );
+  }
+
+  const departmentLabel = input.department.trim() || "Operations";
+  const jobTitle = input.role?.trim() || departmentLabel;
+  const passwordHash = hashPassword(input.password);
+
+  let user: WorkUser;
+  if (existing) {
+    existing.name = input.name.trim() || existing.name;
+    existing.role = jobTitle;
+    existing.department = departmentLabel;
+    existing.passwordHash = passwordHash;
+    if (!existing.personalMcpToken) {
+      existing.personalMcpToken = `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`;
+    }
+    user = existing;
+  } else {
+    user = {
+      id: `user-${crypto.randomUUID().slice(0, 8)}`,
+      email: normalizedEmail,
+      passwordHash,
+      name:
+        input.name.trim() ||
+        normalizedEmail.split("@")[0].replace(/[._-]/g, " "),
+      role: jobTitle,
+      department: departmentLabel,
+      whatIOwn: "",
+      askMeAbout: [],
+      preferredTools: [],
+      personalContextDocs: [],
+      onboardingCompleted: false,
+      personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
+      createdAt: new Date().toISOString(),
+    };
+    state.users.push(user);
+  }
+
+  saveGraphState(state);
+  await syncUserToNeo4j(user);
+  return user;
+}
+
+export function authenticateWorkUser(
+  email: string,
+  password: string,
+): WorkUser | null {
+  const user = getUserByEmail(email);
+  if (!user || !user.passwordHash) return null;
+  if (!verifyPassword(password, user.passwordHash)) return null;
+  return user;
+}
+
 export async function upsertWorkUser(input: {
   email: string;
   name?: string;
@@ -472,7 +767,12 @@ export async function upsertWorkUser(input: {
         input.name?.trim() ||
         normalizedEmail.split("@")[0].replace(/[._-]/g, " "),
       role: input.role?.trim() || "Team Member",
-      department: input.department || "Custom",
+      department: input.department?.trim() || "Operations",
+      whatIOwn: "",
+      askMeAbout: [],
+      preferredTools: [],
+      personalContextDocs: [],
+      onboardingCompleted: false,
       image: input.image,
       githubToken: input.githubToken,
       githubUsername: input.githubUsername,
@@ -483,7 +783,7 @@ export async function upsertWorkUser(input: {
   } else {
     if (input.name?.trim()) user.name = input.name.trim();
     if (input.role?.trim()) user.role = input.role.trim();
-    if (input.department) user.department = input.department;
+    if (input.department?.trim()) user.department = input.department.trim();
     if (input.image) user.image = input.image;
     if (input.githubToken !== undefined) user.githubToken = input.githubToken;
     if (input.githubUsername !== undefined)
@@ -494,38 +794,84 @@ export async function upsertWorkUser(input: {
   }
 
   saveGraphState(state);
-
-  await withNeo4jSession(async (session) => {
-    await session.run(
-      `
-      MERGE (u:User {id: $id})
-      SET u.email = $email,
-          u.name = $name,
-          u.role = $role,
-          u.department = $department,
-          u.githubUsername = $githubUsername,
-          u.createdAt = $createdAt
-      `,
-      {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        department: user.department,
-        githubUsername: user.githubUsername ?? "",
-        createdAt: user.createdAt,
-      },
-    );
-  });
-
+  await syncUserToNeo4j(user);
   return user;
 }
 
-/**
- * @notice Looks up a user by case-insensitive email address.
- * @param email Employee email address.
- * @return Matching `WorkUser` or `undefined`.
- */
+export async function updateUserProfile(input: {
+  userId: string;
+  name?: string;
+  role?: string;
+  department?: Department;
+  whatIOwn?: string;
+  askMeAbout?: string[];
+  preferredTools?: UserToolPreference[];
+  personalContextDocs?: ReferenceDoc[];
+  onboardingCompleted?: boolean;
+  activeOrgId?: string;
+}): Promise<WorkUser> {
+  const state = loadGraphState();
+  const user = state.users.find((u) => u.id === input.userId);
+  if (!user) {
+    throw new Error("User account not found.");
+  }
+
+  if (input.name !== undefined && input.name.trim()) {
+    user.name = input.name.trim();
+  }
+  if (input.role !== undefined && input.role.trim()) {
+    user.role = input.role.trim();
+  }
+  if (input.department !== undefined && input.department.trim()) {
+    user.department = input.department.trim();
+  }
+  if (input.whatIOwn !== undefined) {
+    user.whatIOwn = input.whatIOwn.trim();
+  }
+  if (input.askMeAbout !== undefined) {
+    user.askMeAbout = input.askMeAbout.map((s) => s.trim()).filter(Boolean);
+  }
+  if (input.preferredTools !== undefined) {
+    user.preferredTools = input.preferredTools.map((t) => ({
+      id: t.id || `utool-${crypto.randomUUID().slice(0, 8)}`,
+      toolKey: t.toolKey,
+      name: t.name.trim(),
+      resources: (t.resources || []).map((r) => r.trim()).filter(Boolean),
+      notes: (t.notes || "").trim(),
+    }));
+  }
+  if (input.personalContextDocs !== undefined) {
+    const now = new Date().toISOString();
+    user.personalContextDocs = input.personalContextDocs.map((d) => ({
+      id: d.id || `pdoc-${crypto.randomUUID().slice(0, 8)}`,
+      title: d.title.trim(),
+      content: d.content,
+      docType: d.docType || "notes",
+      addedAt: d.addedAt || now,
+    }));
+  }
+  if (input.onboardingCompleted !== undefined) {
+    user.onboardingCompleted = input.onboardingCompleted;
+  }
+  if (input.activeOrgId !== undefined) {
+    user.activeOrgId = input.activeOrgId || undefined;
+  }
+
+  // Keep embedded member profile metadata fresh across organizations
+  for (const org of state.organizations) {
+    const member = org.members.find((m) => m.userId === user.id);
+    if (member) {
+      member.name = user.name;
+      member.jobTitle = user.role;
+      member.department = user.department;
+    }
+  }
+
+  saveGraphState(state);
+  await syncUserToNeo4j(user);
+  return user;
+}
+
 export function getUserByEmail(email: string): WorkUser | undefined {
   const state = loadGraphState();
   return state.users.find(
@@ -533,44 +879,1010 @@ export function getUserByEmail(email: string): WorkUser | undefined {
   );
 }
 
-/**
- * @notice Resolves a user from their personal remote MCP bearer token.
- * @param token Personal MCP token (`tcs_mcp_*`).
- * @return Matching `WorkUser` or `undefined`.
- */
+export function getUserById(userId: string): WorkUser | undefined {
+  const state = loadGraphState();
+  return state.users.find((u) => u.id === userId);
+}
+
 export function getUserByMcpToken(token: string): WorkUser | undefined {
   const state = loadGraphState();
   return state.users.find((u) => u.personalMcpToken === token.trim());
 }
 
-/**
- * @notice Lists non-sensitive user profiles for quick demo persona switching.
- * @return Array of public user profile summaries.
- */
-export function listDemoUsers(): Array<
-  Pick<WorkUser, "id" | "name" | "email" | "role" | "department">
-> {
+// ============================================================================
+// Organizations, Custom Teams & Member Management
+// ============================================================================
+
+const PERSONAL_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.co.uk",
+  "hotmail.com",
+  "outlook.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "fastmail.com",
+]);
+
+export function extractWorkEmailDomain(email: string): string | null {
+  const parts = email.trim().toLowerCase().split("@");
+  if (parts.length !== 2 || !parts[1].includes(".")) return null;
+  const domain = parts[1];
+  if (PERSONAL_EMAIL_DOMAINS.has(domain)) return null;
+  return domain;
+}
+
+function getOrgRoleForUser(
+  org: Organization,
+  userId: string,
+  userEmail?: string,
+): OrgRole | null {
+  const normEmail = userEmail?.trim().toLowerCase();
+  const member = org.members.find(
+    (m) =>
+      m.userId === userId ||
+      (Boolean(normEmail) && m.email.toLowerCase() === normEmail),
+  );
+  return member ? member.orgRole : null;
+}
+
+export function listOrganizationsForUser(
+  userId: string,
+  userEmail?: string,
+): Organization[] {
   const state = loadGraphState();
-  return state.users.map(({ id, name, email, role, department }) => ({
-    id,
-    name,
-    email,
-    role,
-    department,
-  }));
+  const normEmail = userEmail?.trim().toLowerCase();
+  return state.organizations.filter((org) =>
+    org.members.some(
+      (m) =>
+        m.userId === userId ||
+        (Boolean(normEmail) && m.email.toLowerCase() === normEmail),
+    ),
+  );
+}
+
+export function listTeamsForOrganization(orgId: string): Team[] {
+  const state = loadGraphState();
+  return state.teams.filter((t) => t.orgId === orgId);
+}
+
+export async function createOrganization(input: {
+  owner: WorkUser;
+  name: string;
+  description?: string;
+  allowedDomain?: string;
+  domainJoinPolicy?: DomainJoinPolicy;
+  starterTeams?: Array<{
+    name: string;
+    description?: string;
+    defaultTools?: ToolKey[];
+    includeOwner?: boolean;
+  }>;
+}): Promise<{ organization: Organization; teams: Team[] }> {
+  const state = loadGraphState();
+  const cleanName = input.name.trim();
+  if (!cleanName) {
+    throw new Error("Organisation name is required.");
+  }
+
+  const now = new Date().toISOString();
+  const orgId = `org-${crypto.randomUUID().slice(0, 8)}`;
+  const ownerMember: OrgMember = {
+    userId: input.owner.id,
+    email: input.owner.email,
+    name: input.owner.name,
+    orgRole: "owner",
+    jobTitle: input.owner.role,
+    department: input.owner.department,
+    joinedAt: now,
+  };
+
+  const cleanDomain =
+    input.allowedDomain !== undefined
+      ? input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined
+      : extractWorkEmailDomain(input.owner.email) || undefined;
+
+  const organization: Organization = {
+    id: orgId,
+    name: cleanName,
+    slug: `${slugify(cleanName)}-${orgId.slice(-4)}`,
+    description: input.description?.trim() || "",
+    allowedDomain: cleanDomain,
+    domainJoinPolicy:
+      input.domainJoinPolicy || (cleanDomain ? "auto_join" : "invite_only"),
+    inviteCode: `join_${crypto.randomBytes(6).toString("hex")}`,
+    inviteCodeEnabled: true,
+    ownerId: input.owner.id,
+    members: [ownerMember],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  state.organizations.unshift(organization);
+
+  const createdTeams: Team[] = [];
+  const seenTeamNames = new Set<string>();
+  for (const st of input.starterTeams || []) {
+    const tName = st.name.trim();
+    if (!tName || seenTeamNames.has(tName.toLowerCase())) continue;
+    seenTeamNames.add(tName.toLowerCase());
+
+    const shouldAddOwner =
+      st.includeOwner !== undefined
+        ? st.includeOwner
+        : tName.toLowerCase() === input.owner.department.toLowerCase();
+
+    const team: Team = {
+      id: `team-${crypto.randomUUID().slice(0, 8)}`,
+      orgId,
+      name: tName,
+      slug: slugify(tName),
+      description: st.description?.trim() || `${tName} team`,
+      defaultTools: st.defaultTools || [],
+      memberUserIds: shouldAddOwner ? [input.owner.id] : [],
+      leadUserId: shouldAddOwner ? input.owner.id : undefined,
+      createdAt: now,
+    };
+    state.teams.push(team);
+    createdTeams.push(team);
+  }
+
+  // Ensure owner belongs to at least the first team if one was created
+  if (
+    createdTeams.length > 0 &&
+    !createdTeams.some((t) => t.memberUserIds.includes(input.owner.id))
+  ) {
+    createdTeams[0].memberUserIds.push(input.owner.id);
+    createdTeams[0].leadUserId = input.owner.id;
+  }
+
+  const userRecord = state.users.find((u) => u.id === input.owner.id);
+  if (userRecord) {
+    userRecord.activeOrgId = orgId;
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(organization);
+  for (const tm of createdTeams) {
+    await syncTeamToNeo4j(tm);
+  }
+  if (userRecord) {
+    await syncUserToNeo4j(userRecord);
+  }
+
+  return { organization, teams: createdTeams };
+}
+
+export async function updateOrganization(input: {
+  orgId: string;
+  actor: WorkUser;
+  name?: string;
+  description?: string;
+  allowedDomain?: string;
+  domainJoinPolicy?: DomainJoinPolicy;
+  inviteCodeEnabled?: boolean;
+  regenerateInviteCode?: boolean;
+}): Promise<Organization> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (role !== "owner" && role !== "admin") {
+    throw new Error("Only organisation owners or admins can update settings.");
+  }
+
+  if (input.name !== undefined && input.name.trim()) {
+    org.name = input.name.trim();
+  }
+  if (input.description !== undefined) {
+    org.description = input.description.trim();
+  }
+  if (input.allowedDomain !== undefined) {
+    org.allowedDomain =
+      input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined;
+  }
+  if (input.domainJoinPolicy !== undefined) {
+    org.domainJoinPolicy = input.domainJoinPolicy;
+  }
+  if (input.inviteCodeEnabled !== undefined) {
+    org.inviteCodeEnabled = input.inviteCodeEnabled;
+  }
+  if (input.regenerateInviteCode || !org.inviteCode) {
+    org.inviteCode = `join_${crypto.randomBytes(6).toString("hex")}`;
+  }
+  org.updatedAt = new Date().toISOString();
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return org;
+}
+
+/**
+ * @notice Finds existing organisations matching the user's work email domain (@company.com) that they haven't joined yet.
+ */
+export function discoverOrganizationsForUser(user: WorkUser) {
+  const state = loadGraphState();
+  const workDomain = extractWorkEmailDomain(user.email);
+
+  const domainMatchedOrgs = workDomain
+    ? state.organizations
+        .filter((org) => {
+          const alreadyMember = Boolean(
+            getOrgRoleForUser(org, user.id, user.email),
+          );
+          if (alreadyMember) return false;
+          const orgDom = org.allowedDomain?.trim().toLowerCase();
+          if (!orgDom || orgDom !== workDomain) return false;
+          return (org.domainJoinPolicy || "auto_join") !== "invite_only";
+        })
+        .map((org) => {
+          const teams = state.teams
+            .filter((t) => t.orgId === org.id)
+            .map((t) => ({ id: t.id, name: t.name }));
+          const pendingReq = state.orgJoinRequests.find(
+            (r) =>
+              r.orgId === org.id &&
+              r.userId === user.id &&
+              r.status === "pending",
+          );
+          return {
+            id: org.id,
+            name: org.name,
+            slug: org.slug,
+            description: org.description,
+            allowedDomain: org.allowedDomain,
+            domainJoinPolicy: org.domainJoinPolicy || "auto_join",
+            memberCount: org.members.length,
+            teams,
+            hasPendingRequest: Boolean(pendingReq),
+          };
+        })
+    : [];
+
+  const myPendingJoinRequests = state.orgJoinRequests.filter(
+    (r) => r.userId === user.id && r.status === "pending",
+  );
+
+  return {
+    workDomain,
+    domainMatchedOrgs,
+    myPendingJoinRequests,
+  };
+}
+
+export async function joinOrganizationByDomain(input: {
+  orgId: string;
+  user: WorkUser;
+  teamId?: string;
+}): Promise<Organization> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const userDomain = extractWorkEmailDomain(input.user.email);
+  const orgDomain = org.allowedDomain?.trim().toLowerCase();
+  if (!userDomain || !orgDomain || userDomain !== orgDomain) {
+    throw new Error(
+      "Your email domain does not match this organisation's verified domain.",
+    );
+  }
+
+  const policy = org.domainJoinPolicy || "auto_join";
+  if (policy !== "auto_join") {
+    throw new Error(
+      "This organisation requires admin approval. Submit a join request instead.",
+    );
+  }
+
+  const now = new Date().toISOString();
+  if (!getOrgRoleForUser(org, input.user.id, input.user.email)) {
+    org.members.push({
+      userId: input.user.id,
+      email: input.user.email,
+      name: input.user.name,
+      orgRole: "member",
+      jobTitle: input.user.role,
+      department: input.user.department,
+      joinedAt: now,
+    });
+    org.updatedAt = now;
+  }
+
+  const orgTeams = state.teams.filter((t) => t.orgId === org.id);
+  const targetTeam =
+    (input.teamId ? orgTeams.find((t) => t.id === input.teamId) : undefined) ||
+    orgTeams.find(
+      (t) => t.name.toLowerCase() === input.user.department.toLowerCase(),
+    );
+
+  if (targetTeam && !targetTeam.memberUserIds.includes(input.user.id)) {
+    targetTeam.memberUserIds.push(input.user.id);
+    await syncTeamToNeo4j(targetTeam);
+  }
+
+  const userRecord = state.users.find((u) => u.id === input.user.id);
+  if (userRecord) {
+    userRecord.activeOrgId = org.id;
+    await syncUserToNeo4j(userRecord);
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return org;
+}
+
+export async function joinOrganizationByCodeOrInvite(input: {
+  codeOrUrl: string;
+  user: WorkUser;
+}): Promise<Organization> {
+  const state = loadGraphState();
+  const raw = input.codeOrUrl.trim();
+  if (!raw) throw new Error("Paste an invite link or invite code.");
+
+  // Extract token if user pasted a full URL like https://.../invite/org/tcs_org_xxx or ?code=join_xxx
+  const urlMatch = raw.match(/\/invite\/org\/([a-zA-Z0-9_-]+)/);
+  const codeParamMatch = raw.match(/[?&]code=([a-zA-Z0-9_-]+)/);
+  const token = urlMatch?.[1] || codeParamMatch?.[1] || raw;
+
+  // 1. Check personal email-bound OrgInvitation tokens
+  const personalInvite = state.orgInvitations.find(
+    (i) => i.token === token || i.id === token,
+  );
+  if (personalInvite) {
+    const res = await acceptOrgInvitation({
+      tokenOrId: personalInvite.token,
+      user: input.user,
+    });
+    return res.organization;
+  }
+
+  // 2. Check workspace-level shareable inviteCode
+  const org = state.organizations.find(
+    (o) => o.inviteCode === token && o.inviteCodeEnabled !== false,
+  );
+  if (!org) {
+    throw new Error("Invalid or disabled invite code / link.");
+  }
+
+  const now = new Date().toISOString();
+  if (!getOrgRoleForUser(org, input.user.id, input.user.email)) {
+    org.members.push({
+      userId: input.user.id,
+      email: input.user.email,
+      name: input.user.name,
+      orgRole: "member",
+      jobTitle: input.user.role,
+      department: input.user.department,
+      joinedAt: now,
+    });
+    org.updatedAt = now;
+  }
+
+  const matchingTeam = state.teams.find(
+    (t) =>
+      t.orgId === org.id &&
+      t.name.toLowerCase() === input.user.department.toLowerCase(),
+  );
+  if (matchingTeam && !matchingTeam.memberUserIds.includes(input.user.id)) {
+    matchingTeam.memberUserIds.push(input.user.id);
+    await syncTeamToNeo4j(matchingTeam);
+  }
+
+  const userRecord = state.users.find((u) => u.id === input.user.id);
+  if (userRecord) {
+    userRecord.activeOrgId = org.id;
+    await syncUserToNeo4j(userRecord);
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return org;
+}
+
+export function requestToJoinOrganization(input: {
+  orgQuery: string;
+  user: WorkUser;
+}): OrgJoinRequest {
+  const state = loadGraphState();
+  const q = input.orgQuery.trim().replace(/^@/, "").toLowerCase();
+  if (!q) {
+    throw new Error("Enter an organisation name, slug, or domain.");
+  }
+
+  const org = state.organizations.find(
+    (o) =>
+      o.id.toLowerCase() === q ||
+      o.slug.toLowerCase() === q ||
+      o.name.toLowerCase() === q ||
+      o.allowedDomain?.toLowerCase() === q,
+  );
+
+  if (!org) {
+    throw new Error(
+      `No existing organisation found matching "${input.orgQuery.trim()}". Ask your org admin for an invite link, or create the organisation.`,
+    );
+  }
+
+  if (getOrgRoleForUser(org, input.user.id, input.user.email)) {
+    throw new Error(`You are already a member of ${org.name}.`);
+  }
+
+  const existing = state.orgJoinRequests.find(
+    (r) =>
+      r.orgId === org.id &&
+      r.userId === input.user.id &&
+      r.status === "pending",
+  );
+  if (existing) return existing;
+
+  const reqItem: OrgJoinRequest = {
+    id: `joinreq-${crypto.randomUUID().slice(0, 8)}`,
+    orgId: org.id,
+    orgName: org.name,
+    userId: input.user.id,
+    userEmail: input.user.email,
+    userName: input.user.name,
+    userRole: input.user.role,
+    userDepartment: input.user.department,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  };
+
+  state.orgJoinRequests.unshift(reqItem);
+  saveGraphState(state);
+  return reqItem;
+}
+
+export async function reviewOrgJoinRequest(input: {
+  orgId: string;
+  requestId: string;
+  action: "approve" | "decline";
+  actor: WorkUser;
+}): Promise<{ joinRequest: OrgJoinRequest; organization: Organization }> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (role !== "owner" && role !== "admin") {
+    throw new Error("Only organisation owners or admins can review requests.");
+  }
+
+  const reqItem = state.orgJoinRequests.find(
+    (r) => r.id === input.requestId && r.orgId === org.id,
+  );
+  if (!reqItem) throw new Error("Join request not found.");
+
+  if (input.action === "decline") {
+    reqItem.status = "declined";
+    saveGraphState(state);
+    return { joinRequest: reqItem, organization: org };
+  }
+
+  reqItem.status = "approved";
+  const now = new Date().toISOString();
+
+  if (!getOrgRoleForUser(org, reqItem.userId, reqItem.userEmail)) {
+    org.members.push({
+      userId: reqItem.userId,
+      email: reqItem.userEmail,
+      name: reqItem.userName,
+      orgRole: "member",
+      jobTitle: reqItem.userRole,
+      department: reqItem.userDepartment,
+      joinedAt: now,
+    });
+    org.updatedAt = now;
+  }
+
+  const matchingTeam = state.teams.find(
+    (t) =>
+      t.orgId === org.id &&
+      t.name.toLowerCase() === reqItem.userDepartment.toLowerCase(),
+  );
+  if (matchingTeam && !matchingTeam.memberUserIds.includes(reqItem.userId)) {
+    matchingTeam.memberUserIds.push(reqItem.userId);
+    await syncTeamToNeo4j(matchingTeam);
+  }
+
+  const targetUser = state.users.find((u) => u.id === reqItem.userId);
+  if (targetUser && !targetUser.activeOrgId) {
+    targetUser.activeOrgId = org.id;
+    await syncUserToNeo4j(targetUser);
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return { joinRequest: reqItem, organization: org };
+}
+
+export async function setActiveOrganizationForUser(
+  userId: string,
+  orgId: string,
+): Promise<WorkUser> {
+  const state = loadGraphState();
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) throw new Error("User not found.");
+
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org || !getOrgRoleForUser(org, user.id, user.email)) {
+    throw new Error("You are not a member of that organisation.");
+  }
+
+  user.activeOrgId = org.id;
+  saveGraphState(state);
+  await syncUserToNeo4j(user);
+  return user;
+}
+
+export function getOrganizationDetailsForUser(
+  orgId: string,
+  userId: string,
+  userEmail?: string,
+) {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org) return null;
+
+  const myRole = getOrgRoleForUser(org, userId, userEmail);
+  if (!myRole) return null;
+
+  const teams = state.teams.filter((t) => t.orgId === org.id);
+  const orgInvitations = state.orgInvitations.filter(
+    (inv) => inv.orgId === org.id && inv.status !== "revoked",
+  );
+  const joinRequests = state.orgJoinRequests.filter(
+    (r) => r.orgId === org.id && r.status === "pending",
+  );
+  const orgCards = state.cards.filter((c) => c.orgId === org.id);
+
+  return {
+    organization: org,
+    myRole,
+    teams,
+    orgInvitations:
+      myRole === "owner" || myRole === "admin" ? orgInvitations : [],
+    joinRequests: myRole === "owner" || myRole === "admin" ? joinRequests : [],
+    cardCount: orgCards.length,
+  };
+}
+
+export async function createTeam(input: {
+  orgId: string;
+  actor: WorkUser;
+  name: string;
+  description?: string;
+  defaultTools?: ToolKey[];
+  memberUserIds?: string[];
+  leadUserId?: string;
+}): Promise<Team> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (!role) {
+    throw new Error("You must belong to this organisation to create a team.");
+  }
+
+  const cleanName = input.name.trim();
+  if (!cleanName) throw new Error("Team name is required.");
+
+  const validOrgUserIds = new Set(org.members.map((m) => m.userId));
+  const members = Array.from(
+    new Set(
+      (input.memberUserIds || [input.actor.id]).filter((id) =>
+        validOrgUserIds.has(id),
+      ),
+    ),
+  );
+
+  const team: Team = {
+    id: `team-${crypto.randomUUID().slice(0, 8)}`,
+    orgId: org.id,
+    name: cleanName,
+    slug: slugify(cleanName),
+    description: input.description?.trim() || "",
+    defaultTools: input.defaultTools || [],
+    memberUserIds: members,
+    leadUserId:
+      input.leadUserId && validOrgUserIds.has(input.leadUserId)
+        ? input.leadUserId
+        : input.actor.id,
+    createdAt: new Date().toISOString(),
+  };
+
+  state.teams.push(team);
+  saveGraphState(state);
+  await syncTeamToNeo4j(team);
+  return team;
+}
+
+export async function updateTeam(input: {
+  orgId: string;
+  teamId: string;
+  actor: WorkUser;
+  name?: string;
+  description?: string;
+  defaultTools?: ToolKey[];
+  memberUserIds?: string[];
+  leadUserId?: string;
+}): Promise<Team> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const team = state.teams.find(
+    (t) => t.id === input.teamId && t.orgId === org.id,
+  );
+  if (!team) throw new Error("Team not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (
+    role !== "owner" &&
+    role !== "admin" &&
+    team.leadUserId !== input.actor.id
+  ) {
+    throw new Error(
+      "Only organisation admins or the team lead can edit this team.",
+    );
+  }
+
+  const validOrgUserIds = new Set(org.members.map((m) => m.userId));
+
+  if (input.name !== undefined && input.name.trim()) {
+    team.name = input.name.trim();
+    team.slug = slugify(team.name);
+    // Update teamName label on linked cards
+    for (const card of state.cards) {
+      if (card.teamId === team.id) {
+        card.teamName = team.name;
+      }
+    }
+  }
+  if (input.description !== undefined) {
+    team.description = input.description.trim();
+  }
+  if (input.defaultTools !== undefined) {
+    team.defaultTools = input.defaultTools;
+  }
+  if (input.memberUserIds !== undefined) {
+    team.memberUserIds = Array.from(
+      new Set(input.memberUserIds.filter((id) => validOrgUserIds.has(id))),
+    );
+  }
+  if (input.leadUserId !== undefined) {
+    team.leadUserId =
+      input.leadUserId && validOrgUserIds.has(input.leadUserId)
+        ? input.leadUserId
+        : undefined;
+  }
+
+  saveGraphState(state);
+  await syncTeamToNeo4j(team);
+  return team;
+}
+
+export async function deleteTeam(input: {
+  orgId: string;
+  teamId: string;
+  actor: WorkUser;
+}): Promise<void> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (role !== "owner" && role !== "admin") {
+    throw new Error("Only organisation owners or admins can delete a team.");
+  }
+
+  state.teams = state.teams.filter(
+    (t) => !(t.id === input.teamId && t.orgId === org.id),
+  );
+  for (const card of state.cards) {
+    if (card.teamId === input.teamId) {
+      card.teamId = undefined;
+      card.teamName = undefined;
+    }
+  }
+
+  saveGraphState(state);
+  await withNeo4jSession(async (session) => {
+    await session.run("MATCH (tm:Team {id: $id}) DETACH DELETE tm", {
+      id: input.teamId,
+    });
+  });
+}
+
+export async function createOrgInvitation(input: {
+  orgId: string;
+  actor: WorkUser;
+  invitedEmail: string;
+  invitedName?: string;
+  orgRole?: OrgRole;
+  teamIds?: string[];
+}): Promise<OrgInvitation> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const actorRole = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (actorRole !== "owner" && actorRole !== "admin") {
+    throw new Error("Only organisation owners or admins can invite members.");
+  }
+
+  const normEmail = input.invitedEmail.trim().toLowerCase();
+  if (!normEmail || !normEmail.includes("@")) {
+    throw new Error("Enter a valid coworker email address.");
+  }
+
+  if (org.members.some((m) => m.email.toLowerCase() === normEmail)) {
+    throw new Error(`${normEmail} is already a member of ${org.name}.`);
+  }
+
+  const validTeamIds = new Set(
+    state.teams.filter((t) => t.orgId === org.id).map((t) => t.id),
+  );
+  const cleanTeamIds = (input.teamIds || []).filter((id) =>
+    validTeamIds.has(id),
+  );
+
+  const existing = state.orgInvitations.find(
+    (inv) =>
+      inv.orgId === org.id &&
+      inv.invitedEmail.toLowerCase() === normEmail &&
+      inv.status === "pending",
+  );
+  if (existing) {
+    existing.invitedName = input.invitedName?.trim() || existing.invitedName;
+    existing.orgRole = input.orgRole === "admin" ? "admin" : "member";
+    existing.teamIds = cleanTeamIds;
+    saveGraphState(state);
+    return existing;
+  }
+
+  const inv: OrgInvitation = {
+    id: `orginv-${crypto.randomUUID().slice(0, 8)}`,
+    token: `tcs_org_${crypto.randomBytes(12).toString("hex")}`,
+    orgId: org.id,
+    orgName: org.name,
+    invitedEmail: normEmail,
+    invitedName: input.invitedName?.trim(),
+    orgRole: input.orgRole === "admin" ? "admin" : "member",
+    teamIds: cleanTeamIds,
+    invitedByUserId: input.actor.id,
+    invitedByName: input.actor.name,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  };
+
+  state.orgInvitations.unshift(inv);
+  saveGraphState(state);
+  return inv;
+}
+
+export function listPendingOrgInvitationsForEmail(
+  email: string,
+): OrgInvitation[] {
+  const state = loadGraphState();
+  const norm = email.trim().toLowerCase();
+  return state.orgInvitations.filter(
+    (inv) =>
+      inv.invitedEmail.toLowerCase() === norm && inv.status === "pending",
+  );
+}
+
+export function getOrganizationByShareCode(code: string): {
+  organization?: Organization;
+  teams: Team[];
+} {
+  const state = loadGraphState();
+  const org = state.organizations.find(
+    (o) => o.inviteCode === code && o.inviteCodeEnabled !== false,
+  );
+  if (!org) return { teams: [] };
+  const teams = state.teams.filter((t) => t.orgId === org.id);
+  return { organization: org, teams };
+}
+
+export function getOrgInvitationByToken(token: string): {
+  invitation?: OrgInvitation;
+  organization?: Organization;
+  teams: Team[];
+} {
+  const state = loadGraphState();
+  const invitation = state.orgInvitations.find(
+    (i) => i.token === token || i.id === token,
+  );
+  if (!invitation) return { teams: [] };
+  const organization = state.organizations.find(
+    (o) => o.id === invitation.orgId,
+  );
+  const teams = state.teams.filter(
+    (t) => t.orgId === invitation.orgId && invitation.teamIds.includes(t.id),
+  );
+  return { invitation, organization, teams };
+}
+
+export async function acceptOrgInvitation(input: {
+  tokenOrId: string;
+  user: WorkUser;
+}): Promise<{ invitation: OrgInvitation; organization: Organization }> {
+  const state = loadGraphState();
+  const inv = state.orgInvitations.find(
+    (i) => i.token === input.tokenOrId || i.id === input.tokenOrId,
+  );
+  if (!inv) throw new Error("Organisation invitation not found.");
+  if (inv.status === "revoked") {
+    throw new Error("This invitation was revoked.");
+  }
+
+  if (inv.invitedEmail.toLowerCase() !== input.user.email.toLowerCase()) {
+    throw new Error(
+      `This invitation was sent to ${inv.invitedEmail}. You are signed in as ${input.user.email}.`,
+    );
+  }
+
+  const org = state.organizations.find((o) => o.id === inv.orgId);
+  if (!org) throw new Error("Organisation no longer exists.");
+
+  const now = new Date().toISOString();
+  if (!org.members.some((m) => m.userId === input.user.id)) {
+    org.members.push({
+      userId: input.user.id,
+      email: input.user.email,
+      name: input.user.name,
+      orgRole: inv.orgRole,
+      jobTitle: input.user.role,
+      department: input.user.department,
+      joinedAt: now,
+    });
+    org.updatedAt = now;
+  }
+
+  const updatedTeams: Team[] = [];
+  for (const tid of inv.teamIds) {
+    const team = state.teams.find((t) => t.id === tid && t.orgId === org.id);
+    if (team && !team.memberUserIds.includes(input.user.id)) {
+      team.memberUserIds.push(input.user.id);
+      updatedTeams.push(team);
+    }
+  }
+
+  inv.status = "accepted";
+  inv.acceptedAt = now;
+
+  const userRecord = state.users.find((u) => u.id === input.user.id);
+  if (userRecord) {
+    userRecord.activeOrgId = org.id;
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  for (const tm of updatedTeams) {
+    await syncTeamToNeo4j(tm);
+  }
+  if (userRecord) {
+    await syncUserToNeo4j(userRecord);
+  }
+
+  return { invitation: inv, organization: org };
+}
+
+export async function revokeOrgInvitation(input: {
+  orgId: string;
+  invitationId: string;
+  actor: WorkUser;
+}): Promise<OrgInvitation> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const role = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (role !== "owner" && role !== "admin") {
+    throw new Error("Only organisation owners or admins can revoke invites.");
+  }
+
+  const inv = state.orgInvitations.find(
+    (i) => i.id === input.invitationId && i.orgId === org.id,
+  );
+  if (!inv) throw new Error("Invitation not found.");
+
+  inv.status = "revoked";
+  inv.revokedAt = new Date().toISOString();
+  saveGraphState(state);
+  return inv;
+}
+
+export async function updateOrgMemberRole(input: {
+  orgId: string;
+  targetUserId: string;
+  newRole: OrgRole;
+  actor: WorkUser;
+}): Promise<Organization> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const actorRole = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (actorRole !== "owner" && actorRole !== "admin") {
+    throw new Error("Only organisation owners or admins can change roles.");
+  }
+
+  const target = org.members.find((m) => m.userId === input.targetUserId);
+  if (!target) throw new Error("Member not found.");
+  if (target.orgRole === "owner" && actorRole !== "owner") {
+    throw new Error("Only an owner can modify another owner's role.");
+  }
+
+  target.orgRole = input.newRole;
+  org.updatedAt = new Date().toISOString();
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return org;
+}
+
+export async function removeOrgMember(input: {
+  orgId: string;
+  targetUserId: string;
+  actor: WorkUser;
+}): Promise<Organization> {
+  const state = loadGraphState();
+  const org = state.organizations.find((o) => o.id === input.orgId);
+  if (!org) throw new Error("Organisation not found.");
+
+  const actorRole = getOrgRoleForUser(org, input.actor.id, input.actor.email);
+  if (actorRole !== "owner" && actorRole !== "admin") {
+    throw new Error("Only organisation owners or admins can remove members.");
+  }
+
+  const target = org.members.find((m) => m.userId === input.targetUserId);
+  if (!target) throw new Error("Member not found.");
+  if (target.userId === org.ownerId) {
+    throw new Error("The primary organisation owner cannot be removed.");
+  }
+
+  org.members = org.members.filter((m) => m.userId !== input.targetUserId);
+  org.updatedAt = new Date().toISOString();
+
+  for (const team of state.teams) {
+    if (team.orgId === org.id) {
+      team.memberUserIds = team.memberUserIds.filter(
+        (id) => id !== input.targetUserId,
+      );
+      if (team.leadUserId === input.targetUserId) {
+        team.leadUserId = undefined;
+      }
+    }
+  }
+
+  const removedUser = state.users.find((u) => u.id === input.targetUserId);
+  if (removedUser && removedUser.activeOrgId === org.id) {
+    const remaining = listOrganizationsForUser(
+      removedUser.id,
+      removedUser.email,
+    );
+    removedUser.activeOrgId = remaining[0]?.id;
+  }
+
+  saveGraphState(state);
+  await syncOrganizationToNeo4j(org);
+  return org;
 }
 
 // ============================================================================
-// Cards, Invitations & Strict Graph Access Control
+// Cards, Invitations & Access Control
 // ============================================================================
 
-/**
- * @notice Evaluates whether a user owns or holds an accepted invitation to a Capability Card.
- * @param cardId Card ID or slug.
- * @param userEmail Signed-in user email.
- * @param userId Optional signed-in user ID.
- * @return Card record and resolved authorization flags.
- */
 export function getCardAccessForUser(
   cardId: string,
   userEmail: string,
@@ -601,24 +1913,40 @@ export function getCardAccessForUser(
   return { card, allowed, isOwner, invitation };
 }
 
-/**
- * @notice Builds the dashboard view of owned cards, shared cards, pending invites, and stubs.
- * @param userEmail Signed-in user email.
- * @param userId Optional signed-in user ID.
- * @return Categorized workspace overview for the user.
- */
 export function getWorkspaceOverviewForUser(
   userEmail: string,
   userId?: string,
 ) {
   const state = loadGraphState();
   const normEmail = userEmail.trim().toLowerCase();
+  const user =
+    (userId ? state.users.find((u) => u.id === userId) : undefined) ||
+    state.users.find((u) => u.email.toLowerCase() === normEmail);
 
-  const ownedCards = state.cards.filter(
-    (c) =>
+  const userOrgs = user ? listOrganizationsForUser(user.id, user.email) : [];
+  const activeOrg =
+    (user?.activeOrgId
+      ? userOrgs.find((o) => o.id === user.activeOrgId)
+      : undefined) ||
+    userOrgs[0] ||
+    null;
+
+  const activeTeams = activeOrg
+    ? state.teams.filter((t) => t.orgId === activeOrg.id)
+    : [];
+
+  const pendingOrgInvitations = listPendingOrgInvitationsForEmail(normEmail);
+
+  const ownedCards = state.cards.filter((c) => {
+    const isMine =
       (Boolean(userId) && c.ownerId === userId) ||
-      c.ownerEmail.toLowerCase() === normEmail,
-  );
+      c.ownerEmail.toLowerCase() === normEmail;
+    if (!isMine) return false;
+    if (activeOrg && c.orgId) {
+      return c.orgId === activeOrg.id;
+    }
+    return true;
+  });
 
   const acceptedInvitations = state.invitations.filter(
     (inv) =>
@@ -635,6 +1963,7 @@ export function getWorkspaceOverviewForUser(
       const card = state.cards.find((c) => c.id === inv.cardId);
       if (!card) return null;
       if (ownedCards.some((o) => o.id === card.id)) return null;
+      if (activeOrg && card.orgId && card.orgId !== activeOrg.id) return null;
       return { card, invitation: inv };
     })
     .filter(
@@ -648,21 +1977,24 @@ export function getWorkspaceOverviewForUser(
     ...pendingInvitations.map((p) => p.cardId),
   ]);
 
-  const discoverableStubs = state.cards
-    .filter(
-      (c) =>
-        c.visibility === "org_stub_requestable" &&
-        c.status === "published" &&
-        !accessibleIds.has(c.id),
-    )
-    .map((c) => ({
-      id: c.id,
-      title: c.title,
-      department: c.department,
-      tagline: c.tagline,
-      ownerName: c.ownerName,
-      ownerEmail: c.ownerEmail,
-    }));
+  const discoverableStubs = activeOrg
+    ? state.cards
+        .filter(
+          (c) =>
+            c.orgId === activeOrg.id &&
+            c.visibility === "org_stub_requestable" &&
+            c.status === "published" &&
+            !accessibleIds.has(c.id),
+        )
+        .map((c) => ({
+          id: c.id,
+          title: c.title,
+          department: c.teamName || c.department,
+          tagline: c.tagline,
+          ownerName: c.ownerName,
+          ownerEmail: c.ownerEmail,
+        }))
+    : [];
 
   const pendingSuggestionCount = state.suggestions.filter(
     (s) => s.status === "pending" && ownedCards.some((o) => o.id === s.cardId),
@@ -673,6 +2005,15 @@ export function getWorkspaceOverviewForUser(
   );
 
   return {
+    activeOrg,
+    organizations: userOrgs.map((o) => ({
+      id: o.id,
+      name: o.name,
+      slug: o.slug,
+      memberCount: o.members.length,
+    })),
+    teams: activeTeams,
+    pendingOrgInvitations,
     ownedCards,
     sharedCards,
     pendingInvitations,
@@ -682,12 +2023,6 @@ export function getWorkspaceOverviewForUser(
   };
 }
 
-/**
- * @notice Lists all Capability Cards the user is currently authorized to query.
- * @param userEmail Signed-in user email.
- * @param userId Optional signed-in user ID.
- * @return Authorized `CapabilityCard` list.
- */
 export function getAuthorizedCardsForUser(
   userEmail: string,
   userId?: string,
@@ -696,13 +2031,10 @@ export function getAuthorizedCardsForUser(
   return [...overview.ownedCards, ...overview.sharedCards.map((s) => s.card)];
 }
 
-/**
- * @notice Creates a new Capability Card, computes concept embeddings, records v1, and syncs Neo4j.
- * @param input Card metadata, extracted concepts, rules, questions, connectors, and docs.
- * @return Newly published `CapabilityCard`.
- */
 export async function createCapabilityCard(input: {
   owner: WorkUser;
+  orgId?: string;
+  teamId?: string;
   title: string;
   department: Department;
   tagline: string;
@@ -713,15 +2045,22 @@ export async function createCapabilityCard(input: {
   rules: Array<Omit<CardRule, "id">>;
   exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
   toolConnectors: Array<Omit<CardToolConnector, "id">>;
+  bookmarks?: Array<Omit<CardBookmark, "id">>;
   referenceDocs: Array<Omit<ReferenceDoc, "id" | "addedAt">>;
 }): Promise<CapabilityCard> {
   const state = loadGraphState();
   const now = new Date().toISOString();
   const id = `card-${crypto.randomUUID().slice(0, 8)}`;
 
+  const resolvedOrgId = input.orgId || input.owner.activeOrgId;
+  const resolvedTeam = input.teamId
+    ? state.teams.find((t) => t.id === input.teamId)
+    : undefined;
+  const departmentLabel = resolvedTeam?.name || input.department;
+
   const conceptTexts = input.concepts.map(
     (c) =>
-      `${input.department} | ${input.title} | ${c.name}: ${c.summary} ${c.details}`,
+      `${departmentLabel} | ${input.title} | ${c.name}: ${c.summary} ${c.details}`,
   );
   const embeddings = await embedTexts(conceptTexts);
 
@@ -762,6 +2101,14 @@ export async function createCapabilityCard(input: {
     accessContactEmail: t.accessContactEmail || input.owner.email,
   }));
 
+  const bookmarks: CardBookmark[] = (input.bookmarks || []).map((b) => ({
+    id: `bm-${crypto.randomUUID().slice(0, 8)}`,
+    label: b.label,
+    target: b.target,
+    toolKey: b.toolKey,
+    note: b.note,
+  }));
+
   const referenceDocs: ReferenceDoc[] = input.referenceDocs.map((d) => ({
     id: `doc-${crypto.randomUUID().slice(0, 8)}`,
     title: d.title,
@@ -773,8 +2120,11 @@ export async function createCapabilityCard(input: {
   const card: CapabilityCard = {
     id,
     slug: `${slugify(input.title)}-${id.slice(-4)}`,
+    orgId: resolvedOrgId,
+    teamId: resolvedTeam?.id,
+    teamName: resolvedTeam?.name,
     title: input.title,
-    department: input.department,
+    department: departmentLabel,
     tagline: input.tagline,
     summary: input.summary,
     outOfScope: input.outOfScope,
@@ -789,6 +2139,7 @@ export async function createCapabilityCard(input: {
     rules,
     exampleQuestions,
     toolConnectors,
+    bookmarks,
     referenceDocs,
     createdAt: now,
     updatedAt: now,
@@ -799,7 +2150,7 @@ export async function createCapabilityCard(input: {
     id: `ver-${crypto.randomUUID().slice(0, 8)}`,
     cardId: card.id,
     version: 1,
-    changeSummary: "Initial published Capability Card from AI interview.",
+    changeSummary: "Initial published Capability Card.",
     authorName: input.owner.name,
     snapshot: {
       title: card.title,
@@ -821,11 +2172,6 @@ export async function createCapabilityCard(input: {
   return card;
 }
 
-/**
- * @notice Updates an existing Capability Card, increments its version, and re-embeds modified concepts.
- * @param input Card ID, owner user, change summary, and partial field patch.
- * @return Updated `CapabilityCard` or `null` when not found.
- */
 export async function updateCapabilityCard(input: {
   cardId: string;
   editor: WorkUser;
@@ -835,6 +2181,7 @@ export async function updateCapabilityCard(input: {
       CapabilityCard,
       | "title"
       | "department"
+      | "teamId"
       | "tagline"
       | "summary"
       | "outOfScope"
@@ -843,6 +2190,7 @@ export async function updateCapabilityCard(input: {
       | "rules"
       | "exampleQuestions"
       | "toolConnectors"
+      | "bookmarks"
       | "referenceDocs"
     >
   >;
@@ -859,8 +2207,16 @@ export async function updateCapabilityCard(input: {
   }
 
   if (input.patch.title !== undefined) card.title = input.patch.title;
-  if (input.patch.department !== undefined)
+  if (input.patch.teamId !== undefined) {
+    const matchedTeam = state.teams.find((t) => t.id === input.patch.teamId);
+    card.teamId = matchedTeam?.id;
+    card.teamName = matchedTeam?.name;
+    if (matchedTeam) {
+      card.department = matchedTeam.name;
+    }
+  } else if (input.patch.department !== undefined) {
     card.department = input.patch.department;
+  }
   if (input.patch.tagline !== undefined) card.tagline = input.patch.tagline;
   if (input.patch.summary !== undefined) card.summary = input.patch.summary;
   if (input.patch.outOfScope !== undefined)
@@ -902,6 +2258,12 @@ export async function updateCapabilityCard(input: {
       id: t.id || `conn-${crypto.randomUUID().slice(0, 8)}`,
     }));
   }
+  if (input.patch.bookmarks !== undefined) {
+    card.bookmarks = input.patch.bookmarks.map((b) => ({
+      ...b,
+      id: b.id || `bm-${crypto.randomUUID().slice(0, 8)}`,
+    }));
+  }
   if (input.patch.referenceDocs !== undefined) {
     card.referenceDocs = input.patch.referenceDocs.map((d) => ({
       ...d,
@@ -938,11 +2300,6 @@ export async function updateCapabilityCard(input: {
   return card;
 }
 
-/**
- * @notice Fetches a card together with its invitations, version history, suggestions, and access requests.
- * @param cardId Card ID or slug.
- * @return Card bundle or `null` when not found.
- */
 export function getCardDetailsBundle(cardId: string) {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
@@ -961,14 +2318,9 @@ export function getCardDetailsBundle(cardId: string) {
 }
 
 // ============================================================================
-// Invitations & Guided Setup Progress
+// Card Invitations & Guided Setup Progress
 // ============================================================================
 
-/**
- * @notice Creates or re-opens a private recipient invitation for a Capability Card.
- * @param input Target card ID, recipient email/name, and card owner.
- * @return Created or refreshed `CardInvitation`.
- */
 export async function createCardInvitation(input: {
   cardId: string;
   invitedEmail: string;
@@ -1005,7 +2357,7 @@ export async function createCardInvitation(input: {
     token: `tcs_inv_${crypto.randomBytes(12).toString("hex")}`,
     cardId: card.id,
     cardTitle: card.title,
-    cardDepartment: card.department,
+    cardDepartment: card.teamName || card.department,
     invitedEmail: normEmail,
     invitedName: input.invitedName?.trim(),
     invitedByUserId: input.inviter.id,
@@ -1024,11 +2376,6 @@ export async function createCardInvitation(input: {
   return inv;
 }
 
-/**
- * @notice Looks up an invitation and its parent Capability Card by invite token or ID.
- * @param token Invitation token or ID.
- * @return Matching invitation and card when found.
- */
 export function getInvitationByToken(token: string): {
   invitation?: CardInvitation;
   card?: CapabilityCard;
@@ -1042,11 +2389,6 @@ export function getInvitationByToken(token: string): {
   return { invitation, card };
 }
 
-/**
- * @notice Updates recipient setup progress, selected AI assistant, and invitation acceptance.
- * @param input Invitation token/ID, recipient email, and checklist state updates.
- * @return Updated `CardInvitation`.
- */
 export async function updateInvitationProgress(input: {
   tokenOrId: string;
   userEmail: string;
@@ -1093,11 +2435,6 @@ export async function updateInvitationProgress(input: {
   return inv;
 }
 
-/**
- * @notice Revokes a recipient's invitation and deletes their `INVITED_TO` edge in Neo4j.
- * @param input Invitation ID and card owner performing the revocation.
- * @return Revoked `CardInvitation`.
- */
 export async function revokeCardInvitation(input: {
   invitationId: string;
   owner: WorkUser;
@@ -1136,11 +2473,6 @@ export async function revokeCardInvitation(input: {
   return inv;
 }
 
-/**
- * @notice Records a request for a private card invite or missing workplace tool permission.
- * @param input Card ID, requester details, and request type.
- * @return Created `AccessRequestItem`.
- */
 export function createAccessRequest(input: {
   cardId: string;
   requesterEmail: string;
@@ -1177,11 +2509,6 @@ export function createAccessRequest(input: {
 // Living Cards: Suggestions & Owner Review
 // ============================================================================
 
-/**
- * @notice Queues a suggested concept, rule, or example question for maintainer review.
- * @param input Target card ID and proposed addition details.
- * @return Created pending `UpdateSuggestion`.
- */
 export function createCardSuggestion(input: {
   cardId: string;
   title: string;
@@ -1211,11 +2538,6 @@ export function createCardSuggestion(input: {
   return item;
 }
 
-/**
- * @notice Approves or dismisses a suggested card improvement, creating a new card version on approval.
- * @param input Suggestion ID, review action, and card owner.
- * @return Updated suggestion and optional new `CapabilityCard` version.
- */
 export async function reviewCardSuggestion(input: {
   suggestionId: string;
   action: "approve" | "dismiss";
@@ -1281,15 +2603,9 @@ export async function reviewCardSuggestion(input: {
 }
 
 // ============================================================================
-// Neo4j Vector + 1-Hop Relationship Context Assembler (Focused Context Window)
+// Focused Semantic + 1-Hop Relationship Context Assembler
 // ============================================================================
 
-/**
- * @notice Computes normalized keyword overlap between a user query and candidate text.
- * @param query User question string.
- * @param target Candidate concept text.
- * @return Overlap score in [0, 1].
- */
 function lexicalOverlapScore(query: string, target: string): number {
   const qWords = query
     .toLowerCase()
@@ -1305,11 +2621,6 @@ function lexicalOverlapScore(query: string, target: string): number {
   return hits / qWords.length;
 }
 
-/**
- * @notice Assembles a tight AI context window across authorized cards via Neo4j vector + 1-hop traversal.
- * @param input Question string, signed-in user identity, and optional active card filter.
- * @return Grounded `GraphContextPacket` containing matched concepts, rules, connectors, and docs.
- */
 export async function assembleGraphContextForQuestion(input: {
   question: string;
   userEmail: string;
@@ -1340,7 +2651,6 @@ export async function assembleGraphContextForQuestion(input: {
     };
   }
 
-  // Ensure concept embeddings exist on active cards
   let mutated = false;
   for (const card of activeCards) {
     const missing = card.concepts.filter(
@@ -1364,7 +2674,6 @@ export async function assembleGraphContextForQuestion(input: {
   const queryEmbedding = await embedText(input.question);
   const allowedCardIds = activeCards.map((c) => c.id);
 
-  // Try Neo4j Aura native Vector Index + 1-hop RELATES_TO graph traversal first
   const auraMatches = await withNeo4jSession(async (session) => {
     const res = await session.run(
       `
@@ -1438,7 +2747,6 @@ export async function assembleGraphContextForQuestion(input: {
       }
     }
   } else {
-    // Identical Vector + 1-Hop Graph Traversal over in-memory/persisted graph mirror
     const scoredSeeds: Array<{
       card: CapabilityCard;
       concept: CardConcept;
@@ -1476,7 +2784,6 @@ export async function assembleGraphContextForQuestion(input: {
         });
       }
 
-      // 1-hop graph expansion: explicit relatedConceptNames + cross-card shared concept names
       const targetNames = new Set([
         seed.concept.name.toLowerCase(),
         ...seed.concept.relatedConceptNames.map((n) => n.toLowerCase()),
@@ -1520,7 +2827,7 @@ export async function assembleGraphContextForQuestion(input: {
     .map((c) => ({
       id: c.id,
       title: c.title,
-      department: c.department,
+      department: c.teamName || c.department,
       ownerName: c.ownerName,
       ownerEmail: c.ownerEmail,
       summary: c.summary,
@@ -1568,6 +2875,15 @@ export async function assembleGraphContextForQuestion(input: {
         userMarkedMissingAccess: Boolean(
           inv?.missingAccessConnectorIds.includes(conn.id),
         ),
+      });
+    }
+
+    for (const bm of card.bookmarks || []) {
+      matchedDocs.push({
+        cardId: card.id,
+        cardTitle: card.title,
+        title: `Bookmark: ${bm.label} (${bm.target})`,
+        excerpt: bm.note,
       });
     }
 
