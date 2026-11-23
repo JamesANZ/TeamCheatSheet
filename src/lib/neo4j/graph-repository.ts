@@ -39,6 +39,11 @@ import {
 } from "@/lib/types";
 import { checkNeo4jHealth, withNeo4jSession } from "@/lib/neo4j/driver";
 import { cosineSim, embedText, embedTexts } from "@/lib/ai/models";
+import {
+  transitionInvitation,
+  transitionJoinRequest,
+  transitionSuggestion,
+} from "@/lib/state/machines";
 
 interface PersistedGraphState {
   users: WorkUser[];
@@ -1560,12 +1565,12 @@ export async function reviewOrgJoinRequest(input: {
   if (!reqItem) throw new Error("Join request not found.");
 
   if (input.action === "decline") {
-    reqItem.status = "declined";
+    reqItem.status = transitionJoinRequest(reqItem.status, "decline");
     saveGraphState(state);
     return { joinRequest: reqItem, organization: org };
   }
 
-  reqItem.status = "approved";
+  reqItem.status = transitionJoinRequest(reqItem.status, "approve");
   const now = new Date().toISOString();
 
   if (!getOrgRoleForUser(org, reqItem.userId, reqItem.userEmail)) {
@@ -1956,7 +1961,7 @@ export async function acceptOrgInvitation(input: {
     }
   }
 
-  inv.status = "accepted";
+  inv.status = transitionInvitation(inv.status, "accept");
   inv.acceptedAt = now;
 
   const userRecord = state.users.find((u) => u.id === input.user.id);
@@ -1995,7 +2000,7 @@ export async function revokeOrgInvitation(input: {
   );
   if (!inv) throw new Error("Invitation not found.");
 
-  inv.status = "revoked";
+  inv.status = transitionInvitation(inv.status, "revoke");
   inv.revokedAt = new Date().toISOString();
   saveGraphState(state);
   return inv;
@@ -2583,7 +2588,7 @@ export async function createCardInvitation(input: {
   );
 
   if (existing) {
-    existing.status = "pending";
+    existing.status = transitionInvitation(existing.status, "reopen");
     existing.revokedAt = undefined;
     existing.invitedName = input.invitedName || existing.invitedName;
     saveGraphState(state);
@@ -2653,7 +2658,7 @@ export async function updateInvitationProgress(input: {
   }
 
   if (input.accept && inv.status === "pending") {
-    inv.status = "accepted";
+    inv.status = transitionInvitation(inv.status, "accept");
     inv.acceptedAt = new Date().toISOString();
   }
   if (input.selectedPlatform) {
@@ -2691,7 +2696,7 @@ export async function revokeCardInvitation(input: {
     throw new Error("Only the card owner can revoke access.");
   }
 
-  inv.status = "revoked";
+  inv.status = transitionInvitation(inv.status, "revoke");
   inv.activated = false;
   inv.revokedAt = new Date().toISOString();
   saveGraphState(state);
@@ -2796,10 +2801,12 @@ export async function reviewCardSuggestion(input: {
   }
 
   if (input.action === "dismiss") {
-    sug.status = "dismissed";
+    sug.status = transitionSuggestion(sug.status, "dismiss");
     saveGraphState(state);
     return { suggestion: sug };
   }
+
+  sug.status = transitionSuggestion(sug.status, "approve");
 
   const nextConcepts = [...card.concepts];
   const nextRules = [...card.rules];
@@ -2824,7 +2831,6 @@ export async function reviewCardSuggestion(input: {
     });
   }
 
-  sug.status = "approved";
   saveGraphState(state);
 
   const updatedCard = await updateCapabilityCard({

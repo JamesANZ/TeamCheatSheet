@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useReducer } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Loader2,
 } from "lucide-react";
+import { acceptableResourceReducer } from "@/lib/state/machines";
 
 interface OrgInvitePageData {
   invitation: {
@@ -49,31 +50,47 @@ export default function AcceptOrgInvitePage({
   const { status: authStatus } = useSession();
   const router = useRouter();
 
-  const [data, setData] = useState<OrgInvitePageData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [accepting, setAccepting] = useState(false);
+  const [inviteView, dispatchInviteView] = useReducer(
+    acceptableResourceReducer<OrgInvitePageData>,
+    { status: "loading" },
+  );
+  const loading = inviteView.status === "loading";
+  const data = inviteView.status === "ready" ? inviteView.data : null;
+  const error = inviteView.status === "unavailable" ? inviteView.message : null;
+  const accepting =
+    inviteView.status === "ready" && inviteView.accept === "accepting";
+  const acceptError =
+    inviteView.status === "ready" && inviteView.accept === "error"
+      ? inviteView.message
+      : null;
 
   useEffect(() => {
-    setLoading(true);
+    dispatchInviteView({ type: "load" });
     fetch(`/api/orgs/invitations/${token}`)
       .then(async (r) => {
         const json = await r.json();
         if (!r.ok) {
-          setError(json.error || "Organisation invitation unavailable.");
+          dispatchInviteView({
+            type: "unavailable",
+            message: json.error || "Organisation invitation unavailable.",
+          });
         } else {
-          setData(json);
+          dispatchInviteView({ type: "ready", data: json });
         }
-        setLoading(false);
       })
       .catch(() => {
-        setError("Could not load invitation.");
-        setLoading(false);
+        dispatchInviteView({
+          type: "unavailable",
+          message: "Could not load invitation.",
+        });
       });
   }, [token, authStatus]);
 
   const handleAccept = async () => {
-    setAccepting(true);
+    if (inviteView.status !== "ready" || inviteView.accept === "accepting") {
+      return;
+    }
+    dispatchInviteView({ type: "accept" });
     try {
       const res = await fetch(`/api/orgs/invitations/${token}`, {
         method: "POST",
@@ -83,12 +100,16 @@ export default function AcceptOrgInvitePage({
         router.refresh();
       } else {
         const err = await res.json();
-        setError(err.error || "Failed to accept invitation.");
-        setAccepting(false);
+        dispatchInviteView({
+          type: "accept-failed",
+          message: err.error || "Failed to accept invitation.",
+        });
       }
     } catch {
-      setError("Network error while joining organisation.");
-      setAccepting(false);
+      dispatchInviteView({
+        type: "accept-failed",
+        message: "Network error while joining organisation.",
+      });
     }
   };
 
@@ -189,6 +210,11 @@ export default function AcceptOrgInvitePage({
           </div>
         ) : (
           <div className="mt-6 border-t border-slate-100 pt-5">
+            {acceptError && (
+              <p className="mb-3 text-xs font-medium text-rose-700">
+                {acceptError}
+              </p>
+            )}
             <button
               type="button"
               disabled={accepting}

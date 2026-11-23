@@ -4,12 +4,13 @@
  */
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { getProviders, signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-logo";
+import { submitReducer } from "@/lib/state/machines";
 
 function GoogleLogoIcon() {
   return (
@@ -64,7 +65,19 @@ function LoginContent() {
 
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [submit, dispatchSubmit] = useReducer(
+    submitReducer,
+    urlError
+      ? {
+          status: "error",
+          message:
+            OAUTH_ERROR_LABELS[urlError] || "Sign-in failed. Please try again.",
+        }
+      : { status: "idle" },
+  );
+  const loading = submit.status === "submitting";
+  const errorMsg = submit.status === "error" ? submit.message : null;
+
   const [oauthLoading, setOauthLoading] = useState<"google" | "github" | null>(
     null,
   );
@@ -73,11 +86,6 @@ function LoginContent() {
     github: boolean;
     loaded: boolean;
   }>({ google: false, github: false, loaded: false });
-  const [errorMsg, setErrorMsg] = useState<string | null>(
-    urlError
-      ? OAUTH_ERROR_LABELS[urlError] || "Sign-in failed. Please try again."
-      : null,
-  );
 
   useEffect(() => {
     getProviders()
@@ -94,16 +102,18 @@ function LoginContent() {
   }, []);
 
   const handleOAuthSignIn = async (provider: "google" | "github") => {
-    setErrorMsg(null);
     if (configuredProviders.loaded && !configuredProviders[provider]) {
-      setErrorMsg(
-        provider === "google"
-          ? "Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your environment."
-          : "GitHub sign-in requires GITHUB_ID and GITHUB_SECRET in your environment.",
-      );
+      dispatchSubmit({
+        type: "fail",
+        message:
+          provider === "google"
+            ? "Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your environment."
+            : "GitHub sign-in requires GITHUB_ID and GITHUB_SECRET in your environment.",
+      });
       return;
     }
 
+    dispatchSubmit({ type: "succeed" });
     setOauthLoading(provider);
     const postLoginTarget = `/api/auth/post-login?next=${encodeURIComponent(callbackUrl)}`;
     await signIn(provider, { callbackUrl: postLoginTarget });
@@ -112,8 +122,8 @@ function LoginContent() {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) return;
-    setLoading(true);
-    setErrorMsg(null);
+    if (submit.status === "submitting") return;
+    dispatchSubmit({ type: "submit" });
 
     const res = await signIn("credentials", {
       email: email.trim().toLowerCase(),
@@ -122,11 +132,14 @@ function LoginContent() {
     });
 
     if (res?.error) {
-      setErrorMsg("Invalid email or password.");
-      setLoading(false);
+      dispatchSubmit({
+        type: "fail",
+        message: "Invalid email or password.",
+      });
       return;
     }
 
+    dispatchSubmit({ type: "succeed" });
     router.push(callbackUrl);
     router.refresh();
   };

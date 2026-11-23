@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -36,6 +36,7 @@ import {
   Team,
   ToolKey,
 } from "@/lib/types";
+import { orgActivityReducer } from "@/lib/state/machines";
 
 interface OrgBundleResponse {
   organization: Organization;
@@ -50,7 +51,19 @@ export default function OrgManagementPage() {
   const { status } = useSession();
   const router = useRouter();
 
-  const [loading, setLoading] = useState(true);
+  const [activity, dispatchActivity] = useReducer(orgActivityReducer, {
+    status: "loading",
+  });
+  const loading = activity.status === "loading";
+  const errorMsg = activity.status === "idle" ? activity.error : null;
+  const joiningOrg = activity.status === "busy" && activity.task === "joining";
+  const creatingOrg =
+    activity.status === "busy" && activity.task === "creating-org";
+  const creatingTeam =
+    activity.status === "busy" && activity.task === "creating-team";
+  const inviting = activity.status === "busy" && activity.task === "inviting";
+  const savingSettings =
+    activity.status === "busy" && activity.task === "saving-settings";
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
   const [bundle, setBundle] = useState<OrgBundleResponse | null>(null);
@@ -69,13 +82,11 @@ export default function OrgManagementPage() {
   const [tab, setTab] = useState<"members" | "teams" | "settings">("members");
   const [noOrgMode, setNoOrgMode] = useState<"join" | "create">("join");
   const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Join existing org inputs
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [requestOrgQuery, setRequestOrgQuery] = useState("");
-  const [joiningOrg, setJoiningOrg] = useState(false);
 
   // Create org form
   const [newOrgName, setNewOrgName] = useState("");
@@ -83,13 +94,11 @@ export default function OrgManagementPage() {
   const [newOrgDomain, setNewOrgDomain] = useState("");
   const [newOrgDomainPolicy, setNewOrgDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
-  const [creatingOrg, setCreatingOrg] = useState(false);
 
   // Create team form
   const [teamName, setTeamName] = useState("");
   const [teamDesc, setTeamDesc] = useState("");
   const [teamTools, setTeamTools] = useState<ToolKey[]>([]);
-  const [creatingTeam, setCreatingTeam] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
 
   // Invite member form
@@ -97,7 +106,6 @@ export default function OrgManagementPage() {
   const [inviteName, setInviteName] = useState("");
   const [inviteRole, setInviteRole] = useState<OrgRole>("member");
   const [inviteTeamIds, setInviteTeamIds] = useState<string[]>([]);
-  const [inviting, setInviting] = useState(false);
 
   // Settings form
   const [editOrgName, setEditOrgName] = useState("");
@@ -105,11 +113,9 @@ export default function OrgManagementPage() {
   const [editDomain, setEditDomain] = useState("");
   const [editDomainPolicy, setEditDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
-  const [savingSettings, setSavingSettings] = useState(false);
 
   const loadAll = async (targetOrgId?: string | null) => {
-    setLoading(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "reload" });
     try {
       const res = await fetch("/api/orgs");
       if (res.status === 401) {
@@ -118,7 +124,6 @@ export default function OrgManagementPage() {
       }
       const data = await res.json();
       if (!res.ok) {
-        setLoading(false);
         return;
       }
 
@@ -150,7 +155,7 @@ export default function OrgManagementPage() {
         setBundle(null);
       }
     } finally {
-      setLoading(false);
+      dispatchActivity({ type: "loaded" });
     }
   };
 
@@ -178,8 +183,7 @@ export default function OrgManagementPage() {
   const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOrgName.trim()) return;
-    setCreatingOrg(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "creating-org" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -200,7 +204,10 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not create organisation.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not create organisation.",
+        });
         return;
       }
       setNewOrgName("");
@@ -209,13 +216,12 @@ export default function OrgManagementPage() {
       await loadAll(data.organization.id);
       router.refresh();
     } finally {
-      setCreatingOrg(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
   const handleJoinDomain = async (orgId: string) => {
-    setJoiningOrg(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "joining" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -224,20 +230,22 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not join organisation.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not join organisation.",
+        });
         return;
       }
       await loadAll(data.organization.id);
       router.refresh();
     } finally {
-      setJoiningOrg(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
   const handleJoinByCode = async () => {
     if (!joinCodeInput.trim()) return;
-    setJoiningOrg(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "joining" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -249,22 +257,24 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Invalid invite code or link.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Invalid invite code or link.",
+        });
         return;
       }
       setJoinCodeInput("");
       await loadAll(data.organization.id);
       router.refresh();
     } finally {
-      setJoiningOrg(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
   const handleRequestJoin = async (overrideQuery?: string) => {
     const q = (overrideQuery ?? requestOrgQuery).trim();
     if (!q) return;
-    setJoiningOrg(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "joining" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -273,13 +283,16 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not send join request.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not send join request.",
+        });
         return;
       }
       setRequestOrgQuery("");
       await loadAll();
     } finally {
-      setJoiningOrg(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
@@ -314,8 +327,7 @@ export default function OrgManagementPage() {
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bundle || !teamName.trim()) return;
-    setCreatingTeam(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "creating-team" });
     try {
       const res = await fetch(`/api/orgs/${bundle.organization.id}/teams`, {
         method: "POST",
@@ -328,7 +340,10 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not create team.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not create team.",
+        });
         return;
       }
       setTeamName("");
@@ -336,7 +351,7 @@ export default function OrgManagementPage() {
       setTeamTools([]);
       await loadAll(bundle.organization.id);
     } finally {
-      setCreatingTeam(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
@@ -370,8 +385,7 @@ export default function OrgManagementPage() {
   const handleInviteMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bundle || !inviteEmail.includes("@")) return;
-    setInviting(true);
-    setErrorMsg(null);
+    dispatchActivity({ type: "start", task: "inviting" });
     try {
       const res = await fetch(`/api/orgs/${bundle.organization.id}/members`, {
         method: "POST",
@@ -385,7 +399,10 @@ export default function OrgManagementPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not send invitation.");
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not send invitation.",
+        });
         return;
       }
       setInviteEmail("");
@@ -393,7 +410,7 @@ export default function OrgManagementPage() {
       setInviteTeamIds([]);
       await loadAll(bundle.organization.id);
     } finally {
-      setInviting(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 
@@ -428,7 +445,7 @@ export default function OrgManagementPage() {
   const handleSaveOrgSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bundle) return;
-    setSavingSettings(true);
+    dispatchActivity({ type: "start", task: "saving-settings" });
     try {
       await fetch(`/api/orgs/${bundle.organization.id}`, {
         method: "PATCH",
@@ -442,7 +459,7 @@ export default function OrgManagementPage() {
       });
       await loadAll(bundle.organization.id);
     } finally {
-      setSavingSettings(false);
+      dispatchActivity({ type: "settle" });
     }
   };
 

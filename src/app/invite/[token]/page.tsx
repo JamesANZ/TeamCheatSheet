@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getDepartmentBadgeClasses } from "@/lib/catalog/templates-and-tools";
+import { acceptableResourceReducer } from "@/lib/state/machines";
 import {
   CardSkill,
   CardSystemPrompt,
@@ -73,23 +74,24 @@ export default function ZeroSetupInvitePage({
   const { token } = use(params);
   const { status: authStatus } = useSession();
 
-  const [data, setData] = useState<InvitePageData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [accepting, setAccepting] = useState(false);
+  const [inviteView, dispatchInvite] = useReducer(
+    acceptableResourceReducer<InvitePageData>,
+    { status: "loading" },
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const loadInvite = async () => {
-    setLoading(true);
+    dispatchInvite({ type: "load" });
     const res = await fetch(`/api/invitations/${token}`);
     const json = await res.json();
     if (!res.ok) {
-      setError(json.error || "Invitation could not be loaded.");
-      setLoading(false);
+      dispatchInvite({
+        type: "unavailable",
+        message: json.error || "Invitation could not be loaded.",
+      });
       return;
     }
-    setData(json);
-    setLoading(false);
+    dispatchInvite({ type: "ready", data: json });
   };
 
   useEffect(() => {
@@ -98,7 +100,10 @@ export default function ZeroSetupInvitePage({
   }, [token, authStatus]);
 
   const handleAcceptInvite = async () => {
-    setAccepting(true);
+    if (inviteView.status !== "ready" || inviteView.accept === "accepting") {
+      return;
+    }
+    dispatchInvite({ type: "accept" });
     try {
       const res = await fetch(`/api/invitations/${token}`, {
         method: "PATCH",
@@ -109,10 +114,16 @@ export default function ZeroSetupInvitePage({
         await loadInvite();
       } else {
         const errJson = await res.json();
-        setError(errJson.error || "Failed to accept invitation.");
+        dispatchInvite({
+          type: "accept-failed",
+          message: errJson.error || "Failed to accept invitation.",
+        });
       }
-    } finally {
-      setAccepting(false);
+    } catch {
+      dispatchInvite({
+        type: "accept-failed",
+        message: "Network error while accepting invitation.",
+      });
     }
   };
 
@@ -122,7 +133,7 @@ export default function ZeroSetupInvitePage({
     setTimeout(() => setCopiedKey(null), 1800);
   };
 
-  if (loading) {
+  if (inviteView.status === "loading") {
     return (
       <div className="mx-auto max-w-3xl px-4 py-14">
         <div className="h-56 animate-pulse rounded-2xl bg-surface-subtle" />
@@ -130,7 +141,7 @@ export default function ZeroSetupInvitePage({
     );
   }
 
-  if (error || !data) {
+  if (inviteView.status === "unavailable") {
     return (
       <div className="mx-auto max-w-xl px-4 py-16">
         <div className="attio-surface p-6 text-center">
@@ -138,7 +149,9 @@ export default function ZeroSetupInvitePage({
           <h1 className="mt-3 text-base font-semibold text-ink">
             Invitation Unavailable
           </h1>
-          <p className="mt-1 text-xs text-ink-secondary">{error}</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            {inviteView.message}
+          </p>
           <Link
             href="/"
             className="mt-4 inline-flex rounded-md bg-ink px-4 py-2 text-xs font-medium text-white"
@@ -157,7 +170,9 @@ export default function ZeroSetupInvitePage({
     personalMcpToken,
     creatorConnections,
     cardPreview,
-  } = data;
+  } = inviteView.data;
+  const accepting = inviteView.accept === "accepting";
+  const acceptError = inviteView.accept === "error" ? inviteView.message : null;
 
   const isAccepted = invitation.status === "accepted";
   const mcpUrl =
@@ -202,6 +217,12 @@ export default function ZeroSetupInvitePage({
               {cardPreview.summary}
             </p>
           </div>
+
+          {acceptError && (
+            <div className="rounded-lg border border-clay-200 bg-clay-50 px-3.5 py-2.5 text-xs font-medium text-clay-700">
+              {acceptError}
+            </div>
+          )}
 
           {/* Zero-Setup Promise */}
           <div className="rounded-xl border border-sage-200 bg-sage-50/50 p-4">

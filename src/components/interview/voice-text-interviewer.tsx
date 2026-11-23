@@ -4,10 +4,11 @@
  */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { UIMessage } from "ai";
 import { Mic, MicOff, Volume2, VolumeX, Send, Loader2 } from "lucide-react";
 import { FormattedText } from "@/components/ui/formatted-text";
+import { voiceCaptureReducer } from "@/lib/state/machines";
 
 interface BrowserSpeechRecognitionEvent {
   resultIndex: number;
@@ -46,11 +47,15 @@ export function VoiceTextInterviewer({
 }: VoiceTextInterviewerProps) {
   const [textInput, setTextInput] = useState("");
   const [interimSpeech, setInterimSpeech] = useState("");
-  const [micActive, setMicActive] = useState(false);
+  const [capture, dispatchCapture] = useReducer(voiceCaptureReducer, {
+    phase: "idle",
+    hint: null,
+  });
+  const micActive = capture.phase === "listening";
+  const transcribingClip = capture.phase === "transcribing";
+  const voiceHint = capture.hint;
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [autoSendVoice, setAutoSendVoice] = useState(false);
-  const [transcribingClip, setTranscribingClip] = useState(false);
-  const [voiceHint, setVoiceHint] = useState<string | null>(null);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const shouldKeepListeningRef = useRef(false);
@@ -148,7 +153,7 @@ export function VoiceTextInterviewer({
 
   const stopListening = useCallback(() => {
     shouldKeepListeningRef.current = false;
-    setMicActive(false);
+    dispatchCapture({ type: "stop" });
     setInterimSpeech("");
 
     if (autoSendTimerRef.current) {
@@ -182,7 +187,6 @@ export function VoiceTextInterviewer({
   }, [stopListening, stopAiSpeech]);
 
   const startListening = async () => {
-    setVoiceHint(null);
     stopAiSpeech();
 
     const SpeechRecognitionCtor =
@@ -245,10 +249,20 @@ export function VoiceTextInterviewer({
 
         recognition.onerror = (e: { error: string }) => {
           if (e.error === "not-allowed") {
-            setVoiceHint(
-              "Microphone permission was blocked. Allow mic access in your browser bar.",
-            );
-            stopListening();
+            shouldKeepListeningRef.current = false;
+            dispatchCapture({
+              type: "block",
+              hint: "Microphone permission was blocked. Allow mic access in your browser bar.",
+            });
+            if (recognitionRef.current) {
+              try {
+                recognitionRef.current.onend = null;
+                recognitionRef.current.stop();
+              } catch {
+                // Ignore stop errors
+              }
+              recognitionRef.current = null;
+            }
           }
         };
 
@@ -265,7 +279,7 @@ export function VoiceTextInterviewer({
         recognitionRef.current = recognition;
         shouldKeepListeningRef.current = true;
         recognition.start();
-        setMicActive(true);
+        dispatchCapture({ type: "listen" });
 
         if (messages.length === 0 && voiceOutputEnabled) {
           speakTextOutLoud(starterPrompt);
@@ -291,7 +305,7 @@ export function VoiceTextInterviewer({
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         if (blob.size < 500) return;
 
-        setTranscribingClip(true);
+        dispatchCapture({ type: "transcribe-start" });
         try {
           const fd = new FormData();
           fd.append("audio", blob, "voice.webm");
@@ -306,17 +320,18 @@ export function VoiceTextInterviewer({
             );
           }
         } finally {
-          setTranscribingClip(false);
+          dispatchCapture({ type: "transcribe-end" });
         }
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
-      setMicActive(true);
+      dispatchCapture({ type: "listen" });
     } catch {
-      setVoiceHint(
-        "Could not access microphone. Check browser mic permissions or continue typing below.",
-      );
+      dispatchCapture({
+        type: "block",
+        hint: "Could not access microphone. Check browser mic permissions or continue typing below.",
+      });
     }
   };
 

@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { getProviders, signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,6 +12,7 @@ import { CheckCircle2, ArrowRight, Loader2 } from "lucide-react";
 import { SIGNUP_ROLE_OPTIONS } from "@/lib/catalog/templates-and-tools";
 import { PresetRoleCategory } from "@/lib/types";
 import { BrandLogo } from "@/components/ui/brand-logo";
+import { submitReducer } from "@/lib/state/machines";
 
 function GoogleLogoIcon() {
   return (
@@ -62,7 +63,12 @@ function SignUpContent() {
   >("Engineering");
   const [customRole, setCustomRole] = useState("");
   const [jobTitle, setJobTitle] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [submit, dispatchSubmit] = useReducer(submitReducer, {
+    status: "idle",
+  });
+  const submitting = submit.status === "submitting";
+  const errorMsg = submit.status === "error" ? submit.message : null;
+
   const [oauthLoading, setOauthLoading] = useState<"google" | "github" | null>(
     null,
   );
@@ -71,7 +77,6 @@ function SignUpContent() {
     github: boolean;
     loaded: boolean;
   }>({ google: false, github: false, loaded: false });
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     getProviders()
@@ -92,15 +97,18 @@ function SignUpContent() {
     SIGNUP_ROLE_OPTIONS[0];
 
   const handleOAuthSignUp = async (provider: "google" | "github") => {
-    setErrorMsg(null);
     if (configuredProviders.loaded && !configuredProviders[provider]) {
-      setErrorMsg(
-        provider === "google"
-          ? "Google sign-up requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your environment."
-          : "GitHub sign-up requires GITHUB_ID and GITHUB_SECRET in your environment.",
-      );
+      dispatchSubmit({
+        type: "fail",
+        message:
+          provider === "google"
+            ? "Google sign-up requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your environment."
+            : "GitHub sign-up requires GITHUB_ID and GITHUB_SECRET in your environment.",
+      });
       return;
     }
+
+    dispatchSubmit({ type: "succeed" });
 
     const resolvedDept =
       selectedRoleOption === "other"
@@ -127,14 +135,17 @@ function SignUpContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
+    if (submit.status === "submitting") return;
 
     if (selectedRoleOption === "other" && !customRole.trim()) {
-      setErrorMsg("Enter your role in the 'Other' field.");
+      dispatchSubmit({
+        type: "fail",
+        message: "Enter your role in the 'Other' field.",
+      });
       return;
     }
 
-    setSubmitting(true);
+    dispatchSubmit({ type: "submit" });
     try {
       const regRes = await fetch("/api/auth/register", {
         method: "POST",
@@ -151,8 +162,10 @@ function SignUpContent() {
 
       const regData = await regRes.json();
       if (!regRes.ok) {
-        setErrorMsg(regData.error || "Could not create account.");
-        setSubmitting(false);
+        dispatchSubmit({
+          type: "fail",
+          message: regData.error || "Could not create account.",
+        });
         return;
       }
 
@@ -163,18 +176,23 @@ function SignUpContent() {
       });
 
       if (signInRes?.error) {
-        setErrorMsg("Account created. Please sign in.");
-        setSubmitting(false);
+        dispatchSubmit({
+          type: "fail",
+          message: "Account created. Please sign in.",
+        });
         return;
       }
 
+      dispatchSubmit({ type: "succeed" });
       const nextUrl = callbackUrl
         ? `/onboarding?next=${encodeURIComponent(callbackUrl)}`
         : "/onboarding";
       router.push(nextUrl);
     } catch {
-      setErrorMsg("Network error while creating account.");
-      setSubmitting(false);
+      dispatchSubmit({
+        type: "fail",
+        message: "Network error while creating account.",
+      });
     }
   };
 

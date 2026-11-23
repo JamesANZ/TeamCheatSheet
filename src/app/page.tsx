@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -28,6 +28,7 @@ import {
   OrgInvitation,
   Team,
 } from "@/lib/types";
+import { remoteDataReducer } from "@/lib/state/machines";
 
 interface OverviewResponse {
   user: {
@@ -57,8 +58,12 @@ interface OverviewResponse {
 export default function HomePage() {
   const { status } = useSession();
   const router = useRouter();
-  const [data, setData] = useState<OverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [overview, dispatchOverview] = useReducer(
+    remoteDataReducer<OverviewResponse>,
+    { status: "loading" },
+  );
+  const loading = overview.status === "loading";
+  const data = overview.status === "ready" ? overview.data : null;
   const [requestedStubIds, setRequestedStubIds] = useState<string[]>([]);
   const [teamFilter, setTeamFilter] = useState<string>("all");
 
@@ -77,10 +82,10 @@ export default function HomePage() {
           return r.json();
         })
         .then((d) => {
-          if (d) setData(d);
-          setLoading(false);
+          if (d) dispatchOverview({ type: "ready", data: d });
+          else dispatchOverview({ type: "missing" });
         })
-        .catch(() => setLoading(false));
+        .catch(() => dispatchOverview({ type: "missing" }));
     }
   }, [status, router]);
 

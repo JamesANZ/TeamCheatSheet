@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useReducer, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -31,6 +31,7 @@ import {
   ConnectionsBar,
 } from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
+import { onboardingWorkReducer } from "@/lib/state/machines";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   CardSkill,
@@ -109,11 +110,14 @@ function OnboardingContent() {
       ? requestedStep
       : 1,
   );
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [generatingCard, setGeneratingCard] = useState(false);
-  const [publishingCard, setPublishingCard] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [boot, dispatchBoot] = useReducer(onboardingWorkReducer, {
+    status: "loading",
+  });
+  const loading = boot.status === "loading";
+  const saving = boot.status === "busy" && boot.task === "saving";
+  const generatingCard = boot.status === "busy" && boot.task === "generating";
+  const publishingCard = boot.status === "busy" && boot.task === "publishing";
+  const errorMsg = boot.status === "idle" ? boot.error : null;
 
   // Step 1: Org & Teams (Join Existing vs Create New)
   const [orgMode, setOrgMode] = useState<"join" | "create">("create");
@@ -216,7 +220,7 @@ function OnboardingContent() {
         .then((data) => {
           const u = data?.user;
           if (!u) {
-            setLoading(false);
+            dispatchBoot({ type: "loaded" });
             return;
           }
           setUserName(u.name || "");
@@ -294,9 +298,9 @@ function OnboardingContent() {
             setOrgMode("join");
           }
 
-          setLoading(false);
+          dispatchBoot({ type: "loaded" });
         })
-        .catch(() => setLoading(false));
+        .catch(() => dispatchBoot({ type: "loaded" }));
     }
   }, [status, router]);
 
@@ -315,28 +319,29 @@ function OnboardingContent() {
   };
 
   const handleAcceptOrgInvite = async (token: string) => {
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       const res = await fetch(`/api/orgs/invitations/${token}`, {
         method: "POST",
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not accept organisation invitation.");
+        dispatchBoot({
+          type: "fail",
+          message: data.error || "Could not accept organisation invitation.",
+        });
         return;
       }
       await hydrateJoinedOrg(data.organization.id, data.organization.name);
       setPendingOrgInvites((prev) => prev.filter((i) => i.token !== token));
       setStep(2);
     } finally {
-      setSaving(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
   const handleJoinDomainOrg = async (orgId: string, teamId?: string) => {
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -349,20 +354,22 @@ function OnboardingContent() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not join organisation.");
+        dispatchBoot({
+          type: "fail",
+          message: data.error || "Could not join organisation.",
+        });
         return;
       }
       await hydrateJoinedOrg(data.organization.id, data.organization.name);
       setStep(2);
     } finally {
-      setSaving(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
   const handleJoinWithCodeOrLink = async () => {
     if (!inviteCodeInput.trim()) return;
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -374,22 +381,24 @@ function OnboardingContent() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Invalid invite code or link.");
+        dispatchBoot({
+          type: "fail",
+          message: data.error || "Invalid invite code or link.",
+        });
         return;
       }
       setInviteCodeInput("");
       await hydrateJoinedOrg(data.organization.id, data.organization.name);
       setStep(2);
     } finally {
-      setSaving(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
   const handleRequestOrgJoin = async (queryOverride?: string) => {
     const query = (queryOverride ?? orgSearchQuery).trim();
     if (!query) return;
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -401,7 +410,10 @@ function OnboardingContent() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not submit join request.");
+        dispatchBoot({
+          type: "fail",
+          message: data.error || "Could not submit join request.",
+        });
         return;
       }
       setMyJoinRequests((prev) => [
@@ -417,7 +429,7 @@ function OnboardingContent() {
       );
       setOrgSearchQuery("");
     } finally {
-      setSaving(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
@@ -427,11 +439,13 @@ function OnboardingContent() {
       return;
     }
     if (!newOrgName.trim()) {
-      setErrorMsg("Enter your organisation or company name to continue.");
+      dispatchBoot({
+        type: "reject",
+        message: "Enter your organisation or company name to continue.",
+      });
       return;
     }
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       const res = await fetch("/api/orgs", {
         method: "POST",
@@ -452,7 +466,10 @@ function OnboardingContent() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Failed to create organisation.");
+        dispatchBoot({
+          type: "fail",
+          message: data.error || "Failed to create organisation.",
+        });
         return;
       }
       setActiveOrgId(data.organization.id);
@@ -464,7 +481,7 @@ function OnboardingContent() {
       setSelectedTeamId(matchingTeam?.id || data.teams?.[0]?.id || "");
       setStep(2);
     } finally {
-      setSaving(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
@@ -600,21 +617,21 @@ function OnboardingContent() {
   };
 
   const handleFinishAndSkipCard = async () => {
-    setSaving(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "saving" });
     try {
       await saveProfileToServer();
       router.push(nextUrl);
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save setup.");
-      setSaving(false);
+      dispatchBoot({
+        type: "fail",
+        message: err instanceof Error ? err.message : "Failed to save setup.",
+      });
     }
   };
 
   const handleGenerateFirstCard = async () => {
-    setGeneratingCard(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "generating" });
     try {
       await saveProfileToServer();
 
@@ -663,18 +680,19 @@ function OnboardingContent() {
         visibility: "org_stub_requestable",
       });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not generate card draft.",
-      );
+      dispatchBoot({
+        type: "fail",
+        message:
+          err instanceof Error ? err.message : "Could not generate card draft.",
+      });
     } finally {
-      setGeneratingCard(false);
+      dispatchBoot({ type: "done" });
     }
   };
 
   const handlePublishFirstCard = async () => {
     if (!draftCard) return;
-    setPublishingCard(true);
-    setErrorMsg(null);
+    dispatchBoot({ type: "start", task: "publishing" });
     try {
       const res = await fetch("/api/cards", {
         method: "POST",
@@ -695,10 +713,10 @@ function OnboardingContent() {
       }
       router.push(`/cards/${data.card.id}`);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not publish card.",
-      );
-      setPublishingCard(false);
+      dispatchBoot({
+        type: "fail",
+        message: err instanceof Error ? err.message : "Could not publish card.",
+      });
     }
   };
 
@@ -1775,17 +1793,18 @@ function OnboardingContent() {
                     type="button"
                     disabled={saving || generatingCard}
                     onClick={async () => {
-                      setSaving(true);
+                      dispatchBoot({ type: "start", task: "saving" });
                       try {
                         await saveProfileToServer();
                         router.push("/cards/new?fromProfile=1");
                       } catch (err) {
-                        setErrorMsg(
-                          err instanceof Error
-                            ? err.message
-                            : "Could not save profile.",
-                        );
-                        setSaving(false);
+                        dispatchBoot({
+                          type: "fail",
+                          message:
+                            err instanceof Error
+                              ? err.message
+                              : "Could not save profile.",
+                        });
                       }
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-50"

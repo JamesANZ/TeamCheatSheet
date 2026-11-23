@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import {
   GitBranch,
   Sparkles,
@@ -15,6 +15,7 @@ import {
   Lock,
 } from "lucide-react";
 import type { AutoPopulatedGitHubBundle } from "@/lib/connectors/github";
+import { githubRetrieveReducer } from "@/lib/state/machines";
 
 interface GitHubAutoRetrieverProps {
   returnToPath: string;
@@ -42,15 +43,23 @@ export function GitHubAutoRetriever({
 
   const [tokenInput, setTokenInput] = useState("");
   const [showTokenBox, setShowTokenBox] = useState(false);
-  const [connectingToken, setConnectingToken] = useState(false);
+  const [retrieve, dispatchRetrieve] = useReducer(githubRetrieveReducer, {
+    status: "idle",
+    error: null,
+    notice: null,
+  });
+  const connectingToken =
+    retrieve.status === "busy" && retrieve.task === "connecting";
+  const retrieving =
+    retrieve.status === "busy" && retrieve.task === "retrieving";
+  const githubBusy = retrieve.status === "busy";
 
   // Pre-seed org/owner input if user typed a bare org name (without "/") into resources
   const bareOrgGuess = selectedRepos.find((r) => r && !r.includes("/")) || "";
   const [orgOrOwnerQuery, setOrgOrOwnerQuery] = useState(bareOrgGuess);
 
-  const [retrieving, setRetrieving] = useState(false);
-  const [autoFilledNotice, setAutoFilledNotice] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const autoFilledNotice = retrieve.status === "idle" ? retrieve.notice : null;
+  const errorMsg = retrieve.status === "idle" ? retrieve.error : null;
 
   const [discoveredBookmarks, setDiscoveredBookmarks] = useState<
     Array<{
@@ -65,9 +74,7 @@ export function GitHubAutoRetriever({
   const runAutoRetrieve = useCallback(
     async (queryOverride?: string) => {
       const targetQuery = (queryOverride ?? orgOrOwnerQuery).trim();
-      setRetrieving(true);
-      setErrorMsg(null);
-      setAutoFilledNotice(null);
+      dispatchRetrieve({ type: "begin", task: "retrieving" });
 
       try {
         const params = new URLSearchParams({
@@ -78,7 +85,10 @@ export function GitHubAutoRetriever({
         const res = await fetch(`/api/connectors/github?${params.toString()}`);
         const data = await res.json();
         if (!res.ok) {
-          setErrorMsg(data.error || "Failed to retrieve GitHub repositories.");
+          dispatchRetrieve({
+            type: "fail",
+            message: data.error || "Failed to retrieve GitHub repositories.",
+          });
           return;
         }
 
@@ -99,11 +109,12 @@ export function GitHubAutoRetriever({
 
         const bundle = data.autoPopulated as AutoPopulatedGitHubBundle | null;
         if (!bundle || bundle.repoBookmarks.length === 0) {
-          setErrorMsg(
-            targetQuery
+          dispatchRetrieve({
+            type: "fail",
+            message: targetQuery
               ? `No accessible repositories found for "${targetQuery}". Connect your GitHub account if the repos are private.`
               : "Connect GitHub or enter an org/username (e.g. APlusFinance) to retrieve repositories.",
-          );
+          });
           return;
         }
 
@@ -125,13 +136,15 @@ export function GitHubAutoRetriever({
 
         onUpdateTool(chosen, bundle.whatLivesHereSummary);
         onAutoPopulateProfileSections?.(bundle);
-        setAutoFilledNotice(
-          `Auto-filled ${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"}, descriptions, and context notes from GitHub.`,
-        );
+        dispatchRetrieve({
+          type: "succeed",
+          notice: `Auto-filled ${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"}, descriptions, and context notes from GitHub.`,
+        });
       } catch {
-        setErrorMsg("Network error while reaching GitHub.");
-      } finally {
-        setRetrieving(false);
+        dispatchRetrieve({
+          type: "fail",
+          message: "Network error while reaching GitHub.",
+        });
       }
     },
     [
@@ -163,8 +176,7 @@ export function GitHubAutoRetriever({
 
   const handleConnectToken = async () => {
     if (!tokenInput.trim()) return;
-    setConnectingToken(true);
-    setErrorMsg(null);
+    dispatchRetrieve({ type: "begin", task: "connecting" });
     try {
       const res = await fetch("/api/connectors/github", {
         method: "POST",
@@ -173,7 +185,10 @@ export function GitHubAutoRetriever({
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Invalid GitHub token.");
+        dispatchRetrieve({
+          type: "fail",
+          message: data.error || "Invalid GitHub token.",
+        });
         return;
       }
       setGhConnected(true);
@@ -182,8 +197,11 @@ export function GitHubAutoRetriever({
       setTokenInput("");
       setShowTokenBox(false);
       await runAutoRetrieve(orgOrOwnerQuery);
-    } finally {
-      setConnectingToken(false);
+    } catch {
+      dispatchRetrieve({
+        type: "fail",
+        message: "Network error while reaching GitHub.",
+      });
     }
   };
 
@@ -268,7 +286,7 @@ export function GitHubAutoRetriever({
           />
           <button
             type="button"
-            disabled={connectingToken || !tokenInput.trim()}
+            disabled={githubBusy || !tokenInput.trim()}
             onClick={handleConnectToken}
             className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
           >
@@ -333,7 +351,7 @@ export function GitHubAutoRetriever({
         />
         <button
           type="button"
-          disabled={retrieving || (!ghConnected && !orgOrOwnerQuery.trim())}
+          disabled={githubBusy || (!ghConnected && !orgOrOwnerQuery.trim())}
           onClick={() => runAutoRetrieve()}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700 disabled:opacity-50"
         >

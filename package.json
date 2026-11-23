@@ -7,8 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/lib/state/machines.test.ts tests/*.test.mjs",
     "db:init": "node --env-file=.env scripts/init-neo4j.mjs"
   },
   "dependencies": {

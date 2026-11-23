@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useEffect, useReducer, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -42,6 +42,7 @@ import {
   UpdateSuggestion,
   WorkAIPlatform,
 } from "@/lib/types";
+import { guardedResourceReducer } from "@/lib/state/machines";
 
 interface CardBundleResponse {
   card: CapabilityCard;
@@ -68,16 +69,24 @@ function CardDetailContent({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<"card" | "sharing" | "updates">(
     initialTab === "sharing" || initialTab === "updates" ? initialTab : "card",
   );
-  const [bundle, setBundle] = useState<CardBundleResponse | null>(null);
-  const [forbiddenStub, setForbiddenStub] = useState<{
+  type ForbiddenStub = {
     id: string;
     title: string;
     department: string;
     tagline: string;
     ownerName: string;
-  } | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  };
+  const [cardView, dispatchCardView] = useReducer(
+    guardedResourceReducer<CardBundleResponse, ForbiddenStub>,
+    { status: "loading" },
+  );
+  const loading = cardView.status === "loading";
+  const bundle = cardView.status === "ready" ? cardView.data : null;
+  const forbiddenStub = cardView.status === "denied" ? cardView.stub : null;
+  const errorMsg = cardView.status === "denied" ? cardView.message : null;
+  const requestSent =
+    cardView.status === "denied" && cardView.accessRequest === "sent";
+  const inviting = cardView.status === "ready" && cardView.invite === "sending";
 
   const [selectedPlatform, setSelectedPlatform] =
     useState<WorkAIPlatform>("claude_enterprise");
@@ -88,9 +97,7 @@ function CardDetailContent({ id }: { id: string }) {
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
-  const [inviting, setInviting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [requestSent, setRequestSent] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
 
@@ -111,7 +118,7 @@ function CardDetailContent({ id }: { id: string }) {
   };
 
   const loadCard = async () => {
-    setLoading(true);
+    dispatchCardView({ type: "load" });
     const res = await fetch(`/api/cards/${id}`);
     if (res.status === 401) {
       router.replace("/login");
@@ -125,17 +132,18 @@ function CardDetailContent({ id }: { id: string }) {
     }
 
     if (!res.ok) {
-      setErrorMsg(data.error || "Unable to view this Skill Card.");
-      setForbiddenStub(data.stub || null);
-      setLoading(false);
+      dispatchCardView({
+        type: "deny",
+        message: data.error || "Unable to view this Skill Card.",
+        stub: data.stub || null,
+      });
       return;
     }
 
-    setBundle(data);
+    dispatchCardView({ type: "ready", data });
     if (data.myInvitation?.selectedPlatform) {
       setSelectedPlatform(data.myInvitation.selectedPlatform);
     }
-    setLoading(false);
 
     fetch("/api/mcp")
       .then((r) => (r.ok ? r.json() : null))
@@ -165,7 +173,7 @@ function CardDetailContent({ id }: { id: string }) {
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bundle || !inviteEmail.includes("@")) return;
-    setInviting(true);
+    dispatchCardView({ type: "invite-start" });
     try {
       const res = await fetch("/api/invitations", {
         method: "POST",
@@ -182,7 +190,7 @@ function CardDetailContent({ id }: { id: string }) {
         await loadCard();
       }
     } finally {
-      setInviting(false);
+      dispatchCardView({ type: "invite-end" });
     }
   };
 
@@ -236,7 +244,7 @@ function CardDetailContent({ id }: { id: string }) {
                   requestType: "card_invite",
                 }),
               });
-              setRequestSent(true);
+              dispatchCardView({ type: "request-sent" });
             }}
             className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-brand-700"
           >
