@@ -156,7 +156,7 @@ export default function DemoWireframePage() {
                   Her Enterprise AI could have answered this from the codebase.
                 </h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  Jeanne (Partnerships) asks Engineering whether customer
+                  A teammate in Partnerships asks Engineering whether customer
                   deployments share one system or get isolated instances, how
                   the architecture works, and how production upgrades are
                   secured. Every part of that answer already lives in GitHub and
@@ -168,7 +168,7 @@ export default function DemoWireframePage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/inspiration-slack-question.png"
-                    alt="Slack message from Jeanne Bardin asking whether all bank smart contracts use one shared contract or separate contracts, how it works, and how upgrades are secured"
+                    alt="Slack message from a teammate asking whether all bank smart contracts use one shared contract or separate contracts, how it works, and how upgrades are secured"
                     className="w-full rounded"
                   />
                 </div>
@@ -177,7 +177,7 @@ export default function DemoWireframePage() {
               <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
                 <div className="flex items-center gap-1.5 border-b border-line bg-surface-subtle px-3.5 py-2 text-xs font-semibold text-ink">
                   <AlertCircle className="h-3.5 w-3.5 text-clay-600" />
-                  Why Jeanne still had to ask on Slack
+                  Why she still had to ask on Slack
                 </div>
                 <div className="divide-y divide-line text-xs">
                   <div className="px-3.5 py-2.5">
@@ -202,8 +202,8 @@ export default function DemoWireframePage() {
                     </p>
                   </div>
                   <div className="bg-surface-subtle/60 px-3.5 py-2 text-[11px] leading-relaxed text-ink-secondary">
-                    If Jeanne had the GitHub connector and knew which repos
-                    mattered, she wouldn&apos;t need to ask at all—her AI would
+                    With the GitHub connector enabled and a map of which repos
+                    matter, she wouldn&apos;t need to ask at all—her AI would
                     derive the answer straight from the source.
                   </div>
                 </div>
@@ -331,7 +331,7 @@ export default function DemoWireframePage() {
                 <div className="flex items-center justify-between border-b border-brand-200/70 bg-brand-50/80 px-3.5 py-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
                     <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-                    Derived by Jeanne&apos;s Enterprise Claude
+                    Derived by her Enterprise Claude
                   </span>
                   <span className="font-mono text-[10px] text-brand-700">
                     from org/core-platform
