@@ -26,8 +26,31 @@ const TEAM_ROWS = [
     team: "Engineering",
     dot: "bg-brand-500",
     connector: "GitHub",
-    bookmarks: "org/smart-contracts, org/api",
-    answers: "Contract isolation, upgrade security, webhook behavior",
+    bookmarks: "org/core-platform, docs/architecture.md",
+    answers:
+      "Tenant isolation, service architecture, API behavior, deploy security",
+  },
+  {
+    team: "Marketing",
+    dot: "bg-rose-500",
+    connector: "Notion · Drive",
+    bookmarks: "Brand & Messaging Hub, Launch Playbooks",
+    answers:
+      "Current positioning, approved customer claims, latest launch assets",
+  },
+  {
+    team: "Business Development",
+    dot: "bg-clay-500",
+    connector: "HubSpot · Slack",
+    bookmarks: "Enterprise Partner Pipeline, #partner-launches",
+    answers: "Deal stages, pricing guardrails, partner onboarding status",
+  },
+  {
+    team: "Product & Design",
+    dot: "bg-emerald-500",
+    connector: "Linear · Notion",
+    bookmarks: "Product Roadmap, Active Specs",
+    answers: "Release scope, roadmap priorities, what is live vs. planned",
   },
   {
     team: "Legal",
@@ -42,13 +65,6 @@ const TEAM_ROWS = [
     connector: "SharePoint",
     bookmarks: "Finance / Spend Policy",
     answers: "Spend approval limits, vendor intake, monthly close cutoffs",
-  },
-  {
-    team: "Sales & BD",
-    dot: "bg-clay-500",
-    connector: "HubSpot",
-    bookmarks: "Enterprise Partner Pipeline",
-    answers: "Deal stage, pricing guardrails, partner launch status",
   },
 ];
 
@@ -99,10 +115,12 @@ export default function DemoWireframePage() {
               </h1>
 
               <p className="mt-3.5 max-w-xl text-[15px] leading-relaxed text-ink-secondary">
-                Most Slack questions can already be answered accurately by your
-                coworkers&apos; own Enterprise Claude or ChatGPT. They only ask
-                you because they lack the right tool connector and don&apos;t
-                know where the live repos, docs, and context live.
+                Most cross-team Slack questions can already be answered
+                accurately by your coworkers&apos; own Enterprise Claude,
+                ChatGPT, or Copilot. They only ask you because they lack the
+                right tool connector and don&apos;t know where the live repos,
+                docs, pipelines, and context live—across Engineering, Marketing,
+                BD, Legal, and Finance.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -132,17 +150,18 @@ export default function DemoWireframePage() {
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-clay-500" />
-                  Problem
+                  Problem · Engineering example
                 </div>
                 <h2 className="mt-2 text-lg font-semibold text-ink">
-                  Her Enterprise AI could have answered this from the code.
+                  Her Enterprise AI could have answered this from the codebase.
                 </h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  Jeanne (Partnerships) asks Engineering whether banks share one
-                  smart contract or get separate ones, how it works, and how
-                  upgrades are secured. Every part of that answer lives directly
-                  in our smart contracts and could have been derived accurately
-                  by her own Enterprise Claude or ChatGPT.
+                  Jeanne (Partnerships) asks Engineering whether customer
+                  deployments share one system or get isolated instances, how
+                  the architecture works, and how production upgrades are
+                  secured. Every part of that answer already lives in GitHub and
+                  could have been derived accurately by her own Enterprise
+                  Claude or ChatGPT.
                 </p>
 
                 <div className="mt-5 overflow-hidden rounded-lg border border-[#25282E] bg-[#1A1D21] p-2">
@@ -167,8 +186,8 @@ export default function DemoWireframePage() {
                     </div>
                     <p className="mt-0.5 leading-relaxed text-ink-secondary">
                       Her Claude or ChatGPT wasn&apos;t connected to GitHub with
-                      read access, so her AI couldn&apos;t inspect the smart
-                      contracts directly.
+                      read access, so her AI couldn&apos;t inspect the codebase
+                      directly.
                     </p>
                   </div>
                   <div className="px-3.5 py-2.5">
@@ -178,15 +197,14 @@ export default function DemoWireframePage() {
                     </div>
                     <p className="mt-0.5 leading-relaxed text-ink-secondary">
                       Even with GitHub connected, she wouldn&apos;t know which
-                      repo holds the live bank contracts or which legacy code to
-                      skip.
+                      repositories hold the live production services or which
+                      legacy code to skip.
                     </p>
                   </div>
                   <div className="bg-surface-subtle/60 px-3.5 py-2 text-[11px] leading-relaxed text-ink-secondary">
-                    If Jeanne had the GitHub connector and knew where that
-                    knowledge lived, she wouldn&apos;t need to ask at all. Her
-                    AI connected to our smart contracts would give her the
-                    answer.
+                    If Jeanne had the GitHub connector and knew which repos
+                    mattered, she wouldn&apos;t need to ask at all—her AI would
+                    derive the answer straight from the source.
                   </div>
                 </div>
               </div>
@@ -197,17 +215,17 @@ export default function DemoWireframePage() {
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                  Solution
+                  Solution · Engineering Skill Card
                 </div>
                 <h2 className="mt-2 text-lg font-semibold text-ink">
                   Give her AI the GitHub connector and where to look.
                 </h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
                   Instead of typing another one-off Slack reply, send one Skill
-                  Card. It gets Jeanne connected to GitHub, points her
-                  Enterprise Claude or ChatGPT to the right smart contract repo
-                  and context, and lets her AI derive the answer from the
-                  source.
+                  Card. It gets teammates connected to GitHub, points their
+                  Enterprise Claude or ChatGPT to the active production repos
+                  and architecture context, and lets their AI derive the answer
+                  from the source.
                 </p>
 
                 {/* Crisp Attio Object Record Table */}
@@ -216,7 +234,7 @@ export default function DemoWireframePage() {
                     <div className="flex items-center gap-2">
                       <span className="h-2 w-2 rounded-xs bg-brand-600" />
                       <span className="text-xs font-semibold text-ink">
-                        Bank Smart Contracts
+                        Platform Architecture &amp; Security
                       </span>
                     </div>
                     <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
@@ -258,7 +276,7 @@ export default function DemoWireframePage() {
                       </span>
                       <span className="col-span-8 flex flex-wrap gap-1">
                         <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                          org/smart-contracts
+                          org/core-platform
                         </code>
                         <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
                           docs/architecture.md
@@ -284,13 +302,13 @@ export default function DemoWireframePage() {
                         Context
                       </span>
                       <span className="col-span-8 leading-snug text-ink-secondary">
-                        Bank vaults live in{" "}
+                        Tenant isolation lives in{" "}
                         <code className="font-mono text-[11px] text-ink">
-                          contracts/banks/
+                          services/tenancy/
                         </code>
-                        ; upgrade multisig and timelock rules live in{" "}
+                        ; production deploy approvals and rollout gates live in{" "}
                         <code className="font-mono text-[11px] text-ink">
-                          contracts/governance/
+                          infra/releases/
                         </code>
                         .
                       </span>
@@ -316,18 +334,19 @@ export default function DemoWireframePage() {
                     Derived by Jeanne&apos;s Enterprise Claude
                   </span>
                   <span className="font-mono text-[10px] text-brand-700">
-                    from org/smart-contracts
+                    from org/core-platform
                   </span>
                 </div>
                 <div className="px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">
-                  &ldquo;Each bank gets its own isolated contract deployed via{" "}
+                  &ldquo;Each enterprise customer gets its own isolated
+                  environment provisioned via{" "}
                   <code className="font-mono text-[11px] text-ink">
-                    BankVaultFactory.sol
+                    TenantProvisioner.ts
                   </code>
-                  . Contracts are upgradeable, secured by a 3-of-5 multisig and
-                  a 48-hour timelock in{" "}
+                  . Production upgrades require 2-of-3 code-owner approvals, CI
+                  verification, and staged rollout gates in{" "}
                   <code className="font-mono text-[11px] text-ink">
-                    UpgradeTimelock.sol
+                    release-policy.yaml
                   </code>
                   .&rdquo;
                 </div>
@@ -343,9 +362,9 @@ export default function DemoWireframePage() {
                 1. Connectors
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Shows teammates how to connect GitHub, Drive, HubSpot, or Notion
-                in Enterprise Claude or ChatGPT, or request read access in one
-                click.
+                Shows teammates how to connect GitHub, Notion, HubSpot, Drive,
+                or SharePoint in Enterprise Claude or ChatGPT, or request read
+                access in one click.
               </p>
             </div>
 
@@ -355,8 +374,9 @@ export default function DemoWireframePage() {
                 2. Bookmarks
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Points their AI to the exact repos, folders, and pipelines where
-                live knowledge lives, while marking retired files to ignore.
+                Points their AI to the exact repos, brand hubs, CRM pipelines,
+                and folders where live knowledge lives, while marking outdated
+                files to ignore.
               </p>
             </div>
 
@@ -366,22 +386,36 @@ export default function DemoWireframePage() {
                 3. Context
               </div>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Adds brief repo orientation, domain terms, and non-obvious
-                guardrails from the owner so coworkers&apos; AI reads the source
-                accurately.
+                Adds brief orientation, domain terms, and non-obvious guardrails
+                from the owner so coworkers&apos; AI reads the source accurately
+                across any function.
               </p>
             </div>
           </section>
 
           {/* 4. Attio Data Table: Examples Across Teams */}
           <section className="border-b border-line">
-            <div className="flex items-center justify-between border-b border-line px-6 py-3">
-              <span className="text-xs font-semibold text-ink">
-                Examples by team
-              </span>
-              <span className="text-[11px] text-ink-muted">
-                Same 3-field format across tools
-              </span>
+            <div className="border-b border-line px-6 py-5 sm:px-8">
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                Across the company
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-base font-semibold text-ink">
+                  Built for every team—Marketing, BD, Legal, Finance, and
+                  Engineering alike.
+                </h2>
+                <span className="text-[11px] text-ink-muted">
+                  Same 3-field format across tools
+                </span>
+              </div>
+              <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">
+                Engineering is just one example. Marketing shares live
+                positioning and approved claims from Notion and Drive; Business
+                Development shares partner pipelines and pricing guardrails from
+                HubSpot; Legal and Finance share approved templates and spend
+                rules.
+              </p>
             </div>
 
             <div className="overflow-x-auto">
