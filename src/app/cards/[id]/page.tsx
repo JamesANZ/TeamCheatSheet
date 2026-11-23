@@ -22,7 +22,11 @@ import {
   History,
   CheckCircle2,
   XCircle,
+  Sparkles,
+  Download,
+  Plus,
 } from "lucide-react";
+import { ConnectionDrawer } from "@/components/connectors/connection-drawer";
 import {
   TOOL_CONNECTOR_CATALOG,
   WORK_AI_PLATFORMS,
@@ -31,13 +35,20 @@ import {
   AccessRequestItem,
   CapabilityCard,
   CardInvitation,
+  CardSkill,
+  CardSystemPrompt,
   CardVersion,
+  ConnectionProviderKey,
   UpdateSuggestion,
   WorkAIPlatform,
 } from "@/lib/types";
 
 interface CardBundleResponse {
   card: CapabilityCard;
+  creatorConnections?: Record<
+    string,
+    { creatorConnected: boolean; accountLabel: string | null }
+  >;
   isOwner: boolean;
   myInvitation: CardInvitation | null;
   invitations: CardInvitation[];
@@ -80,7 +91,24 @@ function CardDetailContent({ id }: { id: string }) {
   const [inviting, setInviting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [requestSent, setRequestSent] = useState(false);
-  const [requestedConnIds, setRequestedConnIds] = useState<string[]>([]);
+  const [openDrawerProvider, setOpenDrawerProvider] =
+    useState<ConnectionProviderKey | null>(null);
+
+  const downloadSkillMarkdown = (skill: CardSkill) => {
+    const slugName =
+      skill.name
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/g, "-")
+        .replace(/^-|-$/g, "") || "skill";
+    const md = `---\nname: ${slugName}\ndescription: ${skill.description.replace(/\r?\n/g, " ")}\n---\n\n${skill.instructions}\n`;
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slugName}.SKILL.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const loadCard = async () => {
     setLoading(true);
@@ -324,32 +352,52 @@ function CardDetailContent({ id }: { id: string }) {
 
       {activeTab === "card" && (
         <div className="space-y-5">
-          {/* 1. Add to Claude / ChatGPT / Copilot + Connectors */}
+          {/* 1. Creator-Powered Connected Sources + MCP Sync */}
           <section className="attio-surface overflow-hidden">
             <div className="attio-header-strip flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="flex items-center gap-2">
                 <Plug className="h-4 w-4 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
-                  1. Connectors to Add in Your AI Stack
+                  1. Connected Sources (Configured by {card.ownerName})
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {WORK_AI_PLATFORMS.filter((p) => p.key !== "builtin").map(
-                  (p) => (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => setSelectedPlatform(p.key)}
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-                        selectedPlatform === p.key
-                          ? "border-brand-600 bg-brand-600 text-white"
-                          : "border-line bg-surface text-ink-secondary hover:bg-surface-subtle"
-                      }`}
-                    >
-                      {p.shortLabel}
-                    </button>
-                  ),
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isOwner ? (
+                  <>
+                    {(
+                      ["github", "slack", "notion", "google_drive"] as const
+                    ).map((prov) => (
+                      <button
+                        key={prov}
+                        type="button"
+                        onClick={() => setOpenDrawerProvider(prov)}
+                        className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                      >
+                        <Plus className="h-3 w-3" />
+                        {prov === "google_drive"
+                          ? "Drive"
+                          : prov.charAt(0).toUpperCase() + prov.slice(1)}
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  WORK_AI_PLATFORMS.filter((p) => p.key !== "builtin").map(
+                    (p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => setSelectedPlatform(p.key)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+                          selectedPlatform === p.key
+                            ? "border-brand-600 bg-brand-600 text-white"
+                            : "border-line bg-surface text-ink-secondary hover:bg-surface-subtle"
+                        }`}
+                      >
+                        {p.shortLabel}
+                      </button>
+                    ),
+                  )
                 )}
               </div>
             </div>
@@ -358,73 +406,54 @@ function CardDetailContent({ id }: { id: string }) {
               <div className="grid gap-3 md:grid-cols-2">
                 {card.toolConnectors.length === 0 ? (
                   <p className="text-xs text-ink-muted">
-                    No external connectors required. Everything is in the notes
-                    below.
+                    No external tool sources needed. Everything is included on
+                    this card.
                   </p>
                 ) : (
                   card.toolConnectors.map((conn) => {
-                    const steps =
-                      TOOL_CONNECTOR_CATALOG[conn.toolKey]?.platformGuides[
-                        selectedPlatform
-                      ] || [];
+                    const creatorConn = bundle.creatorConnections?.[conn.id];
+                    const isLive = Boolean(creatorConn?.creatorConnected);
                     return (
                       <div
                         key={conn.id}
                         className="rounded-xl border border-line bg-surface-subtle/60 p-4 text-xs"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-ink">
                             {conn.name}
                           </span>
-                          <span className="rounded border border-line bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-secondary">
-                            {conn.requirement}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              isLive
+                                ? "bg-sage-100 text-sage-700"
+                                : "border border-line bg-surface text-ink-secondary"
+                            }`}
+                          >
+                            {isLive ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" />
+                                Connected by {card.ownerName}
+                              </>
+                            ) : (
+                              "Included Context"
+                            )}
                           </span>
                         </div>
-                        <p className="mt-1 text-ink-secondary">
-                          {conn.whyNeeded}
-                        </p>
-                        {steps[0] && (
-                          <p className="mt-2 border-t border-line pt-2 text-[11px] text-ink-muted">
-                            {steps[0]}
-                          </p>
-                        )}
-                        {!isOwner && (
-                          <div className="mt-2 flex items-center justify-between border-t border-line pt-2 text-[11px]">
-                            <span className="text-ink-muted">
-                              Don&apos;t have {conn.name} read access yet?
-                            </span>
-                            {requestedConnIds.includes(conn.id) ? (
-                              <span className="font-semibold text-brand-700">
-                                Access requested
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await fetch("/api/access-requests", {
-                                    method: "POST",
-                                    headers: {
-                                      "Content-Type": "application/json",
-                                    },
-                                    body: JSON.stringify({
-                                      cardId: card.id,
-                                      requestType: "tool_permission",
-                                      connectorName: conn.name,
-                                      resourceName: conn.resources.join(", "),
-                                    }),
-                                  });
-                                  setRequestedConnIds((prev) => [
-                                    ...prev,
-                                    conn.id,
-                                  ]);
-                                }}
-                                className="font-semibold text-brand-700 hover:underline"
+                        {conn.resources.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {conn.resources.map((res, rIdx) => (
+                              <code
+                                key={rIdx}
+                                className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] text-brand-700"
                               >
-                                Request access from {card.ownerName} →
-                              </button>
-                            )}
+                                {res}
+                              </code>
+                            ))}
                           </div>
                         )}
+                        <p className="mt-1.5 text-ink-secondary">
+                          {conn.whyNeeded}
+                        </p>
                       </div>
                     );
                   })
@@ -435,9 +464,10 @@ function CardDetailContent({ id }: { id: string }) {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-xs">
                   <div className="text-ink-secondary">
                     <strong className="font-semibold text-ink">
-                      Sync this Skill Card into Claude / ChatGPT:
+                      Use in Claude, ChatGPT, or Cursor with zero setup:
                     </strong>{" "}
-                    Copy your MCP link or paste the card notes into a Project.
+                    Copy your single MCP URL to query all connected sources,
+                    skills, and system prompts automatically.
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -464,13 +494,166 @@ function CardDetailContent({ id }: { id: string }) {
                       ) : (
                         <Copy className="h-3.5 w-3.5" />
                       )}
-                      {copiedId === "pack" ? "Copied Notes" : "Copy Card Notes"}
+                      {copiedId === "pack" ? "Copied Pack" : "Copy Full Pack"}
                     </button>
                   </div>
                 </div>
               )}
             </div>
           </section>
+
+          {/* AI Skills & System Prompts Section */}
+          {(isOwner ||
+            (card.skills && card.skills.length > 0) ||
+            (card.systemPrompts && card.systemPrompts.length > 0)) && (
+            <section className="attio-surface overflow-hidden">
+              <div className="attio-header-strip flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-brand-600" />
+                  <h2 className="text-xs font-semibold text-ink">
+                    AI Skills &amp; System Prompts (
+                    {(card.skills?.length || 0) +
+                      (card.systemPrompts?.length || 0)}
+                    )
+                  </h2>
+                </div>
+
+                {isOwner && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDrawerProvider("claude")}
+                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Import from Claude
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenDrawerProvider("chatgpt")}
+                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Import from ChatGPT
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-5">
+                {(card.skills?.length || 0) === 0 &&
+                (card.systemPrompts?.length || 0) === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    Import your Claude Skills (SKILL.md), Claude Project
+                    instructions, or ChatGPT Custom Instructions so recipients
+                    get them automatically.
+                  </p>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {(card.skills || []).map((skill) => (
+                      <div
+                        key={skill.id}
+                        className="flex flex-col justify-between rounded-xl border border-line bg-surface-subtle/50 p-4 text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-ink">
+                              {skill.name}
+                            </span>
+                            <span className="rounded bg-brand-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-brand-700">
+                              {skill.sourceTool} skill
+                            </span>
+                          </div>
+                          <p className="mt-1 text-ink-secondary">
+                            {skill.description}
+                          </p>
+                          <pre className="mt-2.5 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
+                            {skill.instructions}
+                          </pre>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyValue(
+                                `skill-${skill.id}`,
+                                `# ${skill.name}\n${skill.description}\n\n${skill.instructions}`,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                          >
+                            {copiedId === `skill-${skill.id}` ? (
+                              <>
+                                <Check className="h-3 w-3 text-sage-600" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy Skill
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadSkillMarkdown(skill)}
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                          >
+                            <Download className="h-3 w-3" />
+                            SKILL.md
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    {(card.systemPrompts || []).map((sp: CardSystemPrompt) => (
+                      <div
+                        key={sp.id}
+                        className="flex flex-col justify-between rounded-xl border border-line bg-surface-subtle/50 p-4 text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-ink">
+                              {sp.title}
+                            </span>
+                            <span className="rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-secondary">
+                              {sp.sourceTool} prompt
+                            </span>
+                          </div>
+                          <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
+                            {sp.promptText}
+                          </pre>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyValue(`sp-${sp.id}`, sp.promptText)
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                          >
+                            {copiedId === `sp-${sp.id}` ? (
+                              <>
+                                <Check className="h-3 w-3 text-sage-600" />
+                                Copied Prompt
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy System Prompt
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* 2. Bookmarks + 3. Owner Notes side-by-side */}
           <div className="grid gap-5 lg:grid-cols-2">
@@ -764,6 +947,88 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {isOwner && (
+        <ConnectionDrawer
+          openProvider={openDrawerProvider}
+          onClose={() => setOpenDrawerProvider(null)}
+          returnToPath={`/cards/${card.id}`}
+          onImportAIItems={async ({ skills, systemPrompts, notes }) => {
+            const nextSkills = [
+              ...(card.skills || []),
+              ...skills.map((s, idx) => ({
+                id: `skill-${Date.now()}-${idx}`,
+                ...s,
+              })),
+            ];
+            const nextPrompts = [
+              ...(card.systemPrompts || []),
+              ...systemPrompts.map((p, idx) => ({
+                id: `sp-${Date.now()}-${idx}`,
+                ...p,
+              })),
+            ];
+            const nextDocs = [
+              ...(card.referenceDocs || []),
+              ...notes.map((n, idx) => ({
+                id: `doc-${Date.now()}-${idx}`,
+                title: n.title,
+                content: n.content,
+                docType: n.docType,
+                addedAt: new Date().toISOString(),
+              })),
+            ];
+            await fetch(`/api/cards/${card.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                changeSummary: `Imported ${skills.length} skill(s) and ${systemPrompts.length} system prompt(s)`,
+                patch: {
+                  skills: nextSkills,
+                  systemPrompts: nextPrompts,
+                  referenceDocs: nextDocs,
+                },
+              }),
+            });
+            await loadCard();
+          }}
+          onSelectScopedResources={async ({
+            toolKey,
+            providerName,
+            resources,
+          }) => {
+            const existingIdx = card.toolConnectors.findIndex(
+              (c) => c.toolKey === toolKey,
+            );
+            const nextConnectors = [...card.toolConnectors];
+            if (existingIdx >= 0) {
+              nextConnectors[existingIdx] = {
+                ...nextConnectors[existingIdx],
+                resources,
+              };
+            } else {
+              nextConnectors.push({
+                id: `conn-${Date.now()}`,
+                toolKey,
+                name: providerName,
+                requirement: "optional",
+                resources,
+                whyNeeded: `Live access configured by ${card.ownerName}`,
+                accessContactEmail: card.ownerEmail,
+              });
+            }
+            await fetch(`/api/cards/${card.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                changeSummary: `Updated scoped ${providerName} connection`,
+                patch: { toolConnectors: nextConnectors },
+              }),
+            });
+            await loadCard();
+          }}
+        />
       )}
     </div>
   );

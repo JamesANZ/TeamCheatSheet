@@ -48,6 +48,8 @@ export async function PATCH(req: Request) {
       askMeAbout?: string[];
       preferredTools?: UserToolPreference[];
       personalContextDocs?: ReferenceDoc[];
+      personalSkills?: import("@/lib/types").CardSkill[];
+      personalSystemPrompts?: import("@/lib/types").CardSystemPrompt[];
       onboardingCompleted?: boolean;
       activeOrgId?: string;
     };
@@ -61,6 +63,8 @@ export async function PATCH(req: Request) {
       askMeAbout: body.askMeAbout,
       preferredTools: body.preferredTools,
       personalContextDocs: body.personalContextDocs,
+      personalSkills: body.personalSkills,
+      personalSystemPrompts: body.personalSystemPrompts,
       onboardingCompleted: body.onboardingCompleted,
       activeOrgId: body.activeOrgId,
     });

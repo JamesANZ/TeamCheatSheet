@@ -13,6 +13,8 @@ import {
   CardBookmark,
   CardConcept,
   CardRule,
+  CardSkill,
+  CardSystemPrompt,
   CardToolConnector,
   Department,
   ExampleQuestion,
@@ -52,6 +54,8 @@ export async function POST(req: Request) {
     exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
     toolConnectors: Array<Omit<CardToolConnector, "id">>;
     bookmarks?: Array<Omit<CardBookmark, "id">>;
+    skills?: Array<Omit<CardSkill, "id">>;
+    systemPrompts?: Array<Omit<CardSystemPrompt, "id">>;
     referenceDocs?: Array<Omit<ReferenceDoc, "id" | "addedAt">>;
   };
 
@@ -79,6 +83,8 @@ export async function POST(req: Request) {
     exampleQuestions: body.exampleQuestions || [],
     toolConnectors: body.toolConnectors || [],
     bookmarks: body.bookmarks || [],
+    skills: body.skills || [],
+    systemPrompts: body.systemPrompts || [],
     referenceDocs: body.referenceDocs || [],
   });
 

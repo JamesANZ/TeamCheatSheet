@@ -28,10 +28,18 @@ import {
   resolveTemplateForDepartment,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
+import {
+  ConnectionDrawer,
+  ConnectionsBar,
+} from "@/components/connectors/connection-drawer";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   CardBookmark,
+  CardSkill,
+  CardSystemPrompt,
+  ConnectionProviderKey,
   Department,
+  PublicConnectionStatus,
   Team,
   ToolKey,
   UserToolPreference,
@@ -113,11 +121,22 @@ function CreateCardStudioContent() {
     Array<{
       title: string;
       content: string;
-      docType: "notes" | "policy" | "playbook" | "faq";
+      docType: "notes" | "policy" | "playbook" | "faq" | "repo_summary";
     }>
   >([]);
   const [newDocTitle, setNewDocTitle] = useState("");
   const [newDocContent, setNewDocContent] = useState("");
+
+  const [skills, setSkills] = useState<Array<Omit<CardSkill, "id">>>([]);
+  const [systemPrompts, setSystemPrompts] = useState<
+    Array<Omit<CardSystemPrompt, "id">>
+  >([]);
+  const [connectionsStatus, setConnectionsStatus] = useState<
+    PublicConnectionStatus[]
+  >([]);
+  const [personalMcpToken, setPersonalMcpToken] = useState("");
+  const [openDrawerProvider, setOpenDrawerProvider] =
+    useState<ConnectionProviderKey | null>(null);
 
   const [ghTokenInput, setGhTokenInput] = useState("");
   const [ghConnected, setGhConnected] = useState(false);
@@ -168,6 +187,36 @@ function CreateCardStudioContent() {
           if (u.department) setDepartment(u.department);
           setGhConnected(Boolean(u.githubConnected));
           setGhUsername(u.githubUsername || null);
+          if (Array.isArray(u.connectionsStatus)) {
+            setConnectionsStatus(u.connectionsStatus);
+          }
+          if (u.personalMcpToken) {
+            setPersonalMcpToken(u.personalMcpToken);
+          }
+          if (Array.isArray(u.personalSkills) && u.personalSkills.length > 0) {
+            setSkills(u.personalSkills);
+          }
+          if (
+            Array.isArray(u.personalSystemPrompts) &&
+            u.personalSystemPrompts.length > 0
+          ) {
+            setSystemPrompts(u.personalSystemPrompts);
+          }
+          if (Array.isArray(u.connectionsStatus)) {
+            setConnectionsStatus(u.connectionsStatus);
+          }
+          if (u.personalMcpToken) {
+            setPersonalMcpToken(u.personalMcpToken);
+          }
+          if (Array.isArray(u.personalSkills) && u.personalSkills.length > 0) {
+            setSkills(u.personalSkills);
+          }
+          if (
+            Array.isArray(u.personalSystemPrompts) &&
+            u.personalSystemPrompts.length > 0
+          ) {
+            setSystemPrompts(u.personalSystemPrompts);
+          }
 
           if (data.activeOrg) setActiveOrgId(data.activeOrg.id);
           if (Array.isArray(data.teams)) {
@@ -477,6 +526,8 @@ function CreateCardStudioContent() {
           orgId: activeOrgId || undefined,
           teamId: selectedTeamId || undefined,
           bookmarks: draft.bookmarks as Array<Omit<CardBookmark, "id">>,
+          skills,
+          systemPrompts,
           referenceDocs: docs,
         }),
       });
@@ -495,6 +546,8 @@ function CreateCardStudioContent() {
     messages.length > 0 ||
     bookmarks.length > 0 ||
     docs.length > 0 ||
+    skills.length > 0 ||
+    systemPrompts.length > 0 ||
     Boolean(profileSummarySeed);
 
   const starterPrompt = `Tell me (by voice, text, or both) what connectors teammates should turn on in Claude or ChatGPT, which repos or folders matter for which questions, and any quick notes they should know.`;
@@ -570,6 +623,13 @@ function CreateCardStudioContent() {
           {errorMsg}
         </div>
       )}
+
+      <ConnectionsBar
+        statuses={connectionsStatus}
+        onOpenProvider={(prov) => setOpenDrawerProvider(prov)}
+        importedSkillsCount={skills.length}
+        importedPromptsCount={systemPrompts.length}
+      />
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
@@ -1215,6 +1275,56 @@ function CreateCardStudioContent() {
           )}
         </div>
       </div>
+
+      <ConnectionDrawer
+        openProvider={openDrawerProvider}
+        onClose={() => setOpenDrawerProvider(null)}
+        returnToPath="/cards/new"
+        personalMcpToken={personalMcpToken}
+        onStatusUpdated={(next) => setConnectionsStatus(next)}
+        onImportAIItems={({
+          skills: newSkills,
+          systemPrompts: newPrompts,
+          notes,
+        }) => {
+          setSkills((prev) => [...prev, ...newSkills]);
+          setSystemPrompts((prev) => [...prev, ...newPrompts]);
+          if (notes.length > 0) {
+            setDocs((prev) => [...prev, ...notes]);
+          }
+        }}
+        onSelectScopedResources={({ toolKey, providerName, resources }) => {
+          setSelectedConnectors((prev) => {
+            const idx = prev.findIndex((c) => c.toolKey === toolKey);
+            if (idx >= 0) {
+              return prev.map((c, i) => (i === idx ? { ...c, resources } : c));
+            }
+            return [
+              ...prev,
+              {
+                toolKey,
+                name: providerName,
+                requirement: "optional",
+                resources,
+                whyNeeded: `Live access configured by card creator`,
+              },
+            ];
+          });
+          if (resources.length > 0) {
+            setBookmarks((prev) => [
+              ...prev,
+              ...resources
+                .filter((r) => !prev.some((b) => b.target === r))
+                .map((r) => ({
+                  label: r.split("/").pop() || r,
+                  target: r,
+                  toolKey,
+                  note: `${providerName} connected source`,
+                })),
+            ]);
+          }
+        }}
+      />
     </div>
   );
 }

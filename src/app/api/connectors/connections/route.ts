@@ -1,0 +1,287 @@
+/**
+ * @title Creator Connections Management API
+ * @notice Connects, verifies, lists scoped resources, and disconnects server-side creator tool accounts.
+ */
+import { NextResponse } from "next/server";
+import { getCurrentWorkUser } from "@/lib/auth/session";
+import { verifyGitHubToken } from "@/lib/connectors/github";
+import {
+  listGoogleDriveFiles,
+  refreshGoogleAccessTokenIfNeeded,
+  verifyGoogleDriveToken,
+} from "@/lib/connectors/google-drive";
+import {
+  fetchNotionWorkspaceDocs,
+  listSlackChannels,
+} from "@/lib/connectors/messaging-and-docs";
+import {
+  getUserConnectionsStatus,
+  updateUserConnection,
+} from "@/lib/neo4j/graph-repository";
+import { ConnectionProviderKey } from "@/lib/types";
+
+export interface SelectableConnectorResource {
+  id: string;
+  label: string;
+  target: string;
+  hint?: string;
+}
+
+async function listResourcesForProvider(
+  provider: ConnectionProviderKey,
+  token: string,
+  query?: string,
+): Promise<SelectableConnectorResource[]> {
+  if (provider === "github") {
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+    const res = await fetch(
+      "https://api.github.com/user/repos?sort=updated&per_page=25",
+      { headers },
+    );
+    if (!res.ok) return [];
+    const repos = (await res.json()) as Array<{
+      id: number;
+      full_name: string;
+      description?: string | null;
+      private?: boolean;
+    }>;
+    const filtered = query?.trim()
+      ? repos.filter((r) =>
+          r.full_name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+      : repos;
+    return filtered.slice(0, 20).map((r) => ({
+      id: String(r.id),
+      label: r.full_name,
+      target: r.full_name,
+      hint: r.description || (r.private ? "Private repo" : "Public repo"),
+    }));
+  }
+
+  if (provider === "slack") {
+    const res = await listSlackChannels(token);
+    if (!res.valid) return [];
+    const filtered = query?.trim()
+      ? res.channels.filter((c) =>
+          c.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+      : res.channels;
+    return filtered.slice(0, 25).map((c) => ({
+      id: c.id,
+      label: c.name.startsWith("#") ? c.name : `#${c.name}`,
+      target: c.name.startsWith("#") ? c.name : `#${c.name}`,
+      hint: "Slack channel",
+    }));
+  }
+
+  if (provider === "notion") {
+    const res = await fetchNotionWorkspaceDocs(token, query);
+    if (res.error) return [];
+    return res.bookmarks.slice(0, 20).map((b, idx) => ({
+      id: `${idx}-${b.target}`,
+      label: b.label,
+      target: b.label,
+      hint: b.note || b.target || "Notion page",
+    }));
+  }
+
+  if (provider === "google_drive") {
+    const files = await listGoogleDriveFiles(token, query);
+    return files.map((f) => ({
+      id: f.id,
+      label: f.name,
+      target: f.name,
+      hint: f.mimeType.includes("folder")
+        ? "Shared Folder"
+        : "Google Drive Doc",
+    }));
+  }
+
+  return [];
+}
+
+export async function GET(req: Request) {
+  const user = await getCurrentWorkUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const provider = searchParams.get("provider") as ConnectionProviderKey | null;
+  const listResources = searchParams.get("listResources") === "1";
+  const q = searchParams.get("q") || undefined;
+
+  let resources: SelectableConnectorResource[] = [];
+
+  if (provider && listResources) {
+    try {
+      const c = user.connections || {};
+      if (provider === "github") {
+        const tok = c.github?.accessToken || user.githubToken;
+        if (tok) resources = await listResourcesForProvider("github", tok, q);
+      } else if (provider === "slack" && c.slack?.accessToken) {
+        resources = await listResourcesForProvider(
+          "slack",
+          c.slack.accessToken,
+          q,
+        );
+      } else if (provider === "notion" && c.notion?.accessToken) {
+        resources = await listResourcesForProvider(
+          "notion",
+          c.notion.accessToken,
+          q,
+        );
+      } else if (provider === "google_drive" && c.google_drive?.accessToken) {
+        const fresh = await refreshGoogleAccessTokenIfNeeded(c.google_drive);
+        resources = await listResourcesForProvider("google_drive", fresh, q);
+      }
+    } catch {
+      resources = [];
+    }
+  }
+
+  return NextResponse.json({
+    connections: getUserConnectionsStatus(user),
+    oauthAvailable: {
+      github: Boolean(process.env.GITHUB_ID && process.env.GITHUB_SECRET),
+      google_drive: Boolean(
+        process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+      ),
+    },
+    resources,
+  });
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentWorkUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = (await req.json()) as {
+      action: "connect" | "disconnect";
+      provider: ConnectionProviderKey;
+      token?: string;
+    };
+
+    if (body.action === "disconnect") {
+      const updated = await updateUserConnection(user.id, body.provider, null);
+      return NextResponse.json({
+        connections: getUserConnectionsStatus(updated),
+      });
+    }
+
+    const rawToken = (body.token || "").trim();
+    if (!rawToken) {
+      return NextResponse.json(
+        { error: "Provide an access token or API key to connect." },
+        { status: 400 },
+      );
+    }
+
+    const now = new Date().toISOString();
+
+    if (body.provider === "github") {
+      const verified = await verifyGitHubToken(rawToken);
+      if (!verified.valid) {
+        return NextResponse.json(
+          { error: verified.error || "Invalid GitHub token." },
+          { status: 400 },
+        );
+      }
+      const updated = await updateUserConnection(user.id, "github", {
+        accessToken: rawToken,
+        username: verified.username,
+        connectedAt: now,
+      });
+      const resources = await listResourcesForProvider("github", rawToken);
+      return NextResponse.json({
+        connections: getUserConnectionsStatus(updated),
+        resources,
+      });
+    }
+
+    if (body.provider === "slack") {
+      const slackRes = await listSlackChannels(rawToken);
+      if (!slackRes.valid) {
+        return NextResponse.json(
+          { error: slackRes.error || "Invalid Slack token." },
+          { status: 400 },
+        );
+      }
+      const updated = await updateUserConnection(user.id, "slack", {
+        accessToken: rawToken,
+        teamName: slackRes.teamName || "Slack Workspace",
+        connectedAt: now,
+      });
+      return NextResponse.json({
+        connections: getUserConnectionsStatus(updated),
+        resources: slackRes.channels.slice(0, 25).map((c) => ({
+          id: c.id,
+          label: c.name.startsWith("#") ? c.name : `#${c.name}`,
+          target: c.name.startsWith("#") ? c.name : `#${c.name}`,
+          hint: "Slack channel",
+        })),
+      });
+    }
+
+    if (body.provider === "notion") {
+      const notionRes = await fetchNotionWorkspaceDocs(rawToken);
+      if (notionRes.error) {
+        return NextResponse.json({ error: notionRes.error }, { status: 400 });
+      }
+      const updated = await updateUserConnection(user.id, "notion", {
+        accessToken: rawToken,
+        workspaceName: `Notion (${notionRes.bookmarks.length} accessible pages)`,
+        connectedAt: now,
+      });
+      return NextResponse.json({
+        connections: getUserConnectionsStatus(updated),
+        resources: notionRes.bookmarks.slice(0, 20).map((b, idx) => ({
+          id: `${idx}-${b.target}`,
+          label: b.label,
+          target: b.label,
+          hint: b.note || b.target || "Notion page",
+        })),
+      });
+    }
+
+    if (body.provider === "google_drive") {
+      const { email } = await verifyGoogleDriveToken(rawToken);
+      const files = await listGoogleDriveFiles(rawToken);
+      const updated = await updateUserConnection(user.id, "google_drive", {
+        accessToken: rawToken,
+        email,
+        connectedAt: now,
+      });
+      return NextResponse.json({
+        connections: getUserConnectionsStatus(updated),
+        resources: files.map((f) => ({
+          id: f.id,
+          label: f.name,
+          target: f.name,
+          hint: f.mimeType.includes("folder")
+            ? "Shared Folder"
+            : "Google Drive Doc",
+        })),
+      });
+    }
+
+    return NextResponse.json(
+      { error: "Unsupported connection provider." },
+      { status: 400 },
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : "Could not connect tool.",
+      },
+      { status: 400 },
+    );
+  }
+}

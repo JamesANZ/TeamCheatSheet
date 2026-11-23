@@ -24,6 +24,8 @@ const toolKeysEnum = z.enum([
   "salesforce",
   "linear_jira",
   "accounting_erp",
+  "claude_ai",
+  "chatgpt_ai",
   "custom_mcp",
   "other",
 ]);

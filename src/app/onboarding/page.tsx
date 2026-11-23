@@ -26,13 +26,21 @@ import {
   SIGNUP_ROLE_OPTIONS,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
+import {
+  ConnectionDrawer,
+  ConnectionsBar,
+} from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
+  CardSkill,
+  CardSystemPrompt,
+  ConnectionProviderKey,
   DomainJoinPolicy,
   OrgInvitation,
   OrgJoinRequest,
   PresetRoleCategory,
+  PublicConnectionStatus,
   ReferenceDoc,
   Team,
   ToolKey,
@@ -165,6 +173,17 @@ function OnboardingContent() {
   const [noteContent, setNoteContent] = useState("");
   const [draftCard, setDraftCard] = useState<DraftCardPreview | null>(null);
 
+  const [personalSkills, setPersonalSkills] = useState<CardSkill[]>([]);
+  const [personalSystemPrompts, setPersonalSystemPrompts] = useState<
+    CardSystemPrompt[]
+  >([]);
+  const [connectionsStatus, setConnectionsStatus] = useState<
+    PublicConnectionStatus[]
+  >([]);
+  const [personalMcpToken, setPersonalMcpToken] = useState("");
+  const [openDrawerProvider, setOpenDrawerProvider] =
+    useState<ConnectionProviderKey | null>(null);
+
   const resolvedDepartment =
     roleChoice === "other" ? customRoleText.trim() || "Custom" : roleChoice;
 
@@ -205,6 +224,10 @@ function OnboardingContent() {
           setWhatIOwn(u.whatIOwn || "");
           setAskMeAbout(u.askMeAbout || []);
           setContextDocs(u.personalContextDocs || []);
+          setPersonalSkills(u.personalSkills || []);
+          setPersonalSystemPrompts(u.personalSystemPrompts || []);
+          setConnectionsStatus(u.connectionsStatus || []);
+          setPersonalMcpToken(u.personalMcpToken || "");
 
           const matchedPreset = SIGNUP_ROLE_OPTIONS.find(
             (opt) =>
@@ -564,6 +587,8 @@ function OnboardingContent() {
         askMeAbout,
         preferredTools,
         personalContextDocs: contextDocs,
+        personalSkills,
+        personalSystemPrompts,
         onboardingCompleted: true,
         activeOrgId: activeOrgId || undefined,
       }),
@@ -659,6 +684,8 @@ function OnboardingContent() {
           orgId: activeOrgId || undefined,
           teamId: selectedTeamId || undefined,
           department: resolvedDepartment,
+          skills: personalSkills,
+          systemPrompts: personalSystemPrompts,
           referenceDocs: contextDocs,
         }),
       });
@@ -1333,13 +1360,20 @@ function OnboardingContent() {
         <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Which tools &amp; sources do you use?
+              Which tools &amp; AI skills do you use?
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Pick your workplace tools and list key repos, folders, or channels
-              so your cards pre-fill them automatically.
+              Connect Claude, ChatGPT, or workplace tools once so teammates who
+              receive your card get immediate access.
             </p>
           </div>
+
+          <ConnectionsBar
+            statuses={connectionsStatus}
+            onOpenProvider={(prov) => setOpenDrawerProvider(prov)}
+            importedSkillsCount={personalSkills.length}
+            importedPromptsCount={personalSystemPrompts.length}
+          />
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {(Object.keys(TOOL_CONNECTOR_CATALOG) as ToolKey[])
@@ -1784,6 +1818,63 @@ function OnboardingContent() {
           </div>
         </div>
       )}
+
+      <ConnectionDrawer
+        openProvider={openDrawerProvider}
+        onClose={() => setOpenDrawerProvider(null)}
+        returnToPath="/onboarding?step=3"
+        personalMcpToken={personalMcpToken}
+        onStatusUpdated={(next) => setConnectionsStatus(next)}
+        onImportAIItems={({ skills, systemPrompts, notes }) => {
+          const now = new Date().toISOString();
+          setPersonalSkills((prev) => [
+            ...prev,
+            ...skills.map((s, idx) => ({
+              id: `skill-${Date.now()}-${idx}`,
+              ...s,
+              addedAt: now,
+            })),
+          ]);
+          setPersonalSystemPrompts((prev) => [
+            ...prev,
+            ...systemPrompts.map((p, idx) => ({
+              id: `sp-${Date.now()}-${idx}`,
+              ...p,
+              addedAt: now,
+            })),
+          ]);
+          if (notes.length > 0) {
+            setContextDocs((prev) => [
+              ...prev,
+              ...notes.map((n, idx) => ({
+                id: `doc-${Date.now()}-${idx}`,
+                title: n.title,
+                content: n.content,
+                docType: n.docType,
+                addedAt: now,
+              })),
+            ]);
+          }
+        }}
+        onSelectScopedResources={({ toolKey, providerName, resources }) => {
+          setPreferredTools((prev) => {
+            const idx = prev.findIndex((t) => t.toolKey === toolKey);
+            if (idx >= 0) {
+              return prev.map((t, i) => (i === idx ? { ...t, resources } : t));
+            }
+            return [
+              ...prev,
+              {
+                id: `tool-${Date.now()}-${toolKey}`,
+                toolKey,
+                name: providerName,
+                resources,
+                notes: `${providerName} connected source`,
+              },
+            ];
+          });
+        }}
+      />
     </div>
   );
 }

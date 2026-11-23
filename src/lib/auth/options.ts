@@ -1,7 +1,8 @@
 /**
  * @title NextAuth Configuration
- * @notice Configures verified email + password sign-in and invalidates any stale tokens for non-existent users.
+ * @notice Configures Google, GitHub, Microsoft, and Email + Password sign-in/sign-up with automatic account linking.
  */
+import { cookies } from "next/headers";
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GithubProvider from "next-auth/providers/github";
@@ -61,6 +62,11 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      authorization: {
+        params: {
+          prompt: "select_account",
+        },
+      },
     }),
   );
 }
@@ -82,6 +88,7 @@ export const authOptions: NextAuthOptions = {
   },
   pages: {
     signIn: "/login",
+    error: "/login",
   },
   callbacks: {
     async signIn({ user, account, profile }) {
@@ -91,15 +98,42 @@ export const authOptions: NextAuthOptions = {
         return true;
       }
 
+      let signupDepartment: string | undefined;
+      let signupRole: string | undefined;
+      try {
+        const cookieStore = await cookies();
+        const rawPref = cookieStore.get("tcs_signup_pref")?.value;
+        if (rawPref) {
+          const parsed = JSON.parse(decodeURIComponent(rawPref)) as {
+            department?: string;
+            jobTitle?: string;
+          };
+          if (parsed.department?.trim()) {
+            signupDepartment = parsed.department.trim();
+          }
+          if (parsed.jobTitle?.trim()) {
+            signupRole = parsed.jobTitle.trim();
+          } else if (signupDepartment) {
+            signupRole = signupDepartment;
+          }
+        }
+      } catch {
+        // Ignore missing request cookie context
+      }
+
       const ghUsername =
         account?.provider === "github" && profile && "login" in profile
           ? String(profile.login)
           : undefined;
 
+      const existing = getUserByEmail(user.email);
+
       const saved = await upsertWorkUser({
         email: user.email,
         name: user.name || undefined,
         image: user.image || undefined,
+        department: !existing ? signupDepartment : undefined,
+        role: !existing ? signupRole : undefined,
         githubToken:
           account?.provider === "github" ? account.access_token : undefined,
         githubUsername: ghUsername,
@@ -123,7 +157,6 @@ export const authOptions: NextAuthOptions = {
       if (token.email) {
         const latest = getUserByEmail(token.email);
         if (!latest) {
-          // Stale JWT cookie from a removed account: wipe identity fields
           delete token.id;
           delete token.email;
           delete token.name;
@@ -137,7 +170,8 @@ export const authOptions: NextAuthOptions = {
         token.department = latest.department;
         token.onboardingCompleted = Boolean(latest.onboardingCompleted);
         token.activeOrgId = latest.activeOrgId || null;
-        token.githubUsername = latest.githubUsername;
+        token.githubUsername =
+          latest.connections?.github?.username || latest.githubUsername;
       }
       return token;
     },
@@ -176,8 +210,11 @@ export const authOptions: NextAuthOptions = {
       session.user.department = latest.department || "Operations";
       session.user.onboardingCompleted = Boolean(latest.onboardingCompleted);
       session.user.activeOrgId = latest.activeOrgId || null;
-      session.user.githubConnected = Boolean(latest.githubToken);
-      session.user.githubUsername = latest.githubUsername || null;
+      session.user.githubConnected = Boolean(
+        latest.connections?.github?.accessToken || latest.githubToken,
+      );
+      session.user.githubUsername =
+        latest.connections?.github?.username || latest.githubUsername || null;
       return session;
     },
   },

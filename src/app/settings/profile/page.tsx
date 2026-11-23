@@ -23,10 +23,18 @@ import {
   SIGNUP_ROLE_OPTIONS,
   TOOL_CONNECTOR_CATALOG,
 } from "@/lib/catalog/templates-and-tools";
+import {
+  ConnectionDrawer,
+  ConnectionsBar,
+} from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
+  CardSkill,
+  CardSystemPrompt,
+  ConnectionProviderKey,
   PresetRoleCategory,
+  PublicConnectionStatus,
   ReferenceDoc,
   ToolKey,
   UserToolPreference,
@@ -60,6 +68,17 @@ export default function ProfileSettingsPage() {
   const [contextDocs, setContextDocs] = useState<ReferenceDoc[]>([]);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteContent, setNoteContent] = useState("");
+
+  const [personalSkills, setPersonalSkills] = useState<CardSkill[]>([]);
+  const [personalSystemPrompts, setPersonalSystemPrompts] = useState<
+    CardSystemPrompt[]
+  >([]);
+  const [connectionsStatus, setConnectionsStatus] = useState<
+    PublicConnectionStatus[]
+  >([]);
+  const [personalMcpToken, setPersonalMcpToken] = useState("");
+  const [openDrawerProvider, setOpenDrawerProvider] =
+    useState<ConnectionProviderKey | null>(null);
 
   const resolvedDepartment =
     roleChoice === "other" ? customRoleText.trim() || "Custom" : roleChoice;
@@ -95,6 +114,10 @@ export default function ProfileSettingsPage() {
             setAskMeAbout(u.askMeAbout || []);
             setPreferredTools(u.preferredTools || []);
             setContextDocs(u.personalContextDocs || []);
+            setPersonalSkills(u.personalSkills || []);
+            setPersonalSystemPrompts(u.personalSystemPrompts || []);
+            setConnectionsStatus(u.connectionsStatus || []);
+            setPersonalMcpToken(u.personalMcpToken || "");
 
             const match = SIGNUP_ROLE_OPTIONS.find(
               (opt) =>
@@ -133,6 +156,8 @@ export default function ProfileSettingsPage() {
           askMeAbout,
           preferredTools,
           personalContextDocs: contextDocs,
+          personalSkills,
+          personalSystemPrompts,
           onboardingCompleted: true,
         }),
       });
@@ -391,6 +416,13 @@ export default function ProfileSettingsPage() {
             </h2>
           </div>
 
+          <ConnectionsBar
+            statuses={connectionsStatus}
+            onOpenProvider={(prov) => setOpenDrawerProvider(prov)}
+            importedSkillsCount={personalSkills.length}
+            importedPromptsCount={personalSystemPrompts.length}
+          />
+
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(Object.keys(TOOL_CONNECTOR_CATALOG) as ToolKey[])
               .filter((k) => k !== "other")
@@ -640,6 +672,63 @@ export default function ProfileSettingsPage() {
           </button>
         </div>
       </form>
+
+      <ConnectionDrawer
+        openProvider={openDrawerProvider}
+        onClose={() => setOpenDrawerProvider(null)}
+        returnToPath="/settings/profile"
+        personalMcpToken={personalMcpToken}
+        onStatusUpdated={(next) => setConnectionsStatus(next)}
+        onImportAIItems={({ skills, systemPrompts, notes }) => {
+          const now = new Date().toISOString();
+          setPersonalSkills((prev) => [
+            ...prev,
+            ...skills.map((s, idx) => ({
+              id: `skill-${Date.now()}-${idx}`,
+              ...s,
+              addedAt: now,
+            })),
+          ]);
+          setPersonalSystemPrompts((prev) => [
+            ...prev,
+            ...systemPrompts.map((p, idx) => ({
+              id: `sp-${Date.now()}-${idx}`,
+              ...p,
+              addedAt: now,
+            })),
+          ]);
+          if (notes.length > 0) {
+            setContextDocs((prev) => [
+              ...prev,
+              ...notes.map((n, idx) => ({
+                id: `doc-${Date.now()}-${idx}`,
+                title: n.title,
+                content: n.content,
+                docType: n.docType,
+                addedAt: now,
+              })),
+            ]);
+          }
+        }}
+        onSelectScopedResources={({ toolKey, providerName, resources }) => {
+          setPreferredTools((prev) => {
+            const idx = prev.findIndex((t) => t.toolKey === toolKey);
+            if (idx >= 0) {
+              return prev.map((t, i) => (i === idx ? { ...t, resources } : t));
+            }
+            return [
+              ...prev,
+              {
+                id: `tool-${Date.now()}-${toolKey}`,
+                toolKey,
+                name: providerName,
+                resources,
+                notes: `${providerName} connected source`,
+              },
+            ];
+          });
+        }}
+      />
     </div>
   );
 }

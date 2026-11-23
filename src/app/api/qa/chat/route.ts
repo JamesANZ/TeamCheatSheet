@@ -1,6 +1,6 @@
 /**
  * @title Grounded Multi-Card Q&A Chat API
- * @notice Assembles a focused context window across active cards, checks recipient GitHub access, and streams answers.
+ * @notice Assembles card context, creator-attached AI Skills & System Prompts, and live creator-scoped tool lookups to stream answers.
  */
 import {
   convertToModelMessages,
@@ -14,19 +14,15 @@ import {
 import { z } from "zod";
 import { getFastStructuredModel, getPrimaryChatModel } from "@/lib/ai/models";
 import { getCurrentWorkUser } from "@/lib/auth/session";
-import { checkRecipientRepoPermissions } from "@/lib/connectors/github";
+import { runScopedCardConnectorsForQuestion } from "@/lib/connectors/card-live-runner";
 import {
   assembleGraphContextForQuestion,
   createCardSuggestion,
+  getAuthorizedCardsForUser,
 } from "@/lib/neo4j/graph-repository";
 
 export const maxDuration = 60;
 
-/**
- * @notice Extracts the text content of the most recent user message.
- * @param messages UI chat history array.
- * @return Latest user message text, or empty string.
- */
 function extractLatestUserText(messages: UIMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
@@ -42,11 +38,6 @@ function extractLatestUserText(messages: UIMessage[]): string {
   return "";
 }
 
-/**
- * @notice Streams a grounded plain-English answer across selected authorized Capability Cards.
- * @param req Incoming POST request containing `messages` and optional `selectedCardIds`.
- * @return Streaming UIMessage response with source citations and background suggestion capture.
- */
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -66,29 +57,17 @@ export async function POST(req: Request) {
     selectedCardIds: body.selectedCardIds,
   });
 
-  const githubConnectors = contextPacket.relevantConnectors.filter(
-    (rc) => rc.connector.toolKey === "github",
-  );
-  if (githubConnectors.length > 0 && latestQuestion) {
-    const repos = Array.from(
-      new Set(githubConnectors.flatMap((rc) => rc.connector.resources)),
-    ).slice(0, 3);
-    const ghChecks = await checkRecipientRepoPermissions({
-      repos,
-      userToken: user.githubToken,
+  const authorizedCards = getAuthorizedCardsForUser(user.email, user.id);
+  const usedIds = new Set(contextPacket.cardsUsed.map((c) => c.id));
+  const cardsToQueryLive = authorizedCards.filter((c) => usedIds.has(c.id));
+
+  if (cardsToQueryLive.length > 0 && latestQuestion) {
+    const live = await runScopedCardConnectorsForQuestion({
+      cards: cardsToQueryLive,
+      question: latestQuestion,
     });
-    contextPacket.liveGitHubFindings = ghChecks.map((check) => ({
-      repo: check.repo,
-      status: check.accessible
-        ? "verified"
-        : user.githubToken
-          ? "forbidden_or_not_found"
-          : "no_token",
-      summary: check.accessible
-        ? `${check.description || "Accessible repository"}${check.readmeSnippet ? ` | README excerpt: ${check.readmeSnippet.slice(0, 350)}` : ""}`
-        : check.reason,
-      url: check.htmlUrl,
-    }));
+    contextPacket.liveGitHubFindings = live.liveGitHubFindings;
+    contextPacket.liveConnectorFindings = live.liveConnectorFindings;
   }
 
   const cardsBlock =
@@ -100,6 +79,26 @@ export async function POST(req: Request) {
           )
           .join("\n")
       : "No authorized Capability Cards matched or active.";
+
+  const systemPromptsBlock =
+    (contextPacket.matchedSystemPrompts || []).length > 0
+      ? (contextPacket.matchedSystemPrompts || [])
+          .map(
+            (sp) =>
+              `--- [${sp.cardTitle} | ${sp.sourceTool}] ${sp.title} ---\n${sp.promptText}`,
+          )
+          .join("\n\n")
+      : "None";
+
+  const skillsBlock =
+    (contextPacket.matchedSkills || []).length > 0
+      ? (contextPacket.matchedSkills || [])
+          .map(
+            (sk) =>
+              `### Skill: ${sk.name} (${sk.cardTitle}, source: ${sk.sourceTool})\nWhen to use: ${sk.description}\nInstructions:\n${sk.instructions}`,
+          )
+          .join("\n\n")
+      : "None";
 
   const conceptsBlock = contextPacket.matchedConcepts
     .map(
@@ -122,16 +121,19 @@ export async function POST(req: Request) {
   const connectorsBlock = contextPacket.relevantConnectors
     .map(
       (rc) =>
-        `- [${rc.cardTitle}] ${rc.connector.name} (${rc.connector.requirement.toUpperCase()}): resources=[${rc.connector.resources.join(", ")}] | Setup done=${rc.userHasCompletedSetup} | Missing access=${rc.userMarkedMissingAccess}`,
+        `- [${rc.cardTitle}] ${rc.connector.name} (${rc.connector.requirement.toUpperCase()}): resources=[${rc.connector.resources.join(", ")}] | Connected by card creator=${rc.userHasCompletedSetup}`,
     )
     .join("\n");
 
-  const githubLiveBlock =
-    contextPacket.liveGitHubFindings.length > 0
-      ? contextPacket.liveGitHubFindings
-          .map((g) => `- Repo ${g.repo} [${g.status}]: ${g.summary}`)
+  const liveFindingsBlock =
+    (contextPacket.liveConnectorFindings || []).length > 0
+      ? (contextPacket.liveConnectorFindings || [])
+          .map(
+            (f) =>
+              `- [${f.cardTitle} | ${f.toolKey}] ${f.target} [${f.status}]: ${f.summary}`,
+          )
           .join("\n")
-      : "No live GitHub checks triggered.";
+      : "No live tool lookups needed or triggered.";
 
   const stubsBlock =
     contextPacket.discoverableCardStubs.length > 0
@@ -143,19 +145,25 @@ export async function POST(req: Request) {
           .join("\n")
       : "None.";
 
-  const instructions = `You are TeamCheatSheet Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using ONLY the authorized Capability Cards and permission-verified sources below.
+  const instructions = `You are TeamCheatSheet Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using the authorized Skill Cards, creator-attached AI Skills & System Prompts, and live creator-connected sources below.
 
 STYLE & REASONING RULES:
 1. Lead with a concise, direct, plain-English answer. Never use em-dashes.
-2. Follow every Card Rule / Owner Note listed below.
-3. Combine live tool findings AND the card creator's expert context:
-   - When a fact is directly confirmed by the card notes, bookmarks, or live repo/tool checks, state it directly.
-   - When the exact question is not answered word-for-word, DO NOT just punt: make a smart, educated deduction grounded in the live access available + the card owner's architectural/domain mental model, and briefly label what is confirmed vs. inferred.
-   - If the user has not connected a recommended connector yet (for example GitHub read access), tell them clearly that connecting it in Claude, ChatGPT, Copilot, or here will let AI inspect the bookmarked repos/folders directly.
-4. End with a short **"Sources & Access Used"** footer listing the Skill Card owner, bookmarks/repos checked, and any connector access that would unlock deeper live inspection.
+2. Follow every Card Rule / Owner Note AND honor any Creator System Prompts or relevant AI Skills attached to the card.
+3. Combine live creator-connected tool findings AND the card creator's expert context:
+   - Card recipients DO NOT need to set up connectors themselves: everything connected by the card creator runs automatically here.
+   - When a fact is confirmed by card notes, skills, bookmarks, or live repo/Slack/Notion/Drive lookups, state it directly.
+   - When the exact question is not answered verbatim, make a smart, grounded deduction from the card owner's domain rules and skills, clearly labeling what is verified vs. inferred.
+4. End with a short **"Sources & Skills Used"** footer listing the Skill Card owner, any Skills/System Prompts applied, and live sources checked.
 
 === AUTHORIZED CARDS IN CONTEXT ===
 ${cardsBlock}
+
+=== CREATOR SYSTEM PROMPTS ===
+${systemPromptsBlock}
+
+=== CREATOR AI SKILLS (SKILL.MD) ===
+${skillsBlock}
 
 === MATCHED TEAM CONCEPTS ===
 ${conceptsBlock || "None"}
@@ -163,14 +171,14 @@ ${conceptsBlock || "None"}
 === CARD RULES ===
 ${rulesBlock || "None"}
 
-=== APPROVED REFERENCE DOCS ===
+=== APPROVED REFERENCE DOCS & BOOKMARKS ===
 ${docsBlock || "None"}
 
-=== RECOMMENDED TOOL CONNECTORS ===
+=== SCOPED CARD CONNECTORS ===
 ${connectorsBlock || "None"}
 
-=== LIVE PERMISSION-CHECKED GITHUB LOOKUPS ===
-${githubLiveBlock}
+=== LIVE CREATOR-CONNECTED LOOKUPS (GITHUB / SLACK / NOTION / DRIVE) ===
+${liveFindingsBlock}
 
 === OTHER REQUESTABLE COMPANY CARDS (Titles Only) ===
 ${stubsBlock}`;

@@ -22,6 +22,72 @@ export type Department = PresetRoleCategory | (string & {});
 export type WorkAIPlatform =
   "claude_enterprise" | "chatgpt" | "copilot" | "builtin";
 
+export type AISourceTool = "claude" | "chatgpt" | "cursor" | "custom";
+
+export type ConnectionProviderKey =
+  "github" | "google_drive" | "slack" | "notion" | "claude" | "chatgpt";
+
+export interface CardSkill {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  sourceTool: AISourceTool;
+  addedAt?: string;
+}
+
+export interface CardSystemPrompt {
+  id: string;
+  title: string;
+  promptText: string;
+  sourceTool: AISourceTool;
+  addedAt?: string;
+}
+
+export interface UserStoredConnections {
+  github?: {
+    accessToken: string;
+    username?: string;
+    connectedAt: string;
+  };
+  google_drive?: {
+    accessToken: string;
+    refreshToken?: string;
+    email?: string;
+    connectedAt: string;
+  };
+  slack?: {
+    accessToken: string;
+    teamName?: string;
+    connectedAt: string;
+  };
+  notion?: {
+    accessToken: string;
+    workspaceName?: string;
+    connectedAt: string;
+  };
+  claude?: {
+    apiKey?: string;
+    workspaceLabel?: string;
+    importedSkillsCount?: number;
+    connectedAt: string;
+  };
+  chatgpt?: {
+    apiKey?: string;
+    workspaceLabel?: string;
+    importedItemsCount?: number;
+    connectedAt: string;
+  };
+}
+
+export interface PublicConnectionStatus {
+  provider: ConnectionProviderKey;
+  connected: boolean;
+  accountLabel?: string | null;
+  connectedAt?: string | null;
+  summary?: string | null;
+}
+
 export type ToolKey =
   | "github"
   | "google_drive"
@@ -34,6 +100,8 @@ export type ToolKey =
   | "salesforce"
   | "linear_jira"
   | "accounting_erp"
+  | "claude_ai"
+  | "chatgpt_ai"
   | "custom_mcp"
   | "other";
 
@@ -77,6 +145,9 @@ export interface WorkUser {
   askMeAbout?: string[];
   preferredTools?: UserToolPreference[];
   personalContextDocs?: ReferenceDoc[];
+  personalSkills?: CardSkill[];
+  personalSystemPrompts?: CardSystemPrompt[];
+  connections?: UserStoredConnections;
   onboardingCompleted?: boolean;
   activeOrgId?: string;
   image?: string;
@@ -267,6 +338,8 @@ export interface CapabilityCard {
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
   bookmarks?: CardBookmark[];
+  skills?: CardSkill[];
+  systemPrompts?: CardSystemPrompt[];
   referenceDocs: ReferenceDoc[];
   createdAt: string;
   updatedAt: string;
@@ -415,6 +488,29 @@ export interface GraphContextPacket {
     status: "verified" | "no_token" | "forbidden_or_not_found";
     summary: string;
     url?: string;
+  }>;
+  liveConnectorFindings?: Array<{
+    cardTitle: string;
+    toolKey: string;
+    target: string;
+    status: "verified" | "no_connection" | "unavailable";
+    summary: string;
+    url?: string;
+  }>;
+  matchedSkills?: Array<{
+    cardId: string;
+    cardTitle: string;
+    name: string;
+    description: string;
+    instructions: string;
+    sourceTool: AISourceTool;
+  }>;
+  matchedSystemPrompts?: Array<{
+    cardId: string;
+    cardTitle: string;
+    title: string;
+    promptText: string;
+    sourceTool: AISourceTool;
   }>;
   discoverableCardStubs: Array<{
     id: string;

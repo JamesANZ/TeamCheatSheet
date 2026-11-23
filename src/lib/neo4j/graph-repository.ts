@@ -13,8 +13,11 @@ import {
   CardConcept,
   CardInvitation,
   CardRule,
+  CardSkill,
+  CardSystemPrompt,
   CardToolConnector,
   CardVersion,
+  ConnectionProviderKey,
   Department,
   DomainJoinPolicy,
   ExampleQuestion,
@@ -24,10 +27,12 @@ import {
   OrgJoinRequest,
   OrgMember,
   OrgRole,
+  PublicConnectionStatus,
   ReferenceDoc,
   Team,
   ToolKey,
   UpdateSuggestion,
+  UserStoredConnections,
   UserToolPreference,
   WorkAIPlatform,
   WorkUser,
@@ -49,9 +54,11 @@ interface PersistedGraphState {
   syncedToAuraAt?: string;
 }
 
-const DATA_DIR = process.env.VERCEL
-  ? "/tmp/teamcheatsheet-data"
-  : path.join(process.cwd(), ".data");
+const DATA_DIR =
+  process.env.TCS_DATA_DIR ||
+  (process.env.VERCEL
+    ? "/tmp/teamcheatsheet-data"
+    : path.join(process.cwd(), ".data"));
 const STATE_FILE = path.join(DATA_DIR, "local-graph.json");
 
 declare global {
@@ -650,7 +657,88 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 // Users, Registration, Authentication & Personal Profile
 // ============================================================================
 
+export function getUserConnectionsStatus(
+  user: WorkUser,
+): PublicConnectionStatus[] {
+  const c = user.connections || {};
+  const ghConnected = Boolean(c.github?.accessToken || user.githubToken);
+  const ghAccount = c.github?.username || user.githubUsername || null;
+
+  return [
+    {
+      provider: "claude",
+      connected: Boolean(
+        c.claude?.apiKey || (c.claude?.importedSkillsCount ?? 0) > 0,
+      ),
+      accountLabel: c.claude?.workspaceLabel || null,
+      connectedAt: c.claude?.connectedAt || null,
+      summary: c.claude?.apiKey
+        ? `API connected${c.claude.importedSkillsCount ? ` (${c.claude.importedSkillsCount} skills)` : ""}`
+        : c.claude?.importedSkillsCount
+          ? `${c.claude.importedSkillsCount} items imported`
+          : null,
+    },
+    {
+      provider: "chatgpt",
+      connected: Boolean(
+        c.chatgpt?.apiKey || (c.chatgpt?.importedItemsCount ?? 0) > 0,
+      ),
+      accountLabel: c.chatgpt?.workspaceLabel || null,
+      connectedAt: c.chatgpt?.connectedAt || null,
+      summary: c.chatgpt?.apiKey
+        ? `API connected${c.chatgpt.importedItemsCount ? ` (${c.chatgpt.importedItemsCount} items)` : ""}`
+        : c.chatgpt?.importedItemsCount
+          ? `${c.chatgpt.importedItemsCount} items imported`
+          : null,
+    },
+    {
+      provider: "github",
+      connected: ghConnected,
+      accountLabel: ghAccount ? `@${ghAccount}` : null,
+      connectedAt: c.github?.connectedAt || null,
+      summary: ghConnected
+        ? ghAccount
+          ? `Connected as @${ghAccount}`
+          : "Token active"
+        : null,
+    },
+    {
+      provider: "google_drive",
+      connected: Boolean(c.google_drive?.accessToken),
+      accountLabel: c.google_drive?.email || null,
+      connectedAt: c.google_drive?.connectedAt || null,
+      summary: c.google_drive?.accessToken
+        ? c.google_drive.email || "Google account linked"
+        : null,
+    },
+    {
+      provider: "slack",
+      connected: Boolean(c.slack?.accessToken),
+      accountLabel: c.slack?.teamName || null,
+      connectedAt: c.slack?.connectedAt || null,
+      summary: c.slack?.accessToken
+        ? c.slack.teamName || "Workspace connected"
+        : null,
+    },
+    {
+      provider: "notion",
+      connected: Boolean(c.notion?.accessToken),
+      accountLabel: c.notion?.workspaceName || null,
+      connectedAt: c.notion?.connectedAt || null,
+      summary: c.notion?.accessToken
+        ? c.notion.workspaceName || "Workspace connected"
+        : null,
+    },
+  ];
+}
+
 export function toPublicUserProfile(user: WorkUser) {
+  const ghConnected = Boolean(
+    user.connections?.github?.accessToken || user.githubToken,
+  );
+  const ghUsername =
+    user.connections?.github?.username || user.githubUsername || null;
+
   return {
     id: user.id,
     name: user.name,
@@ -661,10 +749,13 @@ export function toPublicUserProfile(user: WorkUser) {
     askMeAbout: user.askMeAbout || [],
     preferredTools: user.preferredTools || [],
     personalContextDocs: user.personalContextDocs || [],
+    personalSkills: user.personalSkills || [],
+    personalSystemPrompts: user.personalSystemPrompts || [],
+    connectionsStatus: getUserConnectionsStatus(user),
     onboardingCompleted: Boolean(user.onboardingCompleted),
     activeOrgId: user.activeOrgId || null,
-    githubConnected: Boolean(user.githubToken),
-    githubUsername: user.githubUsername || null,
+    githubConnected: ghConnected,
+    githubUsername: ghUsername,
     personalMcpToken: user.personalMcpToken || "",
     createdAt: user.createdAt,
   };
@@ -754,12 +845,32 @@ export async function upsertWorkUser(input: {
   image?: string;
   githubToken?: string;
   githubUsername?: string;
+  googleAccessToken?: string;
+  googleRefreshToken?: string;
 }): Promise<WorkUser> {
   const state = loadGraphState();
   const normalizedEmail = input.email.trim().toLowerCase();
+  const now = new Date().toISOString();
   let user = state.users.find((u) => u.email.toLowerCase() === normalizedEmail);
 
   if (!user) {
+    const connections: UserStoredConnections = {};
+    if (input.githubToken) {
+      connections.github = {
+        accessToken: input.githubToken,
+        username: input.githubUsername,
+        connectedAt: now,
+      };
+    }
+    if (input.googleAccessToken) {
+      connections.google_drive = {
+        accessToken: input.googleAccessToken,
+        refreshToken: input.googleRefreshToken,
+        email: normalizedEmail,
+        connectedAt: now,
+      };
+    }
+
     user = {
       id: `user-${crypto.randomUUID().slice(0, 8)}`,
       email: normalizedEmail,
@@ -772,24 +883,88 @@ export async function upsertWorkUser(input: {
       askMeAbout: [],
       preferredTools: [],
       personalContextDocs: [],
+      personalSkills: [],
+      personalSystemPrompts: [],
+      connections,
       onboardingCompleted: false,
       image: input.image,
       githubToken: input.githubToken,
       githubUsername: input.githubUsername,
       personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     };
     state.users.push(user);
   } else {
-    if (input.name?.trim()) user.name = input.name.trim();
+    if (input.name?.trim() && (!user.name || user.name === "Team Member")) {
+      user.name = input.name.trim();
+    }
     if (input.role?.trim()) user.role = input.role.trim();
     if (input.department?.trim()) user.department = input.department.trim();
     if (input.image) user.image = input.image;
-    if (input.githubToken !== undefined) user.githubToken = input.githubToken;
-    if (input.githubUsername !== undefined)
+    user.connections = user.connections || {};
+
+    if (input.githubToken !== undefined) {
+      user.githubToken = input.githubToken;
+      if (input.githubToken) {
+        user.connections.github = {
+          accessToken: input.githubToken,
+          username: input.githubUsername || user.githubUsername,
+          connectedAt: now,
+        };
+      } else {
+        delete user.connections.github;
+      }
+    }
+    if (input.githubUsername !== undefined) {
       user.githubUsername = input.githubUsername;
+      if (user.connections.github && input.githubUsername) {
+        user.connections.github.username = input.githubUsername;
+      }
+    }
+    if (input.googleAccessToken) {
+      user.connections.google_drive = {
+        accessToken: input.googleAccessToken,
+        refreshToken:
+          input.googleRefreshToken ||
+          user.connections.google_drive?.refreshToken,
+        email: normalizedEmail,
+        connectedAt: now,
+      };
+    }
     if (!user.personalMcpToken) {
       user.personalMcpToken = `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`;
+    }
+  }
+
+  saveGraphState(state);
+  await syncUserToNeo4j(user);
+  return user;
+}
+
+export async function updateUserConnection<K extends ConnectionProviderKey>(
+  userId: string,
+  provider: K,
+  value: UserStoredConnections[K] | null,
+): Promise<WorkUser> {
+  const state = loadGraphState();
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) {
+    throw new Error("User account not found.");
+  }
+
+  user.connections = user.connections || {};
+  if (value === null) {
+    delete user.connections[provider];
+    if (provider === "github") {
+      user.githubToken = "";
+      user.githubUsername = "";
+    }
+  } else {
+    user.connections[provider] = value;
+    if (provider === "github" && value) {
+      const ghVal = value as NonNullable<UserStoredConnections["github"]>;
+      user.githubToken = ghVal.accessToken;
+      user.githubUsername = ghVal.username || user.githubUsername;
     }
   }
 
@@ -807,6 +982,8 @@ export async function updateUserProfile(input: {
   askMeAbout?: string[];
   preferredTools?: UserToolPreference[];
   personalContextDocs?: ReferenceDoc[];
+  personalSkills?: CardSkill[];
+  personalSystemPrompts?: CardSystemPrompt[];
   onboardingCompleted?: boolean;
   activeOrgId?: string;
 }): Promise<WorkUser> {
@@ -848,6 +1025,27 @@ export async function updateUserProfile(input: {
       content: d.content,
       docType: d.docType || "notes",
       addedAt: d.addedAt || now,
+    }));
+  }
+  if (input.personalSkills !== undefined) {
+    const now = new Date().toISOString();
+    user.personalSkills = input.personalSkills.map((s) => ({
+      id: s.id || `skill-${crypto.randomUUID().slice(0, 8)}`,
+      name: s.name.trim(),
+      description: s.description.trim(),
+      instructions: s.instructions,
+      sourceTool: s.sourceTool || "custom",
+      addedAt: s.addedAt || now,
+    }));
+  }
+  if (input.personalSystemPrompts !== undefined) {
+    const now = new Date().toISOString();
+    user.personalSystemPrompts = input.personalSystemPrompts.map((p) => ({
+      id: p.id || `sp-${crypto.randomUUID().slice(0, 8)}`,
+      title: p.title.trim(),
+      promptText: p.promptText,
+      sourceTool: p.sourceTool || "custom",
+      addedAt: p.addedAt || now,
     }));
   }
   if (input.onboardingCompleted !== undefined) {
@@ -2046,6 +2244,8 @@ export async function createCapabilityCard(input: {
   exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
   toolConnectors: Array<Omit<CardToolConnector, "id">>;
   bookmarks?: Array<Omit<CardBookmark, "id">>;
+  skills?: Array<Omit<CardSkill, "id">>;
+  systemPrompts?: Array<Omit<CardSystemPrompt, "id">>;
   referenceDocs: Array<Omit<ReferenceDoc, "id" | "addedAt">>;
 }): Promise<CapabilityCard> {
   const state = loadGraphState();
@@ -2109,6 +2309,25 @@ export async function createCapabilityCard(input: {
     note: b.note,
   }));
 
+  const skills: CardSkill[] = (input.skills || []).map((s) => ({
+    id: `skill-${crypto.randomUUID().slice(0, 8)}`,
+    name: s.name,
+    description: s.description,
+    instructions: s.instructions,
+    sourceTool: s.sourceTool || "custom",
+    addedAt: s.addedAt || now,
+  }));
+
+  const systemPrompts: CardSystemPrompt[] = (input.systemPrompts || []).map(
+    (p) => ({
+      id: `sp-${crypto.randomUUID().slice(0, 8)}`,
+      title: p.title,
+      promptText: p.promptText,
+      sourceTool: p.sourceTool || "custom",
+      addedAt: p.addedAt || now,
+    }),
+  );
+
   const referenceDocs: ReferenceDoc[] = input.referenceDocs.map((d) => ({
     id: `doc-${crypto.randomUUID().slice(0, 8)}`,
     title: d.title,
@@ -2140,6 +2359,8 @@ export async function createCapabilityCard(input: {
     exampleQuestions,
     toolConnectors,
     bookmarks,
+    skills,
+    systemPrompts,
     referenceDocs,
     createdAt: now,
     updatedAt: now,
@@ -2191,6 +2412,8 @@ export async function updateCapabilityCard(input: {
       | "exampleQuestions"
       | "toolConnectors"
       | "bookmarks"
+      | "skills"
+      | "systemPrompts"
       | "referenceDocs"
     >
   >;
@@ -2262,6 +2485,22 @@ export async function updateCapabilityCard(input: {
     card.bookmarks = input.patch.bookmarks.map((b) => ({
       ...b,
       id: b.id || `bm-${crypto.randomUUID().slice(0, 8)}`,
+    }));
+  }
+  if (input.patch.skills !== undefined) {
+    const now = new Date().toISOString();
+    card.skills = input.patch.skills.map((s) => ({
+      ...s,
+      id: s.id || `skill-${crypto.randomUUID().slice(0, 8)}`,
+      addedAt: s.addedAt || now,
+    }));
+  }
+  if (input.patch.systemPrompts !== undefined) {
+    const now = new Date().toISOString();
+    card.systemPrompts = input.patch.systemPrompts.map((p) => ({
+      ...p,
+      id: p.id || `sp-${crypto.randomUUID().slice(0, 8)}`,
+      addedAt: p.addedAt || now,
     }));
   }
   if (input.patch.referenceDocs !== undefined) {
@@ -2818,6 +3057,11 @@ export async function assembleGraphContextForQuestion(input: {
   }
 
   const touchedCardIds = new Set(matchedConcepts.map((m) => m.cardId));
+  if (touchedCardIds.size === 0) {
+    for (const c of activeCards.slice(0, 3)) {
+      touchedCardIds.add(c.id);
+    }
+  }
   const touchedConceptNames = new Set(
     matchedConcepts.map((m) => m.name.toLowerCase()),
   );
@@ -2837,13 +3081,24 @@ export async function assembleGraphContextForQuestion(input: {
   const matchedRules: GraphContextPacket["matchedRules"] = [];
   const relevantConnectors: GraphContextPacket["relevantConnectors"] = [];
   const matchedDocs: GraphContextPacket["matchedDocs"] = [];
+  const matchedSkills: NonNullable<GraphContextPacket["matchedSkills"]> = [];
+  const matchedSystemPrompts: NonNullable<
+    GraphContextPacket["matchedSystemPrompts"]
+  > = [];
 
   for (const card of activeCards) {
     if (!touchedCardIds.has(card.id)) continue;
 
+    const owner = state.users.find(
+      (u) =>
+        u.id === card.ownerId ||
+        u.email.toLowerCase() === card.ownerEmail.toLowerCase(),
+    );
+
     for (const rule of card.rules) {
       const applies =
         rule.conceptNames.length === 0 ||
+        touchedConceptNames.size === 0 ||
         rule.conceptNames.some((n) => touchedConceptNames.has(n.toLowerCase()));
       if (applies) {
         matchedRules.push({
@@ -2856,6 +3111,27 @@ export async function assembleGraphContextForQuestion(input: {
       }
     }
 
+    for (const skill of card.skills || []) {
+      matchedSkills.push({
+        cardId: card.id,
+        cardTitle: card.title,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        sourceTool: skill.sourceTool,
+      });
+    }
+
+    for (const sp of card.systemPrompts || []) {
+      matchedSystemPrompts.push({
+        cardId: card.id,
+        cardTitle: card.title,
+        title: sp.title,
+        promptText: sp.promptText,
+        sourceTool: sp.sourceTool,
+      });
+    }
+
     const inv = state.invitations.find(
       (i) =>
         i.cardId === card.id &&
@@ -2866,15 +3142,20 @@ export async function assembleGraphContextForQuestion(input: {
       card.ownerEmail.toLowerCase() === input.userEmail.toLowerCase();
 
     for (const conn of card.toolConnectors) {
+      const creatorHasLiveConnection = Boolean(
+        owner && hasCreatorLiveConnectionForTool(owner, conn.toolKey),
+      );
       relevantConnectors.push({
         cardId: card.id,
         cardTitle: card.title,
         connector: conn,
         userHasCompletedSetup:
-          isOwner || Boolean(inv?.completedConnectorIds.includes(conn.id)),
-        userMarkedMissingAccess: Boolean(
-          inv?.missingAccessConnectorIds.includes(conn.id),
-        ),
+          creatorHasLiveConnection ||
+          isOwner ||
+          Boolean(inv?.completedConnectorIds.includes(conn.id)),
+        userMarkedMissingAccess: creatorHasLiveConnection
+          ? false
+          : Boolean(inv?.missingAccessConnectorIds.includes(conn.id)),
       });
     }
 
@@ -2904,6 +3185,84 @@ export async function assembleGraphContextForQuestion(input: {
     relevantConnectors,
     matchedDocs,
     liveGitHubFindings: [],
+    liveConnectorFindings: [],
+    matchedSkills,
+    matchedSystemPrompts,
     discoverableCardStubs: overview.discoverableStubs,
   };
+}
+
+export function hasCreatorLiveConnectionForTool(
+  owner: WorkUser,
+  toolKey: ToolKey,
+): boolean {
+  const c = owner.connections || {};
+  if (toolKey === "github") {
+    return Boolean(c.github?.accessToken || owner.githubToken);
+  }
+  if (toolKey === "google_drive") {
+    return Boolean(c.google_drive?.accessToken);
+  }
+  if (toolKey === "slack") {
+    return Boolean(c.slack?.accessToken);
+  }
+  if (toolKey === "notion") {
+    return Boolean(c.notion?.accessToken);
+  }
+  if (toolKey === "claude_ai") {
+    return Boolean(
+      c.claude?.apiKey || (c.claude?.importedSkillsCount ?? 0) > 0,
+    );
+  }
+  if (toolKey === "chatgpt_ai") {
+    return Boolean(
+      c.chatgpt?.apiKey || (c.chatgpt?.importedItemsCount ?? 0) > 0,
+    );
+  }
+  return false;
+}
+
+export function getCardCreatorConnectionsSummary(card: CapabilityCard): Record<
+  string,
+  {
+    creatorConnected: boolean;
+    accountLabel: string | null;
+  }
+> {
+  const state = loadGraphState();
+  const owner = state.users.find(
+    (u) =>
+      u.id === card.ownerId ||
+      u.email.toLowerCase() === card.ownerEmail.toLowerCase(),
+  );
+  if (!owner) return {};
+
+  const statusList = getUserConnectionsStatus(owner);
+  const byProvider = new Map(statusList.map((s) => [s.provider, s]));
+
+  const mapToolToProvider = (
+    toolKey: ToolKey,
+  ): ConnectionProviderKey | null => {
+    if (toolKey === "github") return "github";
+    if (toolKey === "google_drive") return "google_drive";
+    if (toolKey === "slack") return "slack";
+    if (toolKey === "notion") return "notion";
+    if (toolKey === "claude_ai") return "claude";
+    if (toolKey === "chatgpt_ai") return "chatgpt";
+    return null;
+  };
+
+  const out: Record<
+    string,
+    { creatorConnected: boolean; accountLabel: string | null }
+  > = {};
+  for (const conn of card.toolConnectors || []) {
+    const prov = mapToolToProvider(conn.toolKey);
+    const st = prov ? byProvider.get(prov) : undefined;
+    out[conn.id] = {
+      creatorConnected: Boolean(st?.connected),
+      accountLabel: st?.accountLabel || null,
+    };
+  }
+  return out;
 }

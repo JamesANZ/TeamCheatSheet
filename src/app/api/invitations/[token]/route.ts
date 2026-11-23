@@ -1,21 +1,16 @@
 /**
- * @title Invitation Token & Setup Checklist API
- * @notice Verifies recipient identity against private invite tokens and saves checklist progress.
+ * @title Invitation Token & Instant Card Activation API
+ * @notice Verifies recipient identity against private invite tokens and activates creator-configured cards in one click.
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
+  getCardCreatorConnectionsSummary,
   getInvitationByToken,
   updateInvitationProgress,
 } from "@/lib/neo4j/graph-repository";
 import { WorkAIPlatform } from "@/lib/types";
 
-/**
- * @notice Fetches invitation metadata, withholding sensitive connector details until email identity matches.
- * @param _req Incoming GET request.
- * @param context Route params containing invitation `token`.
- * @return Invitation state and identity-scoped card preview.
- */
 export async function GET(
   _req: Request,
   context: { params: Promise<{ token: string }> },
@@ -64,8 +59,9 @@ export async function GET(
     signedInEmail: user?.email || null,
     emailMatches,
     personalMcpToken: emailMatches ? user?.personalMcpToken : null,
-    githubConnected: emailMatches ? Boolean(user?.githubToken) : false,
-    githubUsername: emailMatches ? user?.githubUsername || null : null,
+    creatorConnections: emailMatches
+      ? getCardCreatorConnectionsSummary(card)
+      : {},
     cardPreview: {
       id: card.id,
       title: card.title,
@@ -76,6 +72,10 @@ export async function GET(
       ownerEmail: card.ownerEmail,
       ownerRole: card.ownerRole,
       toolConnectors: emailMatches ? card.toolConnectors : [],
+      skillsCount: (card.skills || []).length,
+      systemPromptsCount: (card.systemPrompts || []).length,
+      skills: emailMatches ? card.skills || [] : [],
+      systemPrompts: emailMatches ? card.systemPrompts || [] : [],
       exampleQuestions: emailMatches
         ? card.exampleQuestions
         : card.exampleQuestions.slice(0, 2).map((q) => ({
@@ -89,12 +89,6 @@ export async function GET(
   });
 }
 
-/**
- * @notice Accepts an invitation or updates recipient tool-connector checklist progress.
- * @param req Incoming PATCH request with checklist fields.
- * @param context Route params containing invitation `token`.
- * @return Updated `CardInvitation` JSON response.
- */
 export async function PATCH(
   req: Request,
   context: { params: Promise<{ token: string }> },
@@ -123,6 +117,7 @@ export async function PATCH(
       tokenOrId: token,
       userEmail: user.email,
       ...body,
+      activated: body.accept ? true : body.activated,
     });
     return NextResponse.json({ invitation: updated });
   } catch (err) {

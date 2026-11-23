@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   getCardAccessForUser,
+  getCardCreatorConnectionsSummary,
   getCardDetailsBundle,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
@@ -70,6 +71,7 @@ export async function GET(
 
   return NextResponse.json({
     card: bundle.card,
+    creatorConnections: getCardCreatorConnectionsSummary(bundle.card),
     isOwner: access.isOwner,
     myInvitation: access.invitation || null,
     invitations: access.isOwner ? bundle.invitations : [],
@@ -111,6 +113,8 @@ export async function PATCH(
         | "exampleQuestions"
         | "toolConnectors"
         | "bookmarks"
+        | "skills"
+        | "systemPrompts"
         | "referenceDocs"
       >
     >;

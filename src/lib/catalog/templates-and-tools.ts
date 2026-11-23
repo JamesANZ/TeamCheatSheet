@@ -562,6 +562,70 @@ export const TOOL_CONNECTOR_CATALOG: Record<ToolKey, ToolCatalogItem> = {
       ],
     },
   },
+  claude_ai: {
+    key: "claude_ai",
+    name: "Claude (Skills & Projects)",
+    category: "AI Tools & Skills",
+    shortDescription:
+      "Import Custom Agent Skills (SKILL.md), Project instructions, and CLAUDE.md workflows so card recipients inherit them automatically.",
+    typicalDepartments: [
+      "Engineering",
+      "Product & Design",
+      "Legal",
+      "Marketing",
+      "Operations",
+      "Executive",
+    ],
+    resourceLabel: "Imported Skills or Claude Projects",
+    resourcePlaceholder: "e.g. code-review-skill, Legal Redline Project",
+    supportsLiveDiscoveryInV1: true,
+    platformGuides: {
+      claude_enterprise: [
+        "Attached Claude Skills and System Prompts are automatically served via this card's MCP link or downloadable as SKILL.md.",
+      ],
+      chatgpt: [
+        "Attached Claude Skills and System Prompts are automatically included when querying this card.",
+      ],
+      copilot: [
+        "Attached Claude Skills and System Prompts are included in this card's context.",
+      ],
+      builtin: [
+        "All imported Claude Skills and System Prompts run automatically in Built-in Q&A with zero recipient setup.",
+      ],
+    },
+  },
+  chatgpt_ai: {
+    key: "chatgpt_ai",
+    name: "ChatGPT (Instructions & Prompts)",
+    category: "AI Tools & Skills",
+    shortDescription:
+      "Import Custom Instructions, GPT workflows, OpenAI knowledge files, and exported prompt patterns onto your card.",
+    typicalDepartments: [
+      "Business Development",
+      "Marketing",
+      "Product & Design",
+      "Operations",
+      "Accounting & Finance",
+      "Executive",
+    ],
+    resourceLabel: "Imported Instructions, GPTs, or Files",
+    resourcePlaceholder: "e.g. Deal Desk Instructions, Brand Voice Prompt",
+    supportsLiveDiscoveryInV1: true,
+    platformGuides: {
+      claude_enterprise: [
+        "Imported ChatGPT instructions and prompt workflows are automatically available via MCP.",
+      ],
+      chatgpt: [
+        "Imported ChatGPT instructions and prompt workflows are ready to copy or invoke via MCP.",
+      ],
+      copilot: [
+        "Imported ChatGPT instructions are included in this card's context.",
+      ],
+      builtin: [
+        "All imported ChatGPT instructions and prompt workflows run automatically in Built-in Q&A.",
+      ],
+    },
+  },
   custom_mcp: {
     key: "custom_mcp",
     name: "Internal API / Custom MCP",
