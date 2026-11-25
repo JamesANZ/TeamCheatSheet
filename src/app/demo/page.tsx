@@ -1,6 +1,7 @@
 /**
  * @title Product Walkthrough Page
- * @notice Direct, plain-English overview built on an Attio-style 1px architectural grid.
+ * @notice Minimal, premium walkthrough: one story told with generous whitespace,
+ *         soft floating surfaces, and gentle load-in motion.
  */
 "use client";
 
@@ -11,13 +12,11 @@ import {
   Plug,
   Bookmark,
   FileText,
-  Users,
   GitBranch,
   User,
   Ban,
   Share2,
   Sparkles,
-  AlertCircle,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/brand-logo";
 
@@ -32,7 +31,7 @@ const TEAM_ROWS = [
   },
   {
     team: "Marketing",
-    dot: "bg-rose-500",
+    dot: "bg-rose-400",
     connector: "Notion · Drive",
     bookmarks: "Brand & Messaging Hub, Launch Playbooks",
     answers:
@@ -47,49 +46,52 @@ const TEAM_ROWS = [
   },
   {
     team: "Product & Design",
-    dot: "bg-emerald-500",
+    dot: "bg-emerald-400",
     connector: "Linear · Notion",
     bookmarks: "Product Roadmap, Active Specs",
     answers: "Release scope, roadmap priorities, what is live vs. planned",
   },
   {
     team: "Legal",
-    dot: "bg-amber-500",
+    dot: "bg-amber-400",
     connector: "Google Drive",
     bookmarks: "Legal / Standard Templates",
     answers: "Standard NDA and MSA terms, clauses needing Counsel review",
   },
   {
     team: "Finance",
-    dot: "bg-sky-500",
+    dot: "bg-sky-400",
     connector: "SharePoint",
     bookmarks: "Finance / Spend Policy",
     answers: "Spend approval limits, vendor intake, monthly close cutoffs",
   },
 ];
 
-export default function DemoWireframePage() {
+const FLOAT_CARD =
+  "rounded-2xl bg-surface ring-1 ring-black/[0.05] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_16px_40px_-16px_rgba(16,24,40,0.12)]";
+
+export default function DemoPage() {
   const { data: session } = useSession();
   const signedIn = Boolean(session?.user?.id && session?.user?.email);
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {!signedIn && (
-        <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm">
-          <div className="mx-auto flex h-12 max-w-5xl items-center justify-between px-4 sm:px-6">
+        <header className="sticky top-0 z-40 border-b border-black/[0.04] bg-canvas/80 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5 sm:px-8">
             <Link href="/login" className="flex items-center">
               <BrandLogo size="sm" />
             </Link>
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-1 text-[13px]">
               <Link
                 href="/login"
-                className="rounded-md px-2.5 py-1.5 font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                className="rounded-full px-3.5 py-1.5 font-medium text-ink-secondary transition hover:text-ink"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex items-center gap-1 rounded-md bg-ink px-3 py-1.5 font-medium text-white hover:opacity-90"
+                className="rounded-full bg-ink px-4 py-1.5 font-medium text-white transition hover:bg-ink/85"
               >
                 Start free
               </Link>
@@ -98,403 +100,384 @@ export default function DemoWireframePage() {
         </header>
       )}
 
-      {/* Continuous 1px Attio Architectural Grid */}
-      <div className="mx-auto max-w-5xl px-4 sm:px-6">
-        <div className="border-x border-line bg-surface">
-          {/* 1. Hero */}
-          <section className="border-b border-line px-6 py-12 sm:px-10 sm:py-16">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 rounded border border-line bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                Skill Cards for Enterprise Claude, ChatGPT &amp; Copilot
-              </div>
+      {/* 1. Hero */}
+      <section className="relative overflow-hidden">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[480px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(20,136,126,0.07),transparent_70%)]"
+        />
+        <div className="relative mx-auto max-w-3xl px-5 pt-24 pb-20 text-center sm:pt-32 sm:pb-28">
+          <div
+            className="demo-rise inline-flex items-center gap-2 rounded-full bg-brand-50 px-3.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100"
+            style={{ animationDelay: "0ms" }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            Skill Cards for Enterprise Claude, ChatGPT &amp; Copilot
+          </div>
 
-              <h1 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-[40px] sm:leading-[1.12]">
-                Connect coworkers&apos; AI to where your team&apos;s knowledge
-                actually lives.
-              </h1>
+          <h1
+            className="demo-rise mt-6 text-4xl font-semibold tracking-[-0.04em] text-ink sm:text-6xl sm:leading-[1.06]"
+            style={{ animationDelay: "80ms" }}
+          >
+            Connect coworkers&apos; AI to where your team&apos;s knowledge{" "}
+            <span className="text-brand-600">actually lives.</span>
+          </h1>
 
-              <p className="mt-3.5 max-w-xl text-[15px] leading-relaxed text-ink-secondary">
-                Most cross-team Slack questions can already be answered
-                accurately by your coworkers&apos; own Enterprise Claude,
-                ChatGPT, or Copilot. They only ask you because they lack the
-                right tool connector and don&apos;t know where the live repos,
-                docs, pipelines, and context live—across Engineering, Marketing,
-                BD, Legal, and Finance.
-              </p>
+          <p
+            className="demo-rise mx-auto mt-6 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg"
+            style={{ animationDelay: "160ms" }}
+          >
+            Most cross-team questions can already be answered by a
+            coworker&apos;s own Enterprise AI. They ask you because they lack
+            the right connector and don&apos;t know where the live repos, docs,
+            and context live.
+          </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                <Link
-                  href={signedIn ? "/cards/new" : "/signup"}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-3.5 text-[13px] font-medium text-white transition hover:opacity-90"
-                >
-                  {signedIn ? "New Skill Card" : "Create a Skill Card"}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-                {!signedIn && (
-                  <Link
-                    href="/login"
-                    className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-3.5 text-[13px] font-medium text-ink transition hover:bg-surface-subtle"
-                  >
-                    Sign in
-                  </Link>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* 2. Side-by-Side Problem vs. Solution */}
-          <section className="grid divide-y divide-line border-b border-line lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-            {/* Left: Problem */}
-            <div className="flex flex-col justify-between p-6 sm:p-8">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                  <span className="h-1.5 w-1.5 rounded-full bg-clay-500" />
-                  Problem · Engineering example
-                </div>
-                <h2 className="mt-2 text-lg font-semibold text-ink">
-                  Her Enterprise AI could have answered this from the codebase.
-                </h2>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  A teammate in Partnerships asks Engineering whether customer
-                  deployments share one system or get isolated instances, how
-                  the architecture works, and how production upgrades are
-                  secured. Every part of that answer already lives in GitHub and
-                  could have been derived accurately by her own Enterprise
-                  Claude or ChatGPT.
-                </p>
-
-                <div className="mt-5 overflow-hidden rounded-lg border border-[#25282E] bg-[#1A1D21] p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/inspiration-slack-question.png"
-                    alt="Slack message from a teammate asking whether all bank smart contracts use one shared contract or separate contracts, how it works, and how upgrades are secured"
-                    className="w-full rounded"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
-                <div className="flex items-center gap-1.5 border-b border-line bg-surface-subtle px-3.5 py-2 text-xs font-semibold text-ink">
-                  <AlertCircle className="h-3.5 w-3.5 text-clay-600" />
-                  Why she still had to ask on Slack
-                </div>
-                <div className="divide-y divide-line text-xs">
-                  <div className="px-3.5 py-2.5">
-                    <div className="font-medium text-ink">
-                      1. No GitHub connector enabled
-                    </div>
-                    <p className="mt-0.5 leading-relaxed text-ink-secondary">
-                      Her Claude or ChatGPT wasn&apos;t connected to GitHub with
-                      read access, so her AI couldn&apos;t inspect the codebase
-                      directly.
-                    </p>
-                  </div>
-                  <div className="px-3.5 py-2.5">
-                    <div className="font-medium text-ink">
-                      2. Didn&apos;t know where the context &amp; knowledge
-                      lived
-                    </div>
-                    <p className="mt-0.5 leading-relaxed text-ink-secondary">
-                      Even with GitHub connected, she wouldn&apos;t know which
-                      repositories hold the live production services or which
-                      legacy code to skip.
-                    </p>
-                  </div>
-                  <div className="bg-surface-subtle/60 px-3.5 py-2 text-[11px] leading-relaxed text-ink-secondary">
-                    With the GitHub connector enabled and a map of which repos
-                    matter, she wouldn&apos;t need to ask at all—her AI would
-                    derive the answer straight from the source.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Solution (Attio Record Inspector) */}
-            <div className="flex flex-col justify-between p-6 sm:p-8">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                  <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                  Solution · Engineering Skill Card
-                </div>
-                <h2 className="mt-2 text-lg font-semibold text-ink">
-                  Give her AI the GitHub connector and where to look.
-                </h2>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                  Instead of typing another one-off Slack reply, send one Skill
-                  Card. It gets teammates connected to GitHub, points their
-                  Enterprise Claude or ChatGPT to the active production repos
-                  and architecture context, and lets their AI derive the answer
-                  from the source.
-                </p>
-
-                {/* Crisp Attio Object Record Table */}
-                <div className="mt-5 overflow-hidden rounded-lg border border-line bg-surface">
-                  <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-xs bg-brand-600" />
-                      <span className="text-xs font-semibold text-ink">
-                        Platform Architecture &amp; Security
-                      </span>
-                    </div>
-                    <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
-                      Engineering
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-line text-xs">
-                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                        <User className="h-3 w-3" />
-                        Owner
-                      </span>
-                      <span className="col-span-8 font-medium text-ink">
-                        Staff Engineer
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                        <Plug className="h-3 w-3" />
-                        Connector
-                      </span>
-                      <span className="col-span-8 flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink">
-                          <GitBranch className="h-3 w-3 text-brand-600" />
-                          GitHub
-                        </span>
-                        <span className="text-[11px] text-brand-700">
-                          1-click read request + AI setup
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                        <Bookmark className="h-3 w-3" />
-                        Where to look
-                      </span>
-                      <span className="col-span-8 flex flex-wrap gap-1">
-                        <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                          org/core-platform
-                        </code>
-                        <code className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                          docs/architecture.md
-                        </code>
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                        <Ban className="h-3 w-3" />
-                        Ignore
-                      </span>
-                      <span className="col-span-8">
-                        <code className="font-mono text-[11px] text-ink-muted line-through">
-                          org/legacy-v1
-                        </code>
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-12 items-start px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 pt-0.5 text-ink-muted">
-                        <FileText className="h-3 w-3" />
-                        Context
-                      </span>
-                      <span className="col-span-8 leading-snug text-ink-secondary">
-                        Tenant isolation lives in{" "}
-                        <code className="font-mono text-[11px] text-ink">
-                          services/tenancy/
-                        </code>
-                        ; production deploy approvals and rollout gates live in{" "}
-                        <code className="font-mono text-[11px] text-ink">
-                          infra/releases/
-                        </code>
-                        .
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-12 items-center px-3.5 py-2">
-                      <span className="col-span-4 flex items-center gap-1.5 text-ink-muted">
-                        <Share2 className="h-3 w-3" />
-                        Sync
-                      </span>
-                      <span className="col-span-8 text-[11px] text-ink-secondary">
-                        Enterprise Claude · ChatGPT · Copilot · MCP
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 overflow-hidden rounded-lg border border-brand-200 bg-brand-50/40">
-                <div className="flex items-center justify-between border-b border-brand-200/70 bg-brand-50/80 px-3.5 py-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                    <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-                    Derived by her Enterprise Claude
-                  </span>
-                  <span className="font-mono text-[10px] text-brand-700">
-                    from org/core-platform
-                  </span>
-                </div>
-                <div className="px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">
-                  &ldquo;Each enterprise customer gets its own isolated
-                  environment provisioned via{" "}
-                  <code className="font-mono text-[11px] text-ink">
-                    TenantProvisioner.ts
-                  </code>
-                  . Production upgrades require 2-of-3 code-owner approvals, CI
-                  verification, and staged rollout gates in{" "}
-                  <code className="font-mono text-[11px] text-ink">
-                    release-policy.yaml
-                  </code>
-                  .&rdquo;
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* 3. Three Fields on Every Card */}
-          <section className="grid divide-y divide-line border-b border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="p-6">
-              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                <Plug className="h-3.5 w-3.5 text-brand-600" />
-                1. Connectors
-              </div>
-              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Shows teammates how to connect GitHub, Notion, HubSpot, Drive,
-                or SharePoint in Enterprise Claude or ChatGPT, or request read
-                access in one click.
-              </p>
-            </div>
-
-            <div className="p-6">
-              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                <Bookmark className="h-3.5 w-3.5 text-brand-600" />
-                2. Bookmarks
-              </div>
-              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Points their AI to the exact repos, brand hubs, CRM pipelines,
-                and folders where live knowledge lives, while marking outdated
-                files to ignore.
-              </p>
-            </div>
-
-            <div className="p-6">
-              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                <FileText className="h-3.5 w-3.5 text-brand-600" />
-                3. Context
-              </div>
-              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-                Adds brief orientation, domain terms, and non-obvious guardrails
-                from the owner so coworkers&apos; AI reads the source accurately
-                across any function.
-              </p>
-            </div>
-          </section>
-
-          {/* 4. Attio Data Table: Examples Across Teams */}
-          <section className="border-b border-line">
-            <div className="border-b border-line px-6 py-5 sm:px-8">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-                Across the company
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-base font-semibold text-ink">
-                  Built for every team—Marketing, BD, Legal, Finance, and
-                  Engineering alike.
-                </h2>
-                <span className="text-[11px] text-ink-muted">
-                  Same 3-field format across tools
-                </span>
-              </div>
-              <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">
-                Engineering is just one example. Marketing shares live
-                positioning and approved claims from Notion and Drive; Business
-                Development shares partner pipelines and pricing guardrails from
-                HubSpot; Legal and Finance share approved templates and spend
-                rules.
-              </p>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line bg-surface-subtle text-[11px] font-medium text-ink-muted">
-                    <th className="border-r border-line px-6 py-2 font-medium">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Users className="h-3 w-3" />
-                        Team
-                      </span>
-                    </th>
-                    <th className="border-r border-line px-4 py-2 font-medium">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Plug className="h-3 w-3" />
-                        Connector
-                      </span>
-                    </th>
-                    <th className="border-r border-line px-4 py-2 font-medium">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Bookmark className="h-3 w-3" />
-                        Bookmarks
-                      </span>
-                    </th>
-                    <th className="px-4 py-2 font-medium">
-                      <span className="inline-flex items-center gap-1.5">
-                        <FileText className="h-3 w-3" />
-                        Questions answered
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {TEAM_ROWS.map((row) => (
-                    <tr
-                      key={row.team}
-                      className="transition hover:bg-surface-subtle/50"
-                    >
-                      <td className="border-r border-line px-6 py-2.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-2 font-medium text-ink">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${row.dot}`}
-                          />
-                          {row.team}
-                        </span>
-                      </td>
-                      <td className="border-r border-line px-4 py-2.5 whitespace-nowrap">
-                        <span className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink">
-                          {row.connector}
-                        </span>
-                      </td>
-                      <td className="border-r border-line px-4 py-2.5 font-mono text-[11px] text-ink-secondary whitespace-nowrap">
-                        {row.bookmarks}
-                      </td>
-                      <td className="px-4 py-2.5 text-ink-secondary">
-                        {row.answers}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* 5. Footer CTA */}
-          <section className="flex flex-wrap items-center justify-between gap-4 bg-surface-subtle/40 px-6 py-5 sm:px-10">
-            <span className="text-[13px] text-ink-secondary">
-              Create your first Skill Card in two minutes by voice or text.
-            </span>
+          <div
+            className="demo-rise mt-9 flex items-center justify-center gap-3"
+            style={{ animationDelay: "240ms" }}
+          >
             <Link
               href={signedIn ? "/cards/new" : "/signup"}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-medium text-white transition hover:opacity-90"
+              className="group inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(17,20,24,0.4)] transition hover:-translate-y-0.5 hover:bg-ink/90"
             >
-              {signedIn ? "New Skill Card" : "Get started"}
-              <ArrowRight className="h-3.5 w-3.5" />
+              {signedIn ? "New Skill Card" : "Create a Skill Card"}
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
-          </section>
+            {!signedIn && (
+              <Link
+                href="/login"
+                className="inline-flex h-11 items-center rounded-full px-6 text-sm font-medium text-ink-secondary transition hover:text-ink"
+              >
+                Sign in
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* 2. Problem → Solution */}
+      <section className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+        <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
+          {/* Problem */}
+          <div className="demo-rise" style={{ animationDelay: "120ms" }}>
+            <div className="mb-4 flex items-center gap-2 text-xs font-medium tracking-wide text-ink-muted uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-clay-500" />
+              The problem
+            </div>
+            <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
+              Her Enterprise AI could have answered this from the codebase.
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
+              A teammate in Partnerships asks Engineering how deployments are
+              isolated and how production upgrades are secured. Every part of
+              that answer already lives in GitHub, and her own Claude or ChatGPT
+              could have derived it.
+            </p>
+
+            <div className="mt-6 overflow-hidden rounded-2xl bg-[#1A1D21] p-2 shadow-[0_16px_40px_-16px_rgba(16,24,40,0.35)] ring-1 ring-black/10">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/inspiration-slack-question.png"
+                alt="Slack message from a teammate asking whether all bank smart contracts use one shared contract or separate contracts, how it works, and how upgrades are secured"
+                className="w-full rounded-xl"
+              />
+            </div>
+
+            <div className="mt-6 space-y-4">
+              {[
+                {
+                  title: "No GitHub connector enabled",
+                  body: "Her AI wasn't connected to GitHub with read access, so it couldn't inspect the codebase directly.",
+                },
+                {
+                  title: "No map of where the knowledge lives",
+                  body: "Even connected, she wouldn't know which repositories hold the live services or which legacy code to skip.",
+                },
+              ].map((item, i) => (
+                <div key={item.title} className="flex gap-3.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-clay-50 text-[11px] font-semibold text-clay-600 ring-1 ring-clay-100">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <div className="text-sm font-medium text-ink">
+                      {item.title}
+                    </div>
+                    <p className="mt-0.5 text-sm leading-relaxed text-ink-secondary">
+                      {item.body}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Solution */}
+          <div
+            className="demo-rise lg:mt-14"
+            style={{ animationDelay: "220ms" }}
+          >
+            <div className="mb-4 flex items-center gap-2 text-xs font-medium tracking-wide text-ink-muted uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+              The Skill Card
+            </div>
+            <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
+              Give her AI the connector and exactly where to look.
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
+              Instead of another one-off Slack reply, send one Skill Card. It
+              connects teammates to GitHub and points their AI at the active
+              repos and architecture context.
+            </p>
+
+            <div className={`${FLOAT_CARD} mt-6 overflow-hidden`}>
+              <div className="flex items-center justify-between border-b border-black/[0.04] px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-600 text-[10px] font-bold text-white">
+                    E
+                  </span>
+                  <span className="text-sm font-semibold text-ink">
+                    Platform Architecture &amp; Security
+                  </span>
+                </div>
+                <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
+                  Engineering
+                </span>
+              </div>
+
+              <div className="divide-y divide-black/[0.04] px-5 text-sm">
+                <div className="grid grid-cols-12 items-center py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <User className="h-3.5 w-3.5" />
+                    Owner
+                  </span>
+                  <span className="col-span-8 font-medium text-ink">
+                    Staff Engineer
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <Plug className="h-3.5 w-3.5" />
+                    Connector
+                  </span>
+                  <span className="col-span-8 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-ink">
+                      <GitBranch className="h-3 w-3 text-brand-600" />
+                      GitHub
+                    </span>
+                    <span className="text-xs text-brand-700">
+                      1-click read request + AI setup
+                    </span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <Bookmark className="h-3.5 w-3.5" />
+                    Where to look
+                  </span>
+                  <span className="col-span-8 flex flex-wrap gap-1.5">
+                    <code className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs text-ink">
+                      org/core-platform
+                    </code>
+                    <code className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs text-ink">
+                      docs/architecture.md
+                    </code>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <Ban className="h-3.5 w-3.5" />
+                    Ignore
+                  </span>
+                  <span className="col-span-8">
+                    <code className="font-mono text-xs text-ink-muted line-through">
+                      org/legacy-v1
+                    </code>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-start py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 pt-0.5 text-[13px] text-ink-muted">
+                    <FileText className="h-3.5 w-3.5" />
+                    Context
+                  </span>
+                  <span className="col-span-8 text-[13px] leading-relaxed text-ink-secondary">
+                    Tenant isolation lives in{" "}
+                    <code className="font-mono text-xs text-ink">
+                      services/tenancy/
+                    </code>
+                    ; deploy approvals and rollout gates live in{" "}
+                    <code className="font-mono text-xs text-ink">
+                      infra/releases/
+                    </code>
+                    .
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center py-3">
+                  <span className="col-span-4 flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <Share2 className="h-3.5 w-3.5" />
+                    Sync
+                  </span>
+                  <span className="col-span-8 text-xs text-ink-secondary">
+                    Enterprise Claude · ChatGPT · Copilot · MCP
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-2xl bg-gradient-to-b from-brand-50/80 to-brand-50/30 p-5 ring-1 ring-brand-100/60">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                  Derived by her Enterprise Claude
+                </span>
+                <span className="font-mono text-[11px] text-brand-700">
+                  from org/core-platform
+                </span>
+              </div>
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
+                &ldquo;Each enterprise customer gets its own isolated
+                environment provisioned via{" "}
+                <code className="font-mono text-xs text-ink">
+                  TenantProvisioner.ts
+                </code>
+                . Production upgrades require 2-of-3 code-owner approvals, CI
+                verification, and staged rollout gates in{" "}
+                <code className="font-mono text-xs text-ink">
+                  release-policy.yaml
+                </code>
+                .&rdquo;
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Three fields */}
+      <section className="border-y border-black/[0.04] bg-surface">
+        <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 sm:grid-cols-3 sm:gap-8 sm:px-8 sm:py-24">
+          {[
+            {
+              icon: Plug,
+              title: "Connectors",
+              body: "Shows teammates how to connect GitHub, Notion, HubSpot, Drive, or SharePoint in Enterprise Claude or ChatGPT, or request read access in one click.",
+            },
+            {
+              icon: Bookmark,
+              title: "Bookmarks",
+              body: "Points their AI to the exact repos, brand hubs, CRM pipelines, and folders where live knowledge lives, while marking outdated files to ignore.",
+            },
+            {
+              icon: FileText,
+              title: "Context",
+              body: "Adds brief orientation, domain terms, and non-obvious guardrails from the owner so coworkers' AI reads the source accurately.",
+            },
+          ].map((f) => (
+            <div key={f.title} className="text-center sm:text-left">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                <f.icon className="h-4.5 w-4.5" />
+              </span>
+              <h3 className="mt-4 text-base font-semibold text-ink">
+                {f.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                {f.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. Across teams */}
+      <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="inline-flex items-center gap-2 text-xs font-medium tracking-wide text-ink-muted uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            Across the company
+          </div>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+            Built for every team.
+          </h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
+            Engineering is just one example. Marketing shares live positioning
+            from Notion, BD shares partner pipelines from HubSpot, Legal and
+            Finance share approved templates and spend rules.
+          </p>
+        </div>
+
+        <div className={`${FLOAT_CARD} mt-12 overflow-hidden`}>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-black/[0.04] text-xs font-medium text-ink-muted">
+                  <th className="px-6 py-3.5 font-medium">Team</th>
+                  <th className="px-4 py-3.5 font-medium">Connector</th>
+                  <th className="px-4 py-3.5 font-medium">Bookmarks</th>
+                  <th className="px-4 py-3.5 font-medium">
+                    Questions answered
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/[0.04]">
+                {TEAM_ROWS.map((row) => (
+                  <tr
+                    key={row.team}
+                    className="transition-colors hover:bg-surface-subtle/60"
+                  >
+                    <td className="px-6 py-3.5 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-2.5 font-medium text-ink">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${row.dot}`}
+                        />
+                        {row.team}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-ink">
+                        {row.connector}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-xs text-ink-secondary whitespace-nowrap">
+                      {row.bookmarks}
+                    </td>
+                    <td className="px-4 py-3.5 text-ink-secondary">
+                      {row.answers}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Footer CTA */}
+      <section className="relative overflow-hidden border-t border-black/[0.04]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[360px] bg-[radial-gradient(60%_100%_at_50%_100%,rgba(20,136,126,0.08),transparent_70%)]"
+        />
+        <div className="relative mx-auto max-w-2xl px-5 py-24 text-center sm:py-32">
+          <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+            Two minutes. By voice or text.
+          </h2>
+          <p className="mt-4 text-[15px] text-ink-secondary">
+            Create your first Skill Card and stop answering the same question
+            twice.
+          </p>
+          <Link
+            href={signedIn ? "/cards/new" : "/signup"}
+            className="group mt-8 inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(17,20,24,0.4)] transition hover:-translate-y-0.5 hover:bg-ink/90"
+          >
+            {signedIn ? "New Skill Card" : "Get started"}
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

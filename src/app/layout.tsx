@@ -3,7 +3,14 @@
  * @notice Wraps all pages in NextAuth session state and the top navigation header.
  */
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
 import { AuthSessionProvider } from "@/components/providers/session-provider";
 import { AppNavbar } from "@/components/layout/app-navbar";
 
@@ -24,7 +31,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-brand-100 selection:text-brand-950">
+      <body
+        className={`${inter.variable} min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-brand-100 selection:text-brand-950`}
+      >
         <AuthSessionProvider>
           <AppNavbar />
           <main>{children}</main>
