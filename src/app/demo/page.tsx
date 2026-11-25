@@ -155,6 +155,29 @@ export default function DemoPage() {
         </div>
       </section>
 
+      {/* 1b. Promo video */}
+      <section className="mx-auto max-w-4xl px-5 pb-24 sm:px-8">
+        <div
+          className="demo-rise"
+          style={{ animationDelay: "320ms" }}
+        >
+          <div className="overflow-hidden rounded-3xl shadow-[0_2px_4px_rgba(16,24,40,0.04),0_32px_80px_-32px_rgba(16,24,40,0.18)] ring-1 ring-black/[0.06]">
+            <video
+              src="/promo-video.mp4"
+              autoPlay
+              muted
+              loop
+              playsInline
+              controls
+              className="block w-full"
+            />
+          </div>
+          <p className="mt-4 text-center text-[13px] text-ink-muted">
+            The whole idea in 22 seconds.
+          </p>
+        </div>
+      </section>
+
       {/* 2. Problem → Solution */}
       <section className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
         <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
