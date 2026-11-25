@@ -92,7 +92,7 @@ export default function HomePage() {
   if (status === "loading" || loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="h-44 animate-pulse rounded-lg border border-line bg-surface-subtle" />
+        <div className="h-44 animate-pulse rounded-2xl bg-surface-subtle ring-1 ring-black/[0.04]" />
       </div>
     );
   }
@@ -110,28 +110,25 @@ export default function HomePage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold tracking-tight text-ink">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-[-0.03em] text-ink">
               Skill Cards
             </h1>
-            <span className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
+            <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-[11px] text-ink-muted">
               {data.ownedCards.length + data.sharedCards.length}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             {data.activeOrg ? `${data.activeOrg.name} · ` : ""}
             {data.user.name} · {data.user.role}
           </p>
         </div>
 
-        <Link
-          href="/cards/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-medium text-white transition hover:opacity-90"
-        >
+        <Link href="/cards/new" className="btn-primary">
           <Plus className="h-3.5 w-3.5" />
           New card
         </Link>
@@ -139,9 +136,11 @@ export default function HomePage() {
 
       {/* Setup Banner */}
       {(!data.user.onboardingCompleted || !data.activeOrg) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 text-ink">
-            <Building2 className="h-3.5 w-3.5 text-brand-600" />
+        <div className="float-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[13px]">
+          <div className="flex items-center gap-2.5 text-ink">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+              <Building2 className="h-3.5 w-3.5" />
+            </span>
             <span>
               {!data.activeOrg
                 ? "Connect or create your organisation to share cards with teammates."
@@ -150,7 +149,7 @@ export default function HomePage() {
           </div>
           <Link
             href="/onboarding"
-            className="font-medium text-brand-700 hover:underline"
+            className="font-medium text-brand-700 transition hover:text-brand-600"
           >
             Complete setup →
           </Link>
@@ -161,7 +160,7 @@ export default function HomePage() {
       {data.pendingOrgInvitations.map((inv) => (
         <div
           key={inv.id}
-          className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs"
+          className="flex items-center justify-between rounded-2xl bg-brand-50/70 px-5 py-3.5 text-[13px] ring-1 ring-brand-100"
         >
           <div>
             <strong>{inv.invitedByName}</strong> invited you to{" "}
@@ -169,7 +168,7 @@ export default function HomePage() {
           </div>
           <Link
             href={`/invite/org/${inv.token}`}
-            className="rounded-md bg-ink px-3 py-1.5 font-medium text-white"
+            className="btn-primary h-8 text-xs"
           >
             Join
           </Link>
@@ -178,26 +177,28 @@ export default function HomePage() {
 
       {/* Pending Card Invites */}
       {data.pendingInvitations.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {data.pendingInvitations.map((inv) => (
             <div
               key={inv.id}
-              className="attio-surface flex items-center justify-between px-4 py-3"
+              className="float-card flex items-center justify-between px-5 py-3.5"
             >
-              <div className="flex items-center gap-2.5">
-                <MailCheck className="h-4 w-4 text-brand-600" />
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                  <MailCheck className="h-3.5 w-3.5" />
+                </span>
                 <div>
-                  <div className="text-xs font-semibold text-ink">
+                  <div className="text-[13px] font-semibold text-ink">
                     {inv.cardTitle}
                   </div>
-                  <div className="text-[11px] text-ink-muted">
+                  <div className="text-xs text-ink-muted">
                     Invited by {inv.invitedByName}
                   </div>
                 </div>
               </div>
               <Link
                 href={`/invite/${inv.token}`}
-                className="inline-flex h-7 items-center gap-1 rounded-md bg-ink px-2.5 text-xs font-medium text-white"
+                className="btn-primary h-8 gap-1 text-xs"
               >
                 Open
                 <ArrowRight className="h-3 w-3" />
@@ -210,14 +211,14 @@ export default function HomePage() {
       {/* Team Filter */}
       {data.teams.length > 0 &&
         data.ownedCards.length + data.sharedCards.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setTeamFilter("all")}
-              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 teamFilter === "all"
-                  ? "border-ink bg-ink text-white"
-                  : "border-line bg-surface text-ink-secondary hover:bg-surface-subtle"
+                  ? "bg-ink text-white"
+                  : "bg-surface text-ink-secondary ring-1 ring-black/[0.08] hover:bg-surface-subtle"
               }`}
             >
               All
@@ -227,10 +228,10 @@ export default function HomePage() {
                 key={t.id}
                 type="button"
                 onClick={() => setTeamFilter(t.id)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                   teamFilter === t.id
-                    ? "border-ink bg-ink text-white"
-                    : "border-line bg-surface text-ink-secondary hover:bg-surface-subtle"
+                    ? "bg-ink text-white"
+                    : "bg-surface text-ink-secondary ring-1 ring-black/[0.08] hover:bg-surface-subtle"
                 }`}
               >
                 {t.name}
@@ -240,33 +241,30 @@ export default function HomePage() {
         )}
 
       {/* My Cards Table */}
-      <section className="attio-surface overflow-hidden">
-        <div className="attio-header-strip flex items-center justify-between px-4 py-2">
-          <span className="text-xs font-semibold text-ink">My cards</span>
+      <section className="float-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-black/[0.04] px-5 py-3">
+          <span className="text-sm font-semibold text-ink">My cards</span>
           <span className="font-mono text-[11px] text-ink-muted">
             {filteredOwned.length}
           </span>
         </div>
 
         {filteredOwned.length === 0 ? (
-          <div className="px-6 py-10 text-center">
-            <div className="text-xs font-semibold text-ink">
+          <div className="px-6 py-12 text-center">
+            <div className="text-sm font-semibold text-ink">
               No Skill Cards yet
             </div>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-ink-muted">
+            <p className="mx-auto mt-1.5 max-w-sm text-[13px] text-ink-muted">
               Build a card in two minutes by voice or text to share your
               connectors, links, and rules.
             </p>
-            <Link
-              href="/cards/new"
-              className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-medium text-white hover:opacity-90"
-            >
+            <Link href="/cards/new" className="btn-primary mt-5">
               <Plus className="h-3.5 w-3.5" />
               Create card
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-line">
+          <div className="divide-y divide-black/[0.04]">
             {filteredOwned.map((card) => (
               <div
                 key={card.id}
@@ -314,13 +312,13 @@ export default function HomePage() {
                   <div className="flex items-center gap-1.5">
                     <Link
                       href={`/cards/${card.id}?tab=sharing`}
-                      className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle"
+                      className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink ring-1 ring-black/[0.08] transition hover:bg-surface-subtle"
                     >
                       Share
                     </Link>
                     <Link
                       href={`/cards/${card.id}`}
-                      className="rounded-md bg-ink px-2.5 py-1 text-xs font-medium text-white hover:opacity-90"
+                      className="rounded-full bg-ink px-3 py-1 text-xs font-medium text-white transition hover:bg-ink/85"
                     >
                       Open
                     </Link>
@@ -333,9 +331,9 @@ export default function HomePage() {
       </section>
 
       {/* Shared With Me */}
-      <section className="attio-surface overflow-hidden">
-        <div className="attio-header-strip flex items-center justify-between px-4 py-2">
-          <span className="text-xs font-semibold text-ink">Shared with me</span>
+      <section className="float-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-black/[0.04] px-5 py-3">
+          <span className="text-sm font-semibold text-ink">Shared with me</span>
           <span className="font-mono text-[11px] text-ink-muted">
             {filteredShared.length}
           </span>
@@ -346,7 +344,7 @@ export default function HomePage() {
             Cards shared with you appear here.
           </div>
         ) : (
-          <div className="divide-y divide-line">
+          <div className="divide-y divide-black/[0.04]">
             {filteredShared.map(({ card }) => (
               <Link
                 key={card.id}
@@ -362,7 +360,7 @@ export default function HomePage() {
                     >
                       {card.teamName || card.department}
                     </span>
-                    <span className="text-xs font-semibold text-ink">
+                    <span className="text-sm font-semibold text-ink">
                       {card.title}
                     </span>
                   </div>
@@ -379,12 +377,12 @@ export default function HomePage() {
 
       {/* Requestable Org Cards */}
       {data.discoverableStubs.length > 0 && (
-        <section className="attio-surface overflow-hidden">
-          <div className="attio-header-strip flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-ink">
+        <section className="float-card overflow-hidden">
+          <div className="flex items-center gap-1.5 border-b border-black/[0.04] px-5 py-3 text-sm font-semibold text-ink">
             <Lock className="h-3 w-3 text-ink-muted" />
             Other cards in {data.activeOrg?.name || "org"}
           </div>
-          <div className="divide-y divide-line">
+          <div className="divide-y divide-black/[0.04]">
             {data.discoverableStubs.map((stub) => {
               const requested = requestedStubIds.includes(stub.id);
               return (
@@ -414,7 +412,7 @@ export default function HomePage() {
                       });
                       setRequestedStubIds((prev) => [...prev, stub.id]);
                     }}
-                    className="shrink-0 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-subtle disabled:border-brand-200 disabled:bg-brand-50 disabled:text-brand-700"
+                    className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink ring-1 ring-black/[0.08] transition hover:bg-surface-subtle disabled:bg-brand-50 disabled:text-brand-700 disabled:ring-brand-100"
                   >
                     {requested ? (
                       <span className="inline-flex items-center gap-1">

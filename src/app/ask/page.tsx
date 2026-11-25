@@ -170,8 +170,8 @@ function AskWorkspaceContent() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <div className="grid gap-5 lg:grid-cols-12">
         <aside className="space-y-4 lg:col-span-4">
-          <div className="attio-surface overflow-hidden">
-            <div className="attio-header-strip flex items-center justify-between px-4 py-2.5">
+          <div className="float-card overflow-hidden">
+            <div className="border-b border-black/[0.04] flex items-center justify-between px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <LayoutGrid className="h-3.5 w-3.5 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
@@ -204,11 +204,11 @@ function AskWorkspaceContent() {
               </p>
 
               {cards.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-line-strong bg-surface-subtle p-4 text-center text-xs text-ink-secondary">
+                <div className="mt-4 rounded-xl border border-dashed border-black/[0.12] bg-surface-subtle p-4 text-center text-xs text-ink-secondary">
                   <p>You do not have any active Skill Cards yet.</p>
                   <Link
                     href="/cards/new"
-                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 font-semibold text-white hover:bg-brand-700"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 font-semibold text-white hover:bg-brand-700"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Create a Card
@@ -226,7 +226,7 @@ function AskWorkspaceContent() {
                         className={`flex w-full items-start gap-2.5 rounded-lg border p-3 text-left transition ${
                           checked
                             ? "border-brand-600 bg-brand-50/50"
-                            : "border-line bg-surface opacity-70 hover:opacity-100"
+                            : "border-black/[0.06] bg-surface opacity-70 hover:opacity-100"
                         }`}
                       >
                         {checked ? (
@@ -252,7 +252,7 @@ function AskWorkspaceContent() {
               <button
                 type="button"
                 onClick={openSyncDrawer}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-black/[0.12] bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:bg-surface-subtle"
               >
                 <Plug className="h-3.5 w-3.5 text-brand-600" />
                 Use in Claude, ChatGPT, or Copilot
@@ -261,8 +261,8 @@ function AskWorkspaceContent() {
           </div>
         </aside>
 
-        <section className="attio-surface flex h-[660px] flex-col justify-between overflow-hidden lg:col-span-8">
-          <div className="attio-header-strip flex items-center justify-between px-5 py-2.5">
+        <section className="float-card flex h-[660px] flex-col justify-between overflow-hidden lg:col-span-8">
+          <div className="border-b border-black/[0.04] flex items-center justify-between px-5 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />
               Grounded Q&amp;A
@@ -297,7 +297,7 @@ function AskWorkspaceContent() {
                           key={sq.id}
                           type="button"
                           onClick={() => sendMessage({ text: sq.question })}
-                          className="rounded-lg border border-line bg-surface-subtle/60 p-3.5 text-left transition hover:border-brand-500 hover:bg-brand-50/40"
+                          className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3.5 text-left transition hover:border-brand-500 hover:bg-brand-50/40"
                         >
                           <span className="text-[10px] font-semibold tracking-wider text-brand-700 uppercase">
                             {sq.department}
@@ -326,7 +326,7 @@ function AskWorkspaceContent() {
                     className={`rounded-xl p-4 ${
                       m.role === "user"
                         ? "ml-10 bg-ink text-sm text-white"
-                        : "mr-4 border border-line bg-surface-subtle"
+                        : "mr-4 border border-black/[0.06] bg-surface-subtle"
                     }`}
                   >
                     <div
@@ -370,7 +370,7 @@ function AskWorkspaceContent() {
               sendMessage({ text: input.trim() });
               setInput("");
             }}
-            className="border-t border-line bg-surface p-4"
+            className="border-t border-black/[0.06] bg-surface p-4"
           >
             <div className="flex gap-2">
               <input
@@ -383,7 +383,7 @@ function AskWorkspaceContent() {
                     : "Ask a question in plain English..."
                 }
                 disabled={selectedCardIds.length === 0}
-                className="flex-1 rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                className="flex-1 rounded-lg border border-black/[0.12] bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
               />
               <button
                 type="submit"
@@ -392,7 +392,7 @@ function AskWorkspaceContent() {
                   chatStatus !== "ready" ||
                   selectedCardIds.length === 0
                 }
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
                 Ask
@@ -404,8 +404,8 @@ function AskWorkspaceContent() {
 
       {syncModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface shadow-2xl">
-            <div className="attio-header-strip flex items-start justify-between px-6 py-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl ring-1 ring-black/[0.06] bg-surface shadow-2xl">
+            <div className="border-b border-black/[0.04] flex items-start justify-between px-6 py-4">
               <div>
                 <h3 className="text-base font-bold text-ink">
                   Use Active Cards in Claude, ChatGPT &amp; Copilot
@@ -431,7 +431,7 @@ function AskWorkspaceContent() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-line bg-surface-subtle p-4">
+                  <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle p-4">
                     <div className="text-xs font-semibold text-ink">
                       1. Recommended Tool Connectors
                     </div>
@@ -445,7 +445,7 @@ function AskWorkspaceContent() {
                         mcpBundle.recommendedConnectors.map((rc, idx) => (
                           <div
                             key={idx}
-                            className="rounded-lg border border-line bg-surface p-3 text-xs"
+                            className="rounded-xl ring-1 ring-black/[0.06] bg-surface p-3 text-xs"
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-semibold text-ink">
@@ -478,14 +478,14 @@ function AskWorkspaceContent() {
                       <input
                         readOnly
                         value={mcpBundle.mcpEndpointUrl}
-                        className="flex-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs"
+                        className="flex-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 font-mono text-xs"
                       />
                       <button
                         type="button"
                         onClick={() =>
                           copyText("url", mcpBundle.mcpEndpointUrl)
                         }
-                        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+                        className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
                       >
                         {copiedKey === "url" ? (
                           <Check className="h-3.5 w-3.5" />
@@ -497,7 +497,7 @@ function AskWorkspaceContent() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-line p-4">
+                  <div className="rounded-xl ring-1 ring-black/[0.06] p-4">
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-xs font-semibold text-ink">
@@ -514,7 +514,7 @@ function AskWorkspaceContent() {
                         onClick={() =>
                           copyText("pack", mcpBundle.portableInstructionsPack)
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                        className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
                       >
                         {copiedKey === "pack" ? (
                           <Check className="h-3.5 w-3.5 text-brand-600" />

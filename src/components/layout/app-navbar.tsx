@@ -71,8 +71,8 @@ export function AppNavbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-black/[0.04] bg-canvas/80 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-4">
           <Link
             href={hasValidUser ? "/" : "/login"}
@@ -95,10 +95,10 @@ export function AppNavbar() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition ${
                         active
-                          ? "bg-surface-subtle text-ink"
-                          : "text-ink-secondary hover:bg-surface-subtle/60 hover:text-ink"
+                          ? "bg-surface text-ink shadow-[0_1px_2px_rgba(16,24,40,0.06)] ring-1 ring-black/[0.05]"
+                          : "text-ink-secondary hover:text-ink"
                       }`}
                     >
                       <Icon
@@ -120,9 +120,9 @@ export function AppNavbar() {
             <>
               <Link
                 href="/demo"
-                className="hidden items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary transition hover:bg-surface-subtle hover:text-ink sm:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium text-ink-secondary transition hover:text-ink sm:inline-flex"
               >
-                <BookOpen className="h-3 w-3 text-ink-muted" />
+                <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
                 Overview
               </Link>
 
@@ -130,9 +130,9 @@ export function AppNavbar() {
                 <button
                   type="button"
                   onClick={() => setMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-left text-xs transition hover:bg-surface-subtle"
+                  className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-left text-[13px] ring-1 ring-black/[0.06] transition hover:bg-surface-subtle"
                 >
-                  <div className="flex h-4 w-4 items-center justify-center rounded-xs bg-brand-600 text-[10px] font-semibold text-white">
+                  <div className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-600 text-[10px] font-semibold text-white">
                     {session.user.name?.slice(0, 1).toUpperCase() || "U"}
                   </div>
                   <span className="hidden font-medium text-ink sm:inline">
@@ -142,15 +142,15 @@ export function AppNavbar() {
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
-                    <div className="border-b border-line px-2.5 py-2">
+                  <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-surface p-1.5 shadow-[0_16px_40px_-16px_rgba(16,24,40,0.25)] ring-1 ring-black/[0.06]">
+                    <div className="border-b border-black/[0.05] px-2.5 py-2">
                       <div className="text-xs font-semibold text-ink">
                         {session.user.name}
                       </div>
                       <div className="truncate text-[11px] text-ink-muted">
                         {session.user.email}
                       </div>
-                      <div className="mt-1 inline-block rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                      <div className="mt-1 inline-block rounded border border-black/[0.05] bg-surface-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                         {session.user.role}
                       </div>
                     </div>
@@ -159,7 +159,7 @@ export function AppNavbar() {
                       <Link
                         href="/settings/profile"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
                         <UserCog className="h-3.5 w-3.5 text-ink-muted" />
                         Profile &amp; tools
@@ -167,7 +167,7 @@ export function AppNavbar() {
                       <Link
                         href="/org"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
                         <Building2 className="h-3.5 w-3.5 text-ink-muted" />
                         Org &amp; teams
@@ -175,18 +175,18 @@ export function AppNavbar() {
                       <Link
                         href="/demo"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
                       >
                         <BookOpen className="h-3.5 w-3.5 text-ink-muted" />
                         Overview
                       </Link>
                     </div>
 
-                    <div className="border-t border-line pt-1">
+                    <div className="border-t border-black/[0.05] pt-1">
                       <button
                         type="button"
                         onClick={() => signOut({ callbackUrl: "/login" })}
-                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-clay-600 hover:bg-clay-50"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-clay-600 hover:bg-clay-50"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         Sign out
@@ -197,16 +197,16 @@ export function AppNavbar() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <Link
                 href="/login"
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                className="rounded-full px-3.5 py-1.5 text-[13px] font-medium text-ink-secondary transition hover:text-ink"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-md bg-ink px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+                className="rounded-full bg-ink px-4 py-1.5 text-[13px] font-medium text-white transition hover:bg-ink/85"
               >
                 Start free
               </Link>

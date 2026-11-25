@@ -198,59 +198,56 @@ function SignUpContent() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-12 max-w-4xl items-center justify-between px-4 sm:px-6">
+      <header className="border-b border-black/[0.04] bg-canvas/80 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
           <Link href="/login" className="flex items-center">
             <BrandLogo size="sm" />
           </Link>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-3 text-[13px]">
             <Link
               href="/demo"
-              className="font-medium text-ink-secondary hover:text-ink"
+              className="font-medium text-ink-secondary transition hover:text-ink"
             >
               How it works
             </Link>
-            <Link
-              href="/login"
-              className="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:bg-surface-subtle"
-            >
+            <Link href="/login" className="btn-secondary h-8 px-3.5 text-xs">
               Sign in
             </Link>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-        <div className="attio-surface overflow-hidden">
-          <div className="attio-header-strip flex items-center justify-between px-6 py-2.5">
-            <span className="text-xs font-semibold text-ink">
+      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+        <div className="float-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-black/[0.04] px-6 py-4 sm:px-8">
+            <span className="text-sm font-semibold text-ink">
               Create account
             </span>
             <span className="font-mono text-[11px] text-ink-muted">1 / 2</span>
           </div>
 
           <div className="p-6 sm:p-8">
-            <h1 className="text-xl font-semibold tracking-tight text-ink">
+            <h1 className="text-2xl font-semibold tracking-[-0.03em] text-ink">
               Create your TeamCheatSheet account
             </h1>
-            <p className="mt-1 text-xs text-ink-secondary">
+            <p className="mt-1.5 text-sm text-ink-secondary">
               Sign up in one click with Google or GitHub, or create an email
               login below.
             </p>
 
             {errorMsg && (
-              <div className="mt-4 rounded-md border border-clay-200 bg-clay-50 px-3.5 py-2 text-xs font-medium text-clay-700">
+              <div className="mt-4 rounded-xl bg-clay-50 px-3.5 py-2.5 text-[13px] font-medium text-clay-700 ring-1 ring-clay-100">
                 {errorMsg}
               </div>
             )}
 
-            <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 disabled={Boolean(oauthLoading) || submitting}
                 onClick={() => handleOAuthSignUp("google")}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-xs font-medium text-ink transition hover:bg-surface-subtle disabled:opacity-60"
+                className="btn-secondary h-10"
               >
                 {oauthLoading === "google" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -264,7 +261,7 @@ function SignUpContent() {
                 type="button"
                 disabled={Boolean(oauthLoading) || submitting}
                 onClick={() => handleOAuthSignUp("github")}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-xs font-medium text-ink transition hover:bg-surface-subtle disabled:opacity-60"
+                className="btn-secondary h-10"
               >
                 {oauthLoading === "github" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -279,11 +276,11 @@ function SignUpContent() {
             </div>
 
             <div className="relative my-6 flex items-center">
-              <div className="flex-grow border-t border-line" />
+              <div className="flex-grow border-t border-black/[0.05]" />
               <span className="mx-3 shrink-0 text-[11px] font-medium text-ink-muted">
                 or sign up with work email
               </span>
-              <div className="flex-grow border-t border-line" />
+              <div className="flex-grow border-t border-black/[0.05]" />
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -298,7 +295,7 @@ function SignUpContent() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Alex Morgan"
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    className="input mt-1.5"
                   />
                 </div>
 
@@ -312,7 +309,7 @@ function SignUpContent() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@company.com"
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    className="input mt-1.5"
                   />
                 </div>
 
@@ -327,12 +324,12 @@ function SignUpContent() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Min. 6 characters"
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                    className="input mt-1.5"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-line pt-5">
+              <div className="border-t border-black/[0.05] pt-6">
                 <label className="block text-xs font-semibold text-ink">
                   Function{" "}
                   <span className="font-normal text-ink-muted">
@@ -348,10 +345,10 @@ function SignUpContent() {
                         key={option.id}
                         type="button"
                         onClick={() => setSelectedRoleOption(option.id)}
-                        className={`flex flex-col items-start rounded-lg border p-3 text-left transition ${
+                        className={`flex flex-col items-start rounded-xl p-3.5 text-left transition ${
                           selected
-                            ? "border-brand-600 bg-brand-50/60"
-                            : "border-line bg-surface hover:bg-surface-subtle/60"
+                            ? "bg-brand-50/60 ring-2 ring-brand-600"
+                            : "bg-surface ring-1 ring-black/[0.08] hover:bg-surface-subtle/60"
                         }`}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
@@ -381,7 +378,7 @@ function SignUpContent() {
                       value={customRole}
                       onChange={(e) => setCustomRole(e.target.value)}
                       placeholder="Security, Data, Customer Success"
-                      className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm focus:border-brand-600 focus:outline-none"
+                      className="input mt-1.5"
                     />
                   </div>
                 )}
@@ -398,19 +395,19 @@ function SignUpContent() {
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     placeholder={activeOption.titlePlaceholder}
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm focus:border-brand-600 focus:outline-none"
+                    className="input mt-1.5"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/[0.05] pt-6">
                 <span className="text-xs text-ink-muted">
                   Next: organisation and tools
                 </span>
                 <button
                   type="submit"
                   disabled={submitting || Boolean(oauthLoading)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-4 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
+                  className="btn-primary"
                 >
                   {submitting ? (
                     <>

@@ -152,32 +152,39 @@ function LoginContent() {
         : "/signup";
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-[380px] space-y-5">
-        <div>
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-canvas px-4 py-10">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(20,136,126,0.07),transparent_70%)]"
+      />
+      <div className="relative w-full max-w-[400px] space-y-6">
+        <div className="demo-rise">
           <BrandMark size="md" />
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-ink">
-            Sign in to TeamCheatSheet
+          <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-ink">
+            Welcome back
           </h1>
-          <p className="mt-1 text-xs text-ink-secondary">
-            Skill Cards for your team&apos;s tools, skills, and rules.
+          <p className="mt-1.5 text-sm text-ink-secondary">
+            Sign in to TeamCheatSheet to manage your team&apos;s Skill Cards.
           </p>
         </div>
 
-        <div className="attio-surface overflow-hidden">
-          <div className="p-5">
+        <div
+          className="float-card demo-rise overflow-hidden"
+          style={{ animationDelay: "100ms" }}
+        >
+          <div className="p-6">
             {errorMsg && (
-              <div className="mb-4 rounded-md border border-clay-200 bg-clay-50 px-3 py-2 text-xs font-medium text-clay-700">
+              <div className="mb-4 rounded-xl bg-clay-50 px-3.5 py-2.5 text-[13px] font-medium text-clay-700 ring-1 ring-clay-100">
                 {errorMsg}
               </div>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <button
                 type="button"
                 disabled={Boolean(oauthLoading) || loading}
                 onClick={() => handleOAuthSignIn("google")}
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink transition hover:bg-surface-subtle disabled:opacity-60"
+                className="btn-secondary h-10 w-full"
               >
                 {oauthLoading === "google" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -191,7 +198,7 @@ function LoginContent() {
                 type="button"
                 disabled={Boolean(oauthLoading) || loading}
                 onClick={() => handleOAuthSignIn("github")}
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink transition hover:bg-surface-subtle disabled:opacity-60"
+                className="btn-secondary h-10 w-full"
               >
                 {oauthLoading === "github" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -202,17 +209,17 @@ function LoginContent() {
               </button>
             </div>
 
-            <div className="relative my-4 flex items-center">
-              <div className="flex-grow border-t border-line" />
+            <div className="relative my-5 flex items-center">
+              <div className="flex-grow border-t border-black/[0.05]" />
               <span className="mx-2.5 shrink-0 text-[11px] font-medium text-ink-muted">
                 or email
               </span>
-              <div className="flex-grow border-t border-line" />
+              <div className="flex-grow border-t border-black/[0.05]" />
             </div>
 
-            <form onSubmit={handleSignIn} className="space-y-3.5">
+            <form onSubmit={handleSignIn} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-ink">
+                <label className="block text-[13px] font-medium text-ink">
                   Email
                 </label>
                 <input
@@ -221,12 +228,12 @@ function LoginContent() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                  className="input mt-1.5"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink">
+                <label className="block text-[13px] font-medium text-ink">
                   Password
                 </label>
                 <input
@@ -235,14 +242,14 @@ function LoginContent() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password"
-                  className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+                  className="input mt-1.5"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading || Boolean(oauthLoading)}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-ink px-4 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
+                className="btn-primary h-10 w-full"
               >
                 {loading ? (
                   <>
@@ -259,16 +266,16 @@ function LoginContent() {
             </form>
           </div>
 
-          <div className="flex items-center justify-between border-t border-line bg-surface-subtle px-5 py-2.5 text-xs">
+          <div className="flex items-center justify-between border-t border-black/[0.04] px-6 py-3 text-[13px]">
             <Link
               href={signupHref}
-              className="font-medium text-ink hover:underline"
+              className="font-medium text-brand-700 transition hover:text-brand-600"
             >
               Create account
             </Link>
             <Link
               href="/demo"
-              className="font-medium text-ink-secondary hover:text-ink"
+              className="font-medium text-ink-secondary transition hover:text-ink"
             >
               How it works →
             </Link>

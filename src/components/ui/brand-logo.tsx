@@ -78,7 +78,7 @@ export function BrandLogo({ size = "md", badge }: BrandLogoProps) {
           TeamCheatSheet
         </span>
         {badge && (
-          <span className="hidden rounded border border-line bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary sm:inline-block">
+          <span className="hidden rounded border border-black/[0.06] bg-surface-subtle px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary sm:inline-block">
             {badge}
           </span>
         )}

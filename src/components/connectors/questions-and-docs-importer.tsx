@@ -251,14 +251,14 @@ export function QuestionsAndDocsImporter({
           </div>
 
           {sourceTab === "slack" && (
-            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <div className="space-y-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface p-3.5">
               <div className="flex gap-2">
                 <input
                   type="password"
                   value={slackToken}
                   onChange={(e) => setSlackToken(e.target.value)}
                   placeholder="Slack Token (xoxp-... or xoxb-... with channels:history)"
-                  className="flex-1 rounded-lg border border-line-strong px-3 py-1.5 text-xs"
+                  className="flex-1 rounded-lg border border-black/[0.12] px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
@@ -293,7 +293,7 @@ export function QuestionsAndDocsImporter({
                           className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                             active
                               ? "border-brand-600 bg-brand-600 text-white"
-                              : "border-line bg-surface-subtle text-ink-secondary"
+                              : "border-black/[0.06] bg-surface-subtle text-ink-secondary"
                           }`}
                         >
                           {ch.name}
@@ -305,7 +305,7 @@ export function QuestionsAndDocsImporter({
                     type="button"
                     disabled={analyzing || selectedChannelIds.length === 0}
                     onClick={handleAnalyzeSlack}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
                   >
                     {analyzing ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -320,28 +320,28 @@ export function QuestionsAndDocsImporter({
           )}
 
           {sourceTab === "notion" && (
-            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <div className="space-y-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface p-3.5">
               <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="password"
                   value={notionToken}
                   onChange={(e) => setNotionToken(e.target.value)}
                   placeholder="Notion Integration Token (ntn_... / secret_...)"
-                  className="rounded-lg border border-line-strong px-3 py-1.5 text-xs"
+                  className="rounded-lg border border-black/[0.12] px-3 py-1.5 text-xs"
                 />
                 <input
                   type="text"
                   value={notionQuery}
                   onChange={(e) => setNotionQuery(e.target.value)}
                   placeholder="Optional page search (e.g. Architecture, FAQ)"
-                  className="rounded-lg border border-line-strong px-3 py-1.5 text-xs"
+                  className="rounded-lg border border-black/[0.12] px-3 py-1.5 text-xs"
                 />
               </div>
               <button
                 type="button"
                 disabled={analyzing || !notionToken.trim()}
                 onClick={handleAnalyzeNotion}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {analyzing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -354,19 +354,19 @@ export function QuestionsAndDocsImporter({
           )}
 
           {sourceTab === "paste" && (
-            <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <div className="space-y-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface p-3.5">
               <textarea
                 rows={3}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
                 placeholder="Paste recent Slack DMs, Microsoft Teams threads, or Google Doc FAQs where coworkers asked you how things work..."
-                className="w-full rounded-lg border border-line-strong px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-xs"
               />
               <button
                 type="button"
                 disabled={analyzing || !pastedText.trim()}
                 onClick={handleAnalyzePasted}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {analyzing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -392,7 +392,7 @@ export function QuestionsAndDocsImporter({
               {questions.map((q, idx) => (
                 <div
                   key={idx}
-                  className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line bg-surface p-3 text-xs"
+                  className="flex flex-wrap items-start justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface p-3 text-xs"
                 >
                   <div className="max-w-xl space-y-0.5">
                     <div className="font-semibold text-ink">“{q.question}”</div>

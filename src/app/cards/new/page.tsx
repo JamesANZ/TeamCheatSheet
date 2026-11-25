@@ -947,7 +947,7 @@ function CreateCardStudioContent() {
                     type="button"
                     disabled={ghDiscovering}
                     onClick={handleRunGitHubDiscovery}
-                    className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     {ghDiscovering ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -172,7 +172,7 @@ export function ConnectionsBar({
   ];
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-xs font-semibold text-ink">
@@ -205,7 +205,7 @@ export function ConnectionsBar({
               className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${
                 connected
                   ? "border-sage-200 bg-sage-50/40 hover:bg-sage-50/80"
-                  : "border-line bg-surface hover:bg-surface-subtle"
+                  : "border-black/[0.06] bg-surface hover:bg-surface-subtle"
               }`}
             >
               <div className="min-w-0">
@@ -234,7 +234,7 @@ export function ConnectionsBar({
                   Active
                 </span>
               ) : (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink">
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full ring-1 ring-black/[0.08] bg-surface px-2 py-1 text-[11px] font-medium text-ink">
                   <Plus className="h-3 w-3" />
                   Connect
                 </span>
@@ -549,9 +549,9 @@ export function ConnectionDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/30 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-lg flex-col border-l border-line bg-surface shadow-2xl">
+      <div className="flex h-full w-full max-w-lg flex-col border-l border-black/[0.06] bg-surface shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-start justify-between border-b border-line px-5 py-4">
+        <div className="flex items-start justify-between border-b border-black/[0.06] px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold text-ink">
@@ -591,7 +591,7 @@ export function ConnectionDrawer({
           {/* AI TOOL FLOW: Claude & ChatGPT */}
           {meta.category === "ai" ? (
             <>
-              <div className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-surface-subtle p-1 text-xs">
+              <div className="grid grid-cols-3 gap-1 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setAiTab("upload")}
@@ -632,7 +632,7 @@ export function ConnectionDrawer({
 
               {aiTab === "upload" && (
                 <div className="space-y-3">
-                  <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle/50 p-5 text-center">
+                  <div className="rounded-xl border border-dashed border-black/[0.12] bg-surface-subtle/50 p-5 text-center">
                     <FileUp className="mx-auto h-6 w-6 text-ink-muted" />
                     <p className="mt-2 text-xs font-semibold text-ink">
                       {openProvider === "claude"
@@ -644,7 +644,7 @@ export function ConnectionDrawer({
                         ? "Supports SKILL.md zips, projects-000.zip / projects.json, memories, conversations.json, and .cursor/rules (.mdc)."
                         : "Supports ChatGPT Settings -> Data Controls -> Export ZIP (automatically extracts your Custom Instructions & workflows)."}
                     </p>
-                    <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90">
+                    <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90">
                       {busy ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -667,7 +667,7 @@ export function ConnectionDrawer({
               )}
 
               {aiTab === "api" && (
-                <div className="space-y-3 rounded-xl border border-line bg-surface-subtle/40 p-4">
+                <div className="space-y-3 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/40 p-4">
                   <label className="block text-xs font-semibold text-ink">
                     {meta.tokenLabel}
                   </label>
@@ -681,13 +681,13 @@ export function ConnectionDrawer({
                       value={tokenInput}
                       onChange={(e) => setTokenInput(e.target.value)}
                       placeholder={meta.tokenPlaceholder}
-                      className="flex-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
+                      className="flex-1 rounded-full ring-1 ring-black/[0.12] bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
                     />
                     <button
                       type="button"
                       disabled={busy || !tokenInput.trim()}
                       onClick={handleSyncAIApi}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
                     >
                       {busy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -711,7 +711,7 @@ export function ConnectionDrawer({
 
               {aiTab === "extractor" && (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-line bg-surface-subtle/50 p-4">
+                  <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-ink">
                         Option A: 10-Second Memory & Skill Extractor
@@ -721,7 +721,7 @@ export function ConnectionDrawer({
                         onClick={() =>
                           copyText("extractor", MEMORY_EXTRACTOR_PROMPT)
                         }
-                        className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                        className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                       >
                         {copiedKey === "extractor" ? (
                           <>
@@ -746,13 +746,13 @@ export function ConnectionDrawer({
                       value={pasteInput}
                       onChange={(e) => setPasteInput(e.target.value)}
                       placeholder={`Paste ${meta.name}'s summary, a SKILL.md file, or your custom system prompt here...`}
-                      className="mt-2.5 w-full rounded-md border border-line-strong bg-surface p-2.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
+                      className="mt-2.5 w-full rounded-full ring-1 ring-black/[0.12] bg-surface p-2.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
                     />
                     <button
                       type="button"
                       disabled={busy || !pasteInput.trim()}
                       onClick={handleExtractPastedText}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
                     >
                       {busy ? (
                         <>
@@ -769,7 +769,7 @@ export function ConnectionDrawer({
                   </div>
 
                   {mcpUrl && (
-                    <div className="rounded-xl border border-line bg-surface p-4">
+                    <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface p-4">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-ink">
                           Option B: Save Directly from Inside {meta.name} (MCP)
@@ -777,7 +777,7 @@ export function ConnectionDrawer({
                         <button
                           type="button"
                           onClick={() => copyText("mcp", mcpUrl)}
-                          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface"
+                          className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface-subtle px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface"
                         >
                           {copiedKey === "mcp" ? (
                             <>
@@ -826,7 +826,7 @@ export function ConnectionDrawer({
                           return (
                             <label
                               key={idx}
-                              className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 text-xs"
+                              className="flex cursor-pointer items-start gap-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface p-2.5 text-xs"
                             >
                               <input
                                 type="checkbox"
@@ -838,7 +838,7 @@ export function ConnectionDrawer({
                                       : [...prev, idx],
                                   )
                                 }
-                                className="mt-0.5 rounded border-line-strong"
+                                className="mt-0.5 rounded border-black/[0.12]"
                               />
                               <div className="min-w-0">
                                 <div className="font-semibold text-ink">
@@ -864,7 +864,7 @@ export function ConnectionDrawer({
                           return (
                             <label
                               key={idx}
-                              className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 text-xs"
+                              className="flex cursor-pointer items-start gap-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface p-2.5 text-xs"
                             >
                               <input
                                 type="checkbox"
@@ -876,7 +876,7 @@ export function ConnectionDrawer({
                                       : [...prev, idx],
                                   )
                                 }
-                                className="mt-0.5 rounded border-line-strong"
+                                className="mt-0.5 rounded border-black/[0.12]"
                               />
                               <div className="min-w-0">
                                 <div className="font-semibold text-ink">
@@ -900,7 +900,7 @@ export function ConnectionDrawer({
               {(openProvider === "github" && oauthAvailable.github) ||
               (openProvider === "google_drive" &&
                 oauthAvailable.google_drive) ? (
-                <div className="rounded-xl border border-line bg-surface-subtle/50 p-4">
+                <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-semibold text-ink">
@@ -917,7 +917,7 @@ export function ConnectionDrawer({
                           ? `/api/connectors/github/oauth?returnTo=${encodeURIComponent(returnToPath)}`
                           : `/api/connectors/google/oauth?returnTo=${encodeURIComponent(returnToPath)}`
                       }
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
                     >
                       {isConnected ? "Reconnect" : `Connect ${meta.name}`}
                     </a>
@@ -925,7 +925,7 @@ export function ConnectionDrawer({
                 </div>
               ) : null}
 
-              <div className="space-y-2.5 rounded-xl border border-line bg-surface-subtle/40 p-4">
+              <div className="space-y-2.5 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/40 p-4">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-ink">
                     {meta.tokenLabel}
@@ -954,13 +954,13 @@ export function ConnectionDrawer({
                         ? "Paste new token to replace..."
                         : meta.tokenPlaceholder
                     }
-                    className="flex-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
+                    className="flex-1 rounded-full ring-1 ring-black/[0.12] bg-surface px-3 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={busy || !tokenInput.trim()}
                     onClick={handleConnectWorkTool}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
                   >
                     {busy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1001,7 +1001,7 @@ export function ConnectionDrawer({
                           className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition ${
                             checked
                               ? "border-brand-500 bg-brand-50/40"
-                              : "border-line bg-surface hover:bg-surface-subtle"
+                              : "border-black/[0.06] bg-surface hover:bg-surface-subtle"
                           }`}
                         >
                           <input
@@ -1014,7 +1014,7 @@ export function ConnectionDrawer({
                                   : [...prev, resItem.target],
                               )
                             }
-                            className="mt-0.5 rounded border-line-strong"
+                            className="mt-0.5 rounded border-black/[0.12]"
                           />
                           <div className="min-w-0">
                             <div className="truncate font-medium text-ink">
@@ -1031,7 +1031,7 @@ export function ConnectionDrawer({
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-line bg-surface-subtle/50 px-3.5 py-3 text-xs text-ink-muted">
+                  <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 px-3.5 py-3 text-xs text-ink-muted">
                     {isConnected
                       ? "No items found yet, or enter exact names on your card."
                       : `Connect ${meta.name} above to pick repositories, channels, or docs.`}
@@ -1043,11 +1043,11 @@ export function ConnectionDrawer({
         </div>
 
         {/* Drawer Footer */}
-        <div className="flex items-center justify-between border-t border-line bg-surface-subtle px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-black/[0.06] bg-surface-subtle px-5 py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
+            className="rounded-full ring-1 ring-black/[0.08] bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
           >
             Cancel
           </button>
@@ -1062,7 +1062,7 @@ export function ConnectionDrawer({
                   discovered.notes.length === 0)
               }
               onClick={handleConfirmAIImport}
-              className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
             >
               Add to Card
             </button>
@@ -1070,7 +1070,7 @@ export function ConnectionDrawer({
             <button
               type="button"
               onClick={handleConfirmWorkResources}
-              className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-90"
             >
               Apply Scoped Selection
             </button>

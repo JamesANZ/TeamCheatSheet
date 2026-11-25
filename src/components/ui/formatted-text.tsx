@@ -24,7 +24,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-brand-700"
+          className="rounded border border-black/[0.06] bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-brand-700"
         >
           {part.slice(1, -1)}
         </code>

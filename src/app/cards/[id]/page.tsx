@@ -216,7 +216,7 @@ function CardDetailContent({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-12">
-        <div className="h-64 animate-pulse rounded-xl border border-line bg-surface-subtle" />
+        <div className="h-64 animate-pulse rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle" />
       </div>
     );
   }
@@ -246,7 +246,7 @@ function CardDetailContent({ id }: { id: string }) {
               });
               dispatchCardView({ type: "request-sent" });
             }}
-            className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-brand-700"
+            className="mt-4 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-brand-700"
           >
             {requestSent
               ? "Access Requested"
@@ -264,7 +264,7 @@ function CardDetailContent({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
       {/* Crisp Attio Record Header */}
-      <div className="attio-surface overflow-hidden">
+      <div className="float-card overflow-hidden">
         <div className="p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -294,7 +294,7 @@ function CardDetailContent({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab("sharing")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.12] bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-brand-600" />
                   Share with Teammate
@@ -302,7 +302,7 @@ function CardDetailContent({ id }: { id: string }) {
               )}
               <Link
                 href={`/ask?cardId=${card.id}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
               >
                 Ask with Card
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -311,13 +311,13 @@ function CardDetailContent({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="flex gap-1 border-t border-line bg-surface-subtle/70 px-4 py-2">
+        <div className="flex gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-4 py-2">
           <button
             type="button"
             onClick={() => setActiveTab("card")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeTab === "card"
-                ? "border border-line bg-surface text-ink shadow-2xs"
+                ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
@@ -329,7 +329,7 @@ function CardDetailContent({ id }: { id: string }) {
               onClick={() => setActiveTab("sharing")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 activeTab === "sharing"
-                  ? "border border-line bg-surface text-ink shadow-2xs"
+                  ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
                   : "text-ink-secondary hover:text-ink"
               }`}
             >
@@ -343,7 +343,7 @@ function CardDetailContent({ id }: { id: string }) {
             onClick={() => setActiveTab("updates")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeTab === "updates"
-                ? "border border-line bg-surface text-ink shadow-2xs"
+                ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
@@ -361,8 +361,8 @@ function CardDetailContent({ id }: { id: string }) {
       {activeTab === "card" && (
         <div className="space-y-5">
           {/* 1. Creator-Powered Connected Sources + MCP Sync */}
-          <section className="attio-surface overflow-hidden">
-            <div className="attio-header-strip flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <section className="float-card overflow-hidden">
+            <div className="border-b border-black/[0.04] flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="flex items-center gap-2">
                 <Plug className="h-4 w-4 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
@@ -380,7 +380,7 @@ function CardDetailContent({ id }: { id: string }) {
                         key={prov}
                         type="button"
                         onClick={() => setOpenDrawerProvider(prov)}
-                        className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                        className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                       >
                         <Plus className="h-3 w-3" />
                         {prov === "google_drive"
@@ -399,7 +399,7 @@ function CardDetailContent({ id }: { id: string }) {
                         className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
                           selectedPlatform === p.key
                             ? "border-brand-600 bg-brand-600 text-white"
-                            : "border-line bg-surface text-ink-secondary hover:bg-surface-subtle"
+                            : "border-black/[0.06] bg-surface text-ink-secondary hover:bg-surface-subtle"
                         }`}
                       >
                         {p.shortLabel}
@@ -424,7 +424,7 @@ function CardDetailContent({ id }: { id: string }) {
                     return (
                       <div
                         key={conn.id}
-                        className="rounded-xl border border-line bg-surface-subtle/60 p-4 text-xs"
+                        className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-4 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-ink">
@@ -434,7 +434,7 @@ function CardDetailContent({ id }: { id: string }) {
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               isLive
                                 ? "bg-sage-100 text-sage-700"
-                                : "border border-line bg-surface text-ink-secondary"
+                                : "border border-black/[0.06] bg-surface text-ink-secondary"
                             }`}
                           >
                             {isLive ? (
@@ -452,7 +452,7 @@ function CardDetailContent({ id }: { id: string }) {
                             {conn.resources.map((res, rIdx) => (
                               <code
                                 key={rIdx}
-                                className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] text-brand-700"
+                                className="rounded border border-black/[0.06] bg-surface px-1.5 py-0.5 text-[11px] text-brand-700"
                               >
                                 {res}
                               </code>
@@ -481,7 +481,7 @@ function CardDetailContent({ id }: { id: string }) {
                     <button
                       type="button"
                       onClick={() => copyValue("mcp", mcpData.mcpEndpointUrl)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700"
+                      className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700"
                     >
                       {copiedId === "mcp" ? (
                         <Check className="h-3.5 w-3.5" />
@@ -495,7 +495,7 @@ function CardDetailContent({ id }: { id: string }) {
                       onClick={() =>
                         copyValue("pack", mcpData.portableInstructionsPack)
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-subtle"
+                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-subtle"
                     >
                       {copiedId === "pack" ? (
                         <Check className="h-3.5 w-3.5 text-brand-600" />
@@ -514,8 +514,8 @@ function CardDetailContent({ id }: { id: string }) {
           {(isOwner ||
             (card.skills && card.skills.length > 0) ||
             (card.systemPrompts && card.systemPrompts.length > 0)) && (
-            <section className="attio-surface overflow-hidden">
-              <div className="attio-header-strip flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+            <section className="float-card overflow-hidden">
+              <div className="border-b border-black/[0.04] flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-brand-600" />
                   <h2 className="text-xs font-semibold text-ink">
@@ -531,7 +531,7 @@ function CardDetailContent({ id }: { id: string }) {
                     <button
                       type="button"
                       onClick={() => setOpenDrawerProvider("claude")}
-                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                      className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                     >
                       <Plus className="h-3 w-3" />
                       Import from Claude
@@ -539,7 +539,7 @@ function CardDetailContent({ id }: { id: string }) {
                     <button
                       type="button"
                       onClick={() => setOpenDrawerProvider("chatgpt")}
-                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                      className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                     >
                       <Plus className="h-3 w-3" />
                       Import from ChatGPT
@@ -561,7 +561,7 @@ function CardDetailContent({ id }: { id: string }) {
                     {(card.skills || []).map((skill) => (
                       <div
                         key={skill.id}
-                        className="flex flex-col justify-between rounded-xl border border-line bg-surface-subtle/50 p-4 text-xs"
+                        className="flex flex-col justify-between rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4 text-xs"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -575,12 +575,12 @@ function CardDetailContent({ id }: { id: string }) {
                           <p className="mt-1 text-ink-secondary">
                             {skill.description}
                           </p>
-                          <pre className="mt-2.5 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
+                          <pre className="mt-2.5 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl ring-1 ring-black/[0.06] bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
                             {skill.instructions}
                           </pre>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
+                        <div className="mt-3 flex items-center gap-2 border-t border-black/[0.06] pt-2.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -589,7 +589,7 @@ function CardDetailContent({ id }: { id: string }) {
                                 `# ${skill.name}\n${skill.description}\n\n${skill.instructions}`,
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                            className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                           >
                             {copiedId === `skill-${skill.id}` ? (
                               <>
@@ -606,7 +606,7 @@ function CardDetailContent({ id }: { id: string }) {
                           <button
                             type="button"
                             onClick={() => downloadSkillMarkdown(skill)}
-                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                            className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                           >
                             <Download className="h-3 w-3" />
                             SKILL.md
@@ -618,7 +618,7 @@ function CardDetailContent({ id }: { id: string }) {
                     {(card.systemPrompts || []).map((sp: CardSystemPrompt) => (
                       <div
                         key={sp.id}
-                        className="flex flex-col justify-between rounded-xl border border-line bg-surface-subtle/50 p-4 text-xs"
+                        className="flex flex-col justify-between rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4 text-xs"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -629,18 +629,18 @@ function CardDetailContent({ id }: { id: string }) {
                               {sp.sourceTool} prompt
                             </span>
                           </div>
-                          <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
+                          <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl ring-1 ring-black/[0.06] bg-surface p-2.5 font-mono text-[11px] text-ink-secondary">
                             {sp.promptText}
                           </pre>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2 border-t border-line pt-2.5">
+                        <div className="mt-3 flex items-center gap-2 border-t border-black/[0.06] pt-2.5">
                           <button
                             type="button"
                             onClick={() =>
                               copyValue(`sp-${sp.id}`, sp.promptText)
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                            className="inline-flex items-center gap-1 rounded-full ring-1 ring-black/[0.08] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
                           >
                             {copiedId === `sp-${sp.id}` ? (
                               <>
@@ -665,8 +665,8 @@ function CardDetailContent({ id }: { id: string }) {
 
           {/* 2. Bookmarks + 3. Owner Notes side-by-side */}
           <div className="grid gap-5 lg:grid-cols-2">
-            <section className="attio-surface overflow-hidden">
-              <div className="attio-header-strip flex items-center gap-2 px-5 py-3">
+            <section className="float-card overflow-hidden">
+              <div className="border-b border-black/[0.04] flex items-center gap-2 px-5 py-3">
                 <Bookmark className="h-4 w-4 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
                   2. Bookmarks (What Lives Where)
@@ -684,13 +684,13 @@ function CardDetailContent({ id }: { id: string }) {
                     {bookmarks.map((bm) => (
                       <div
                         key={bm.id}
-                        className="rounded-lg border border-line bg-surface-subtle/60 p-3.5 text-xs"
+                        className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3.5 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-ink">
                             {bm.label}
                           </span>
-                          <code className="rounded border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                          <code className="rounded border border-black/[0.06] bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700">
                             {bm.target}
                           </code>
                         </div>
@@ -705,13 +705,13 @@ function CardDetailContent({ id }: { id: string }) {
                           c.resources.map((resName) => (
                             <div
                               key={`${c.id}-${resName}`}
-                              className="rounded-lg border border-line bg-surface-subtle/60 p-3.5 text-xs"
+                              className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3.5 text-xs"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-semibold text-ink">
                                   {c.name}
                                 </span>
-                                <code className="rounded border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                                <code className="rounded border border-black/[0.06] bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700">
                                   {resName}
                                 </code>
                               </div>
@@ -726,8 +726,8 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
             </section>
 
-            <section className="attio-surface overflow-hidden">
-              <div className="attio-header-strip flex items-center gap-2 px-5 py-3">
+            <section className="float-card overflow-hidden">
+              <div className="border-b border-black/[0.04] flex items-center gap-2 px-5 py-3">
                 <StickyNote className="h-4 w-4 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
                   3. Notes from {card.ownerName}
@@ -738,7 +738,7 @@ function CardDetailContent({ id }: { id: string }) {
                 {card.rules.map((r) => (
                   <div
                     key={r.id}
-                    className="rounded-lg border border-line bg-surface-subtle/60 p-3.5 text-xs"
+                    className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3.5 text-xs"
                   >
                     <div className="font-semibold text-ink">{r.title}</div>
                     <p className="mt-1 leading-relaxed text-ink-secondary">
@@ -750,7 +750,7 @@ function CardDetailContent({ id }: { id: string }) {
                 {card.concepts.map((c) => (
                   <div
                     key={c.id}
-                    className="rounded-lg border border-line p-3.5 text-xs"
+                    className="rounded-xl ring-1 ring-black/[0.06] p-3.5 text-xs"
                   >
                     <div className="font-semibold text-ink">{c.name}</div>
                     <p className="mt-1 leading-relaxed text-ink-secondary">
@@ -764,8 +764,8 @@ function CardDetailContent({ id }: { id: string }) {
 
           {/* Starter Questions */}
           {card.exampleQuestions.length > 0 && (
-            <section className="attio-surface overflow-hidden">
-              <div className="attio-header-strip px-5 py-2.5 text-xs font-semibold text-ink">
+            <section className="float-card overflow-hidden">
+              <div className="border-b border-black/[0.04] px-5 py-2.5 text-xs font-semibold text-ink">
                 Try Asking With This Skill Card
               </div>
               <div className="grid gap-2.5 p-5 sm:grid-cols-2">
@@ -773,7 +773,7 @@ function CardDetailContent({ id }: { id: string }) {
                   <Link
                     key={eq.id}
                     href={`/ask?cardId=${card.id}&q=${encodeURIComponent(eq.question)}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
+                    className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
                   >
                     <span>“{eq.question}”</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600" />
@@ -787,7 +787,7 @@ function CardDetailContent({ id }: { id: string }) {
 
       {activeTab === "sharing" && isOwner && (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="attio-surface p-6 lg:col-span-5">
+          <div className="float-card p-6 lg:col-span-5">
             <h2 className="text-sm font-bold text-ink">
               Send Skill Card to a Teammate
             </h2>
@@ -802,26 +802,26 @@ function CardDetailContent({ id }: { id: string }) {
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="teammate@company.com"
-                className="w-full rounded-lg border border-line-strong px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="Name (optional)"
-                className="w-full rounded-lg border border-line-strong px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={inviting}
-                className="w-full rounded-lg bg-brand-600 py-2.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                className="w-full rounded-full bg-brand-600 py-2.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {inviting ? "Creating Link..." : "Create Share Link"}
               </button>
             </form>
           </div>
 
-          <div className="attio-surface p-6 lg:col-span-7">
+          <div className="float-card p-6 lg:col-span-7">
             <h2 className="text-sm font-bold text-ink">
               Shared Teammates ({invitations.length})
             </h2>
@@ -839,7 +839,7 @@ function CardDetailContent({ id }: { id: string }) {
                   return (
                     <div
                       key={inv.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] p-3.5 text-xs"
                     >
                       <div>
                         <span className="font-semibold text-ink">
@@ -852,7 +852,7 @@ function CardDetailContent({ id }: { id: string }) {
                           <button
                             type="button"
                             onClick={() => copyValue(inv.id, inviteUrl)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1 font-medium text-ink hover:bg-surface-subtle"
+                            className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] px-2.5 py-1 font-medium text-ink hover:bg-surface-subtle"
                           >
                             {copiedId === inv.id ? (
                               <Check className="h-3.5 w-3.5 text-brand-600" />
@@ -883,7 +883,7 @@ function CardDetailContent({ id }: { id: string }) {
       {activeTab === "updates" && (
         <div className="grid gap-5 lg:grid-cols-12">
           {isOwner && (
-            <div className="attio-surface p-6 lg:col-span-7">
+            <div className="float-card p-6 lg:col-span-7">
               <h2 className="text-sm font-bold text-ink">
                 Suggested Card Additions ({pendingSuggestions.length})
               </h2>
@@ -906,7 +906,7 @@ function CardDetailContent({ id }: { id: string }) {
                           onClick={() =>
                             handleReviewSuggestion(sug.id, "approve")
                           }
-                          className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white"
+                          className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1 font-semibold text-white"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Approve
@@ -916,7 +916,7 @@ function CardDetailContent({ id }: { id: string }) {
                           onClick={() =>
                             handleReviewSuggestion(sug.id, "dismiss")
                           }
-                          className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 py-1 font-medium text-ink-secondary"
+                          className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1 font-medium text-ink-secondary"
                         >
                           <XCircle className="h-3.5 w-3.5" />
                           Dismiss
@@ -930,7 +930,7 @@ function CardDetailContent({ id }: { id: string }) {
           )}
 
           <div
-            className={`attio-surface p-6 ${
+            className={`float-card p-6 ${
               isOwner ? "lg:col-span-5" : "lg:col-span-12"
             }`}
           >
@@ -941,7 +941,7 @@ function CardDetailContent({ id }: { id: string }) {
               {versions.map((ver) => (
                 <div
                   key={ver.id}
-                  className="rounded-lg border border-line bg-surface-subtle/60 p-3 text-xs"
+                  className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3 text-xs"
                 >
                   <div className="flex justify-between font-semibold text-ink">
                     <span>v{ver.version}</span>

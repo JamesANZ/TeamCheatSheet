@@ -346,7 +346,7 @@ export function VoiceTextInterviewer({
   return (
     <div className="flex h-[540px] flex-col justify-between p-5">
       {/* Voice + Text Controls Bar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle px-3.5 py-2.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -372,12 +372,12 @@ export function VoiceTextInterviewer({
           </button>
 
           {micActive && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl ring-1 ring-black/[0.06] bg-surface px-2.5 py-1 text-[11px] font-medium text-ink">
               <input
                 type="checkbox"
                 checked={autoSendVoice}
                 onChange={(e) => setAutoSendVoice(e.target.checked)}
-                className="rounded border-line-strong text-brand-600"
+                className="rounded border-black/[0.12] text-brand-600"
               />
               Auto-send on pause
             </label>
@@ -403,7 +403,7 @@ export function VoiceTextInterviewer({
             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
               voiceOutputEnabled
                 ? "border-brand-200 bg-brand-50 text-brand-700"
-                : "border-line bg-surface text-ink-muted"
+                : "border-black/[0.06] bg-surface text-ink-muted"
             }`}
           >
             {voiceOutputEnabled ? (
@@ -449,7 +449,7 @@ export function VoiceTextInterviewer({
               className={`rounded-xl p-3.5 ${
                 m.role === "user"
                   ? "ml-8 bg-ink text-sm text-white"
-                  : "mr-8 border border-line bg-surface-subtle"
+                  : "mr-8 border border-black/[0.06] bg-surface-subtle"
               }`}
             >
               <div
@@ -485,7 +485,7 @@ export function VoiceTextInterviewer({
             .join(" ");
           submitCurrentTurn(combined);
         }}
-        className="mt-3 border-t border-line pt-3"
+        className="mt-3 border-t border-black/[0.06] pt-3"
       >
         {(interimSpeech || transcribingClip) && (
           <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800">
@@ -526,7 +526,7 @@ export function VoiceTextInterviewer({
                 ? "Speak naturally while pasting repo names, links, or notes right here..."
                 : "Type or click 'Talk by Voice' (e.g. 'Connect GitHub in Claude; org/contracts is for smart contracts, org/api is for backend...')"
             }
-            className="flex-1 resize-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+            className="flex-1 resize-none rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
           />
           <button
             type="submit"
@@ -534,7 +534,7 @@ export function VoiceTextInterviewer({
               (!textInput.trim() && !interimSpeech.trim()) ||
               chatStatus !== "ready"
             }
-            className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-4 text-white transition hover:bg-brand-700 disabled:opacity-40"
+            className="inline-flex items-center justify-center rounded-full bg-brand-600 px-4 text-white transition hover:bg-brand-700 disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </button>

@@ -515,7 +515,7 @@ export default function OrgManagementPage() {
                 <button
                   type="button"
                   onClick={() => handleAcceptMyInvite(inv.token)}
-                  className="rounded-lg bg-brand-600 px-3 py-1.5 font-bold text-white hover:bg-brand-700"
+                  className="rounded-full bg-brand-600 px-3 py-1.5 font-bold text-white hover:bg-brand-700"
                 >
                   Accept &amp; Join
                 </button>
