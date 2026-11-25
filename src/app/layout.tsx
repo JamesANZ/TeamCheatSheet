@@ -17,7 +17,7 @@ import { AppNavbar } from "@/components/layout/app-navbar";
 export const metadata: Metadata = {
   title: "TeamCheatSheet",
   description:
-    "Skill Cards that connect coworkers' AI to your team's tools, links, and rules.",
+    "Share a Skill Card: connect a coworker's AI to your team's tools and knowledge, so it answers their questions from the source.",
 };
 
 /**

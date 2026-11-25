@@ -472,10 +472,10 @@ function CardDetailContent({ id }: { id: string }) {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-xs">
                   <div className="text-ink-secondary">
                     <strong className="font-semibold text-ink">
-                      Use in Claude, ChatGPT, or Cursor with zero setup:
+                      Zero setup in Claude, ChatGPT, or Cursor:
                     </strong>{" "}
-                    Copy your single MCP URL to query all connected sources,
-                    skills, and system prompts automatically.
+                    one MCP URL gives their AI every source, skill, and prompt
+                    on this card.
                   </div>
                   <div className="flex items-center gap-2">
                     <button

@@ -281,8 +281,8 @@ function AskWorkspaceContent() {
                     Ask across your active Skill Cards
                   </h1>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    Plain-English answers citing each card and maintainer while
-                    respecting your tool permissions.
+                    Answers from your team&apos;s cards, with the source and
+                    owner cited.
                   </p>
                 </div>
 

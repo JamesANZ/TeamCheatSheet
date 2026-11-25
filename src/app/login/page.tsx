@@ -164,7 +164,7 @@ function LoginContent() {
             Welcome back
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary">
-            Sign in to TeamCheatSheet to manage your team&apos;s Skill Cards.
+            Your team&apos;s knowledge, packaged for their AI.
           </p>
         </div>
 

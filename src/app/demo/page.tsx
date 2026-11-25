@@ -119,18 +119,17 @@ export default function DemoPage() {
             className="demo-rise mt-6 text-4xl font-semibold tracking-[-0.04em] text-ink sm:text-6xl sm:leading-[1.06]"
             style={{ animationDelay: "80ms" }}
           >
-            Connect coworkers&apos; AI to where your team&apos;s knowledge{" "}
-            <span className="text-brand-600">actually lives.</span>
+            Stop answering the{" "}
+            <span className="text-brand-600">same question twice.</span>
           </h1>
 
           <p
             className="demo-rise mx-auto mt-6 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg"
             style={{ animationDelay: "160ms" }}
           >
-            Most cross-team questions can already be answered by a
-            coworker&apos;s own Enterprise AI. They ask you because they lack
-            the right connector and don&apos;t know where the live repos, docs,
-            and context live.
+            A Skill Card connects a coworker&apos;s AI to your team&apos;s tools
+            and shows it exactly where the answers live. They ask their AI, not
+            you.
           </p>
 
           <div
@@ -166,13 +165,12 @@ export default function DemoPage() {
               The problem
             </div>
             <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
-              Her Enterprise AI could have answered this from the codebase.
+              Her AI already had the answer.
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
-              A teammate in Partnerships asks Engineering how deployments are
-              isolated and how production upgrades are secured. Every part of
-              that answer already lives in GitHub, and her own Claude or ChatGPT
-              could have derived it.
+              A teammate asks Engineering how deployments are isolated and how
+              upgrades are secured. Every part of that answer lives in GitHub,
+              and her own Claude or ChatGPT could have found it in seconds.
             </p>
 
             <div className="mt-6 overflow-hidden rounded-2xl bg-[#1A1D21] p-2 shadow-[0_16px_40px_-16px_rgba(16,24,40,0.35)] ring-1 ring-black/10">
@@ -187,12 +185,12 @@ export default function DemoPage() {
             <div className="mt-6 space-y-4">
               {[
                 {
-                  title: "No GitHub connector enabled",
-                  body: "Her AI wasn't connected to GitHub with read access, so it couldn't inspect the codebase directly.",
+                  title: "No GitHub connector",
+                  body: "Her AI wasn't connected to the codebase, so it couldn't look.",
                 },
                 {
-                  title: "No map of where the knowledge lives",
-                  body: "Even connected, she wouldn't know which repositories hold the live services or which legacy code to skip.",
+                  title: "No map of the knowledge",
+                  body: "Even connected, it wouldn't know which repos are live and which to skip.",
                 },
               ].map((item, i) => (
                 <div key={item.title} className="flex gap-3.5">
@@ -222,12 +220,12 @@ export default function DemoPage() {
               The Skill Card
             </div>
             <h2 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
-              Give her AI the connector and exactly where to look.
+              One card fixes both.
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
-              Instead of another one-off Slack reply, send one Skill Card. It
-              connects teammates to GitHub and points their AI at the active
-              repos and architecture context.
+              Send a Skill Card instead of another Slack reply. It connects her
+              AI to GitHub and points it at the repos and docs that matter.
+              Next time, she asks her AI, not you.
             </p>
 
             <div className={`${FLOAT_CARD} mt-6 overflow-hidden`}>
@@ -364,17 +362,17 @@ export default function DemoPage() {
             {
               icon: Plug,
               title: "Connectors",
-              body: "Shows teammates how to connect GitHub, Notion, HubSpot, Drive, or SharePoint in Enterprise Claude or ChatGPT, or request read access in one click.",
+              body: "One-click setup for GitHub, Notion, HubSpot, Drive, or SharePoint in Claude, ChatGPT, or Copilot.",
             },
             {
               icon: Bookmark,
               title: "Bookmarks",
-              body: "Points their AI to the exact repos, brand hubs, CRM pipelines, and folders where live knowledge lives, while marking outdated files to ignore.",
+              body: "The exact repos, folders, and pipelines worth reading, and the outdated ones to skip.",
             },
             {
               icon: FileText,
               title: "Context",
-              body: "Adds brief orientation, domain terms, and non-obvious guardrails from the owner so coworkers' AI reads the source accurately.",
+              body: "Your guardrails and domain terms, so their AI reads the source the way you would.",
             },
           ].map((f) => (
             <div key={f.title} className="text-center sm:text-left">
@@ -403,9 +401,9 @@ export default function DemoPage() {
             Built for every team.
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-            Engineering is just one example. Marketing shares live positioning
-            from Notion, BD shares partner pipelines from HubSpot, Legal and
-            Finance share approved templates and spend rules.
+            Marketing shares positioning from Notion. BD shares pipelines from
+            HubSpot. Legal and Finance share templates and spend rules. Same
+            card, same three fields.
           </p>
         </div>
 
@@ -463,11 +461,10 @@ export default function DemoPage() {
         />
         <div className="relative mx-auto max-w-2xl px-5 py-24 text-center sm:py-32">
           <h2 className="text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
-            Two minutes. By voice or text.
+            Two minutes. Voice or text.
           </h2>
           <p className="mt-4 text-[15px] text-ink-secondary">
-            Create your first Skill Card and stop answering the same question
-            twice.
+            Make the card once. Never answer that question again.
           </p>
           <Link
             href={signedIn ? "/cards/new" : "/signup"}

@@ -581,8 +581,7 @@ function CreateCardStudioContent() {
             New Skill Card
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Do a quick voice or text interview, or add your connectors,
-            bookmarks, and notes directly.
+            A two-minute voice or text interview, or fill it in directly.
           </p>
         </div>
 

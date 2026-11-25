@@ -232,8 +232,7 @@ function SignUpContent() {
               Create your TeamCheatSheet account
             </h1>
             <p className="mt-1.5 text-sm text-ink-secondary">
-              Sign up in one click with Google or GitHub, or create an email
-              login below.
+              One click with Google or GitHub, or email below.
             </p>
 
             {errorMsg && (

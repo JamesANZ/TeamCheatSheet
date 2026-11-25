@@ -255,8 +255,8 @@ export default function HomePage() {
               No Skill Cards yet
             </div>
             <p className="mx-auto mt-1.5 max-w-sm text-[13px] text-ink-muted">
-              Build a card in two minutes by voice or text to share your
-              connectors, links, and rules.
+              Two minutes by voice or text. Share your tools, links, and
+              know-how once, not twice.
             </p>
             <Link href="/cards/new" className="btn-primary mt-5">
               <Plus className="h-3.5 w-3.5" />
