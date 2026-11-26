@@ -23,14 +23,16 @@ export async function GET(req: Request) {
 
   let returnTo = "/onboarding?step=3";
   let stateNonce = "";
+  let stateGithubOrg = "";
   try {
     const parsed = JSON.parse(
       Buffer.from(rawState, "base64url").toString("utf8"),
-    ) as { nonce?: string; returnTo?: string };
+    ) as { nonce?: string; returnTo?: string; githubOrg?: string };
     if (parsed.returnTo && parsed.returnTo.startsWith("/")) {
       returnTo = parsed.returnTo;
     }
     stateNonce = parsed.nonce || "";
+    stateGithubOrg = String(parsed.githubOrg || "").trim();
   } catch {
     // Use default returnTo
   }
@@ -93,9 +95,16 @@ export async function GET(req: Request) {
     const hintOrg = returnHint?.[1]
       ? decodeURIComponent(returnHint[1])
       : undefined;
+    const selectedWorkOrg = stateGithubOrg || hintOrg || "";
+    if (selectedWorkOrg) {
+      okUrl.searchParams.set("githubOrg", selectedWorkOrg);
+    }
     const accessGate = await probeGitHubOrgAccess({
       userToken: tokenJson.access_token,
-      orgOrRepos: [...(verified.orgs || []), ...(hintOrg ? [hintOrg] : [])],
+      orgOrRepos: [
+        ...(selectedWorkOrg ? [selectedWorkOrg] : []),
+        ...(verified.orgs || []),
+      ],
     });
     if (
       accessGate.status === "needs_org_approval" ||

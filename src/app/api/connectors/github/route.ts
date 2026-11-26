@@ -90,12 +90,51 @@ export async function GET(req: Request) {
       orgOrRepos: probeTargets,
     }),
   ]);
+
+  // Suggest work orgs from GitHub memberships + TeamCheatSheet org settings.
+  const suggestedWorkOrgs = new Set<string>();
+  for (const org of orgs) suggestedWorkOrgs.add(org);
+  for (const org of user.githubOrgs || []) suggestedWorkOrgs.add(org);
+  for (const org of user.connections?.github?.orgs || []) {
+    suggestedWorkOrgs.add(org);
+  }
+  try {
+    const {
+      discoverOrganizationsForUser,
+      getWorkspaceOverviewForUser,
+      listOrganizationsForUser,
+    } = await import("@/lib/neo4j/graph-repository");
+    const overview = getWorkspaceOverviewForUser(user.email, user.id);
+    if (overview.activeOrg?.allowedGithubOrg) {
+      suggestedWorkOrgs.add(overview.activeOrg.allowedGithubOrg);
+    }
+    for (const org of listOrganizationsForUser(user.id, user.email)) {
+      if (org.allowedGithubOrg) suggestedWorkOrgs.add(org.allowedGithubOrg);
+    }
+    const discovery = discoverOrganizationsForUser(user);
+    for (const matched of discovery.domainMatchedOrgs || []) {
+      if (matched.allowedGithubOrg) {
+        suggestedWorkOrgs.add(matched.allowedGithubOrg);
+      }
+    }
+  } catch {
+    // Non-fatal suggestions
+  }
+  for (const target of probeTargets) {
+    const clean = target.replace(/^@/, "").trim();
+    if (!clean) continue;
+    suggestedWorkOrgs.add(clean.includes("/") ? clean.split("/")[0] : clean);
+  }
+
   return NextResponse.json({
     githubConnected: Boolean(user.githubToken),
     githubUsername: user.githubUsername || null,
     oauthConfigured,
     oauthAppUrls,
     orgs,
+    suggestedWorkOrgs: Array.from(suggestedWorkOrgs)
+      .filter(Boolean)
+      .slice(0, 12),
     accessGate,
   });
 }

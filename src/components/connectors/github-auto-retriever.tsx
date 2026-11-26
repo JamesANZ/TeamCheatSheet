@@ -1,10 +1,10 @@
 /**
  * @title GitHub Connect & Auto-Retriever Widget
- * @notice Connects GitHub (OAuth or Token) or scans an org/owner to auto-populate repositories, descriptions, and context notes.
+ * @notice Requires choosing a work GitHub org, then connects OAuth/token and auto-fills repos + context.
  */
 "use client";
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import {
   GitBranch,
   Sparkles,
@@ -33,6 +33,23 @@ interface GitHubAutoRetrieverProps {
   onAutoPopulateProfileSections?: (bundle: AutoPopulatedGitHubBundle) => void;
 }
 
+function normalizeOrgHandle(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/\/.*$/, "")
+    .replace(/\.git$/i, "");
+}
+
+function readGithubOrgFromUrl(): string {
+  if (typeof window === "undefined") return "";
+  const params = new URLSearchParams(window.location.search);
+  return normalizeOrgHandle(
+    params.get("githubOrg") || params.get("ghBlockedOrg") || "",
+  );
+}
+
 export function GitHubAutoRetriever({
   returnToPath,
   selectedRepos,
@@ -51,10 +68,23 @@ export function GitHubAutoRetriever({
       "1"
     );
   });
+
+  const bareOrgGuess = useMemo(() => {
+    const fromUrl = readGithubOrgFromUrl();
+    if (fromUrl) return fromUrl;
+    const bare = selectedRepos.find((r) => r && !r.includes("/"));
+    if (bare) return normalizeOrgHandle(bare);
+    const fromRepo = selectedRepos.find((r) => r.includes("/"));
+    return fromRepo ? normalizeOrgHandle(fromRepo.split("/")[0] || "") : "";
+  }, [selectedRepos]);
+
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [userOrgs, setUserOrgs] = useState<string[]>([]);
+  const [suggestedWorkOrgs, setSuggestedWorkOrgs] = useState<string[]>([]);
+  const [workOrg, setWorkOrg] = useState(bareOrgGuess);
+  const [orgError, setOrgError] = useState<string | null>(null);
   const [accessGate, setAccessGate] = useState<GitHubOrgAccessGate | null>(
     null,
   );
@@ -75,12 +105,9 @@ export function GitHubAutoRetriever({
     retrieve.status === "busy" && retrieve.task === "retrieving";
   const githubBusy = retrieve.status === "busy";
 
-  // Pre-seed org/owner input if user typed a bare org name (without "/") into resources
-  const bareOrgGuess = selectedRepos.find((r) => r && !r.includes("/")) || "";
-  const [orgOrOwnerQuery, setOrgOrOwnerQuery] = useState(bareOrgGuess);
-
   const autoFilledNotice = retrieve.status === "idle" ? retrieve.notice : null;
   const errorMsg = retrieve.status === "idle" ? retrieve.error : null;
+  const selectedWorkOrg = normalizeOrgHandle(workOrg);
 
   const [discoveredBookmarks, setDiscoveredBookmarks] = useState<
     Array<{
@@ -91,6 +118,15 @@ export function GitHubAutoRetriever({
       language?: string | null;
     }>
   >([]);
+
+  const orgChoices = useMemo(() => {
+    const set = new Set<string>();
+    for (const org of [...suggestedWorkOrgs, ...userOrgs, bareOrgGuess]) {
+      const clean = normalizeOrgHandle(org);
+      if (clean) set.add(clean);
+    }
+    return Array.from(set);
+  }, [bareOrgGuess, suggestedWorkOrgs, userOrgs]);
 
   const applyAccessGate = useCallback((data: Record<string, unknown>) => {
     if (data.oauthAppUrls && typeof data.oauthAppUrls === "object") {
@@ -106,11 +142,23 @@ export function GitHubAutoRetriever({
     }
   }, []);
 
+  const ensureWorkOrgSelected = useCallback(() => {
+    if (!selectedWorkOrg) {
+      setOrgError("Choose your work GitHub organization before continuing.");
+      return false;
+    }
+    setOrgError(null);
+    return true;
+  }, [selectedWorkOrg]);
+
+  const selectWorkOrg = useCallback((org: string) => {
+    const clean = normalizeOrgHandle(org);
+    setWorkOrg(clean);
+    setOrgError(null);
+  }, []);
+
   const probeSelectedAccess = useCallback(async () => {
-    const targets = [
-      ...selectedRepos,
-      ...(orgOrOwnerQuery.trim() ? [orgOrOwnerQuery.trim()] : []),
-    ].filter(Boolean);
+    const targets = [selectedWorkOrg, ...selectedRepos].filter(Boolean);
     if (targets.length === 0) return;
     try {
       const params = new URLSearchParams({
@@ -123,11 +171,16 @@ export function GitHubAutoRetriever({
     } catch {
       // Non-blocking
     }
-  }, [applyAccessGate, orgOrOwnerQuery, selectedRepos]);
+  }, [applyAccessGate, selectedRepos, selectedWorkOrg]);
 
   const runAutoRetrieve = useCallback(
     async (queryOverride?: string) => {
-      const targetQuery = (queryOverride ?? orgOrOwnerQuery).trim();
+      const targetQuery = normalizeOrgHandle(queryOverride ?? selectedWorkOrg);
+      if (!targetQuery) {
+        setOrgError("Choose your work GitHub organization first.");
+        return;
+      }
+      setWorkOrg(targetQuery);
       dispatchRetrieve({ type: "begin", task: "retrieving" });
 
       try {
@@ -150,6 +203,9 @@ export function GitHubAutoRetriever({
         if (Array.isArray(data.orgs)) {
           setUserOrgs(data.orgs);
         }
+        if (Array.isArray(data.suggestedWorkOrgs)) {
+          setSuggestedWorkOrgs(data.suggestedWorkOrgs);
+        }
 
         const reposMeta = new Map<
           string,
@@ -166,10 +222,9 @@ export function GitHubAutoRetriever({
         if (!bundle || bundle.repoBookmarks.length === 0) {
           dispatchRetrieve({
             type: "fail",
-            message: targetQuery
-              ? `No accessible repositories found for "${targetQuery}". Connect your GitHub account if the repos are private.`
-              : "Connect GitHub or enter an org/username (e.g. APlusFinance) to retrieve repositories.",
+            message: `No accessible repositories found for "${targetQuery}". If these are private org repos, request Organization access for TeamCheatSheet on GitHub, then try again.`,
           });
+          await probeSelectedAccess();
           return;
         }
 
@@ -193,8 +248,9 @@ export function GitHubAutoRetriever({
         onAutoPopulateProfileSections?.(bundle);
         dispatchRetrieve({
           type: "succeed",
-          notice: `Auto-filled ${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"}, descriptions, and context notes from GitHub.`,
+          notice: `Auto-filled ${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"} from ${targetQuery}.`,
         });
+        await probeSelectedAccess();
       } catch {
         dispatchRetrieve({
           type: "fail",
@@ -207,15 +263,23 @@ export function GitHubAutoRetriever({
       domainContext,
       onAutoPopulateProfileSections,
       onUpdateTool,
-      orgOrOwnerQuery,
+      probeSelectedAccess,
+      selectedWorkOrg,
     ],
   );
 
+  const startOAuth = () => {
+    // Reconnect can proceed without an org; first connect should choose one.
+    if (!ghConnected && !ensureWorkOrgSelected()) return;
+    const params = new URLSearchParams({
+      returnTo: returnToPath,
+    });
+    if (selectedWorkOrg) params.set("githubOrg", selectedWorkOrg);
+    window.location.assign(`/api/connectors/github/oauth?${params.toString()}`);
+  };
+
   useEffect(() => {
-    const targets = [
-      ...selectedRepos,
-      ...(bareOrgGuess ? [bareOrgGuess] : []),
-    ].filter(Boolean);
+    const targets = [selectedWorkOrg || bareOrgGuess].filter(Boolean);
     const statusParams = new URLSearchParams();
     if (targets.length > 0) {
       statusParams.set("orgs", targets.join(","));
@@ -231,11 +295,21 @@ export function GitHubAutoRetriever({
         setGhUsername(d.githubUsername || null);
         setOauthConfigured(Boolean(d.oauthConfigured));
         setUserOrgs(Array.isArray(d.orgs) ? d.orgs : []);
+        if (Array.isArray(d.suggestedWorkOrgs)) {
+          setSuggestedWorkOrgs(d.suggestedWorkOrgs);
+        }
         applyAccessGate(d);
 
-        if (autoRunOnMount && (isConn || bareOrgGuess)) {
-          await runAutoRetrieve(bareOrgGuess);
-        } else if (isConn && (shouldReviewOrgAccess || targets.length > 0)) {
+        if (!workOrg && (bareOrgGuess || d.suggestedWorkOrgs?.[0])) {
+          setWorkOrg(bareOrgGuess || d.suggestedWorkOrgs[0]);
+        }
+
+        if (autoRunOnMount && isConn && (selectedWorkOrg || bareOrgGuess)) {
+          await runAutoRetrieve(selectedWorkOrg || bareOrgGuess);
+        } else if (
+          isConn &&
+          (shouldReviewOrgAccess || selectedWorkOrg || targets.length > 0)
+        ) {
           await probeSelectedAccess();
         }
       })
@@ -244,6 +318,7 @@ export function GitHubAutoRetriever({
   }, []);
 
   const handleConnectToken = async () => {
+    if (!ensureWorkOrgSelected()) return;
     if (!tokenInput.trim()) return;
     dispatchRetrieve({ type: "begin", task: "connecting" });
     try {
@@ -265,8 +340,7 @@ export function GitHubAutoRetriever({
       setUserOrgs(data.orgs || []);
       setTokenInput("");
       setShowTokenBox(false);
-      await runAutoRetrieve(orgOrOwnerQuery);
-      await probeSelectedAccess();
+      await runAutoRetrieve(selectedWorkOrg);
     } catch {
       dispatchRetrieve({
         type: "fail",
@@ -284,6 +358,7 @@ export function GitHubAutoRetriever({
     setGhConnected(false);
     setGhUsername(null);
     setUserOrgs([]);
+    setAccessGate(null);
   };
 
   const toggleRepoSelection = (fullName: string) => {
@@ -296,7 +371,6 @@ export function GitHubAutoRetriever({
 
   return (
     <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3.5">
-      {/* Top Connect / Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
           <GitBranch className="h-4 w-4 text-brand-600" />
@@ -304,10 +378,15 @@ export function GitHubAutoRetriever({
             <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800">
               <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" />
               Connected as @{ghUsername}
+              {selectedWorkOrg ? (
+                <span className="font-medium text-brand-700">
+                  · work org {selectedWorkOrg}
+                </span>
+              ) : null}
             </span>
           ) : (
             <span className="font-semibold text-ink">
-              Connect GitHub or enter an org to auto-fill repos &amp; context
+              Connect your work GitHub organization
             </span>
           )}
         </div>
@@ -315,12 +394,13 @@ export function GitHubAutoRetriever({
           {!ghConnected ? (
             <>
               {oauthConfigured && (
-                <a
-                  href={`/api/connectors/github/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
+                <button
+                  type="button"
+                  onClick={startOAuth}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                 >
                   Connect GitHub
-                </a>
+                </button>
               )}
               <button
                 type="button"
@@ -333,27 +413,80 @@ export function GitHubAutoRetriever({
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={handleDisconnect}
-              className="text-[11px] font-medium text-ink-muted hover:text-clay-600"
-            >
-              Disconnect
-            </button>
+            <div className="flex items-center gap-2">
+              {oauthConfigured ? (
+                <button
+                  type="button"
+                  onClick={startOAuth}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  Reconnect
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                className="text-[11px] font-medium text-ink-muted hover:text-clay-600"
+              >
+                Disconnect
+              </button>
+            </div>
           )}
         </div>
       </div>
 
-      {!ghConnected ? (
-        <div className="rounded-lg border border-black/[0.08] bg-surface px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
-          On the next GitHub screen, look for{" "}
-          <span className="font-semibold text-ink">Organization access</span>.
-          Grant your company org, or click{" "}
-          <span className="font-semibold text-ink">Request</span> if it says
-          access is restricted. User login alone is not enough for private org
-          repos.
-        </div>
-      ) : null}
+      <div className="space-y-2 rounded-lg border border-black/[0.08] bg-surface px-3 py-2.5">
+        <label className="block text-[11px] font-semibold text-ink">
+          1. Which work GitHub organization should TeamCheatSheet use?
+        </label>
+        <input
+          type="text"
+          value={workOrg}
+          onChange={(e) => {
+            setWorkOrg(e.target.value);
+            setOrgError(null);
+          }}
+          placeholder="e.g. APlusFinance"
+          className="w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-xs"
+        />
+        {orgChoices.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-ink-muted">Suggestions:</span>
+            {orgChoices.map((orgName) => {
+              const active =
+                selectedWorkOrg.toLowerCase() === orgName.toLowerCase();
+              return (
+                <button
+                  key={orgName}
+                  type="button"
+                  onClick={() => selectWorkOrg(orgName)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${
+                    active
+                      ? "bg-brand-600 text-white ring-brand-600"
+                      : "bg-surface text-brand-800 ring-black/[0.08] hover:ring-brand-400"
+                  }`}
+                >
+                  {orgName}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-ink-secondary">
+            Type your company GitHub org handle (not your personal username).
+            Example:{" "}
+            <span className="font-semibold text-ink">APlusFinance</span>
+          </p>
+        )}
+        {orgError ? (
+          <p className="text-[11px] font-medium text-amber-800">{orgError}</p>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-ink-secondary">
+            We ask for this first so Connect can request the right org on
+            GitHub. User login alone cannot read private company repos.
+          </p>
+        )}
+      </div>
 
       {ghConnected &&
       accessGate &&
@@ -364,8 +497,9 @@ export function GitHubAutoRetriever({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <div className="space-y-2">
               <p className="font-semibold">
-                GitHub is connected, but {accessGate.org || "your organization"}{" "}
-                still has not approved TeamCheatSheet for private repos.
+                GitHub is connected, but{" "}
+                {accessGate.org || selectedWorkOrg || "your organization"} still
+                has not approved TeamCheatSheet for private repos.
               </p>
               <p className="leading-relaxed text-amber-900/90">
                 {accessGate.message}
@@ -407,18 +541,21 @@ export function GitHubAutoRetriever({
 
       {ghConnected &&
       shouldReviewOrgAccess &&
+      selectedWorkOrg &&
       (!accessGate || accessGate.status === "ok") ? (
         <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-[11px] leading-relaxed text-brand-900">
-          Connected as @{ghUsername}. If private org repos still fail, open{" "}
+          Connected for work org{" "}
+          <span className="font-semibold">{selectedWorkOrg}</span>. On GitHub,
+          confirm Organization access for that org under{" "}
           <a
             href={oauthAppSettingsUrl}
             target="_blank"
             rel="noreferrer"
             className="font-semibold underline underline-offset-2"
           >
-            GitHub organization access
-          </a>{" "}
-          and grant/request your company org, then click Auto-Retrieve again.
+            application settings
+          </a>
+          , then retrieve repos below.
         </div>
       ) : null}
 
@@ -445,72 +582,23 @@ export function GitHubAutoRetriever({
         </div>
       )}
 
-      {/* Quick Org Pills (when connected) */}
-      {ghConnected && (userOrgs.length > 0 || ghUsername) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-ink-muted">
-            Quick pull:
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setOrgOrOwnerQuery("");
-              runAutoRetrieve("");
-            }}
-            className="rounded-full ring-1 ring-black/[0.08] bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:border-brand-500"
-          >
-            All My Repos
-          </button>
-          {userOrgs.map((orgName) => (
-            <button
-              key={orgName}
-              type="button"
-              onClick={() => {
-                setOrgOrOwnerQuery(orgName);
-                runAutoRetrieve(orgName);
-              }}
-              className="rounded-full ring-1 ring-black/[0.08] bg-surface px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:border-brand-500"
-            >
-              {orgName}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Org / Owner / Repo Auto-Retrieve Bar */}
       <div className="flex gap-2">
-        <input
-          type="text"
-          value={orgOrOwnerQuery}
-          onChange={(e) => setOrgOrOwnerQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              runAutoRetrieve();
-            }
-          }}
-          placeholder={
-            ghConnected
-              ? "Leave blank for your repos, or enter GitHub org/owner (e.g. APlusFinance)"
-              : "Enter GitHub org, username, or URL (e.g. APlusFinance)"
-          }
-          className="flex-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-xs"
-        />
         <button
           type="button"
-          disabled={githubBusy || (!ghConnected && !orgOrOwnerQuery.trim())}
-          onClick={() => runAutoRetrieve()}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700 disabled:opacity-50"
+          disabled={githubBusy || !selectedWorkOrg}
+          onClick={() => runAutoRetrieve(selectedWorkOrg)}
+          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700 disabled:opacity-50"
         >
           {retrieving ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Retrieving...
+              Retrieving {selectedWorkOrg || "org"}...
             </>
           ) : (
             <>
               <Sparkles className="h-3.5 w-3.5" />
-              Auto-Retrieve Repos &amp; Context
+              2. Auto-Retrieve Repos from{" "}
+              {selectedWorkOrg || "selected work org"}
             </>
           )}
         </button>
@@ -528,7 +616,6 @@ export function GitHubAutoRetriever({
         </div>
       )}
 
-      {/* Discovered Repo Picker */}
       {discoveredBookmarks.length > 0 && (
         <div className="space-y-1.5 pt-1">
           <div className="text-[11px] font-semibold text-ink-secondary">
@@ -573,7 +660,6 @@ export function GitHubAutoRetriever({
         </div>
       )}
 
-      {/* Editable Manual Repos & Summary */}
       <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
         <div>
           <label className="block text-[11px] font-medium text-ink-secondary">

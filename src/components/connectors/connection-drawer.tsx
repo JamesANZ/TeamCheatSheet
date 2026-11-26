@@ -270,6 +270,7 @@ export function ConnectionDrawer({
 
   const [tokenInput, setTokenInput] = useState("");
   const [pasteInput, setPasteInput] = useState("");
+  const [githubWorkOrg, setGithubWorkOrg] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -290,6 +291,7 @@ export function ConnectionDrawer({
     setErrorMsg(null);
     setSuccessMsg(null);
     setTokenInput("");
+    setGithubWorkOrg("");
     setDiscovered(null);
     setResources([]);
     setCheckedTargets([]);
@@ -297,11 +299,12 @@ export function ConnectionDrawer({
     const meta = PROVIDER_META[openProvider];
     setLoadingResources(meta.category === "work");
 
-    fetch(
-      `/api/connectors/connections?provider=${openProvider}&listResources=${meta.category === "work" ? "1" : "0"}`,
-    )
-      .then((r) => r.json())
-      .then((data) => {
+    const boot = async () => {
+      try {
+        const res = await fetch(
+          `/api/connectors/connections?provider=${openProvider}&listResources=${meta.category === "work" ? "1" : "0"}`,
+        );
+        const data = await res.json();
         if (data.connections) {
           setStatuses(data.connections);
           onStatusUpdated?.(data.connections);
@@ -309,15 +312,44 @@ export function ConnectionDrawer({
         if (data.oauthAvailable) {
           setOauthAvailable(data.oauthAvailable);
         }
+
+        let inferredOrg = "";
         if (Array.isArray(data.resources)) {
           setResources(data.resources);
           setCheckedTargets(
             data.resources.slice(0, 3).map((x: SelectableResource) => x.target),
           );
+          const firstRepo = String(data.resources[0]?.target || "");
+          if (firstRepo.includes("/")) {
+            inferredOrg = firstRepo.split("/")[0] || "";
+          } else if (firstRepo) {
+            inferredOrg = firstRepo.replace(/^@/, "");
+          }
         }
-      })
-      .catch(() => {})
-      .finally(() => setLoadingResources(false));
+
+        if (openProvider === "github") {
+          try {
+            const ghRes = await fetch("/api/connectors/github");
+            if (ghRes.ok) {
+              const gh = await ghRes.json();
+              const suggested = Array.isArray(gh.suggestedWorkOrgs)
+                ? gh.suggestedWorkOrgs[0]
+                : "";
+              const fromOrgs = Array.isArray(gh.orgs) ? gh.orgs[0] : "";
+              inferredOrg = inferredOrg || suggested || fromOrgs || "";
+            }
+          } catch {
+            // Non-fatal
+          }
+          if (inferredOrg) setGithubWorkOrg(inferredOrg);
+        }
+      } catch {
+        // Non-fatal boot
+      } finally {
+        setLoadingResources(false);
+      }
+    };
+    void boot();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openProvider]);
 
@@ -902,27 +934,73 @@ export function ConnectionDrawer({
               (openProvider === "google_drive" &&
                 oauthAvailable.google_drive) ? (
                 <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-3">
                     <div>
                       <div className="text-xs font-semibold text-ink">
                         1-Click OAuth Connection
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-secondary">
                         {openProvider === "github"
-                          ? "On GitHub's next screen, grant Organization access (or click Request if restricted). User login alone cannot read private org repos."
+                          ? "Choose your work GitHub org first. Then connect and grant/request Organization access for that org on GitHub."
                           : `Sign in with ${meta.name} to link read-only access for your cards.`}
                       </p>
                     </div>
-                    <a
-                      href={
-                        openProvider === "github"
-                          ? `/api/connectors/github/oauth?returnTo=${encodeURIComponent(returnToPath)}`
-                          : `/api/connectors/google/oauth?returnTo=${encodeURIComponent(returnToPath)}`
-                      }
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-                    >
-                      {isConnected ? "Reconnect" : `Connect ${meta.name}`}
-                    </a>
+                    {openProvider === "github" ? (
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-secondary">
+                          Work GitHub organization
+                        </label>
+                        <input
+                          type="text"
+                          value={githubWorkOrg}
+                          onChange={(e) => {
+                            setGithubWorkOrg(e.target.value);
+                            setErrorMsg(null);
+                          }}
+                          placeholder="e.g. APlusFinance"
+                          className="mt-1 w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs"
+                        />
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          Needed so we can request the right org on GitHub after
+                          login.
+                        </p>
+                      </div>
+                    ) : null}
+                    {openProvider === "github" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const org = githubWorkOrg
+                            .trim()
+                            .replace(/^@/, "")
+                            .replace(/\/.*$/, "");
+                          // First-time connect should pick an org; reconnect may proceed anyway.
+                          if (!org && !isConnected) {
+                            setErrorMsg(
+                              "Enter your work GitHub organization before connecting.",
+                            );
+                            return;
+                          }
+                          const params = new URLSearchParams({
+                            returnTo: returnToPath,
+                          });
+                          if (org) params.set("githubOrg", org);
+                          window.location.assign(
+                            `/api/connectors/github/oauth?${params.toString()}`,
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                      >
+                        {isConnected ? "Reconnect" : "Connect GitHub"}
+                      </button>
+                    ) : (
+                      <a
+                        href={`/api/connectors/google/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                      >
+                        {isConnected ? "Reconnect" : `Connect ${meta.name}`}
+                      </a>
+                    )}
                   </div>
                 </div>
               ) : null}

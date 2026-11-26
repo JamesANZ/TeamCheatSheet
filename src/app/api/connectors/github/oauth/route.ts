@@ -14,7 +14,22 @@ export async function GET(req: Request) {
 
   const clientId = process.env.GITHUB_ID;
   const url = new URL(req.url);
-  const returnTo = url.searchParams.get("returnTo") || "/onboarding?step=3";
+  let returnTo = url.searchParams.get("returnTo") || "/onboarding?step=3";
+  const githubOrg = (url.searchParams.get("githubOrg") || "")
+    .trim()
+    .replace(/^@/, "")
+    .replace(/\/.*$/, "");
+
+  // Persist the work org the user selected in-app so callback/probe can target it.
+  if (githubOrg) {
+    try {
+      const returnUrl = new URL(returnTo, url.origin);
+      returnUrl.searchParams.set("githubOrg", githubOrg);
+      returnTo = `${returnUrl.pathname}${returnUrl.search}`;
+    } catch {
+      // Keep original returnTo if it is not a parseable path
+    }
+  }
 
   if (!clientId || !process.env.GITHUB_SECRET) {
     const fallback = new URL(returnTo, url.origin);
@@ -24,7 +39,7 @@ export async function GET(req: Request) {
 
   const nonce = crypto.randomBytes(12).toString("hex");
   const statePayload = Buffer.from(
-    JSON.stringify({ nonce, returnTo }),
+    JSON.stringify({ nonce, returnTo, githubOrg: githubOrg || undefined }),
     "utf8",
   ).toString("base64url");
 
