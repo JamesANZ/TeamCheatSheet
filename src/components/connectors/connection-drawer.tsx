@@ -271,6 +271,11 @@ export function ConnectionDrawer({
   const [tokenInput, setTokenInput] = useState("");
   const [pasteInput, setPasteInput] = useState("");
   const [githubWorkOrg, setGithubWorkOrg] = useState("");
+  const [githubOrgSuggestions, setGithubOrgSuggestions] = useState<string[]>(
+    [],
+  );
+  const [githubUsername, setGithubUsername] = useState<string | null>(null);
+  const [loadingOrgRepos, setLoadingOrgRepos] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -286,12 +291,68 @@ export function ConnectionDrawer({
   const [selectedSkillIdxs, setSelectedSkillIdxs] = useState<number[]>([]);
   const [selectedPromptIdxs, setSelectedPromptIdxs] = useState<number[]>([]);
 
+  const loadGithubOrgRepos = async (orgRaw: string) => {
+    const org = orgRaw.trim().replace(/^@/, "").replace(/\/.*$/, "");
+    if (!org) {
+      setErrorMsg("Enter a GitHub organization or username first.");
+      return;
+    }
+    setLoadingOrgRepos(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      // Persist preferred work org for later reconnects / live lookups.
+      await fetch("/api/connectors/github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set-work-org",
+          githubOrg: org,
+        }),
+      }).catch(() => null);
+
+      const params = new URLSearchParams({
+        provider: "github",
+        listResources: "1",
+        githubOrg: org,
+      });
+      const res = await fetch(`/api/connectors/connections?${params}`);
+      const data = await res.json();
+      if (Array.isArray(data.resources)) {
+        setResources(data.resources);
+        setCheckedTargets(
+          data.resources.map((x: SelectableResource) => x.target),
+        );
+      } else {
+        setResources([]);
+        setCheckedTargets([]);
+      }
+      if (data.githubResourcesError) {
+        setErrorMsg(data.githubResourcesError);
+      } else if ((data.resources || []).length === 0) {
+        setErrorMsg(
+          `No repos loaded for ${org}. Approve org access on GitHub, then click Load org repos again.`,
+        );
+      } else {
+        setSuccessMsg(
+          `Loaded ${data.resources.length} repositories from ${org}.`,
+        );
+      }
+    } catch {
+      setErrorMsg("Could not load repositories for that organization.");
+    } finally {
+      setLoadingOrgRepos(false);
+    }
+  };
+
   useEffect(() => {
     if (!openProvider) return;
     setErrorMsg(null);
     setSuccessMsg(null);
     setTokenInput("");
     setGithubWorkOrg("");
+    setGithubOrgSuggestions([]);
+    setGithubUsername(null);
     setDiscovered(null);
     setResources([]);
     setCheckedTargets([]);
@@ -301,47 +362,89 @@ export function ConnectionDrawer({
 
     const boot = async () => {
       try {
-        const res = await fetch(
-          `/api/connectors/connections?provider=${openProvider}&listResources=${meta.category === "work" ? "1" : "0"}`,
-        );
-        const data = await res.json();
-        if (data.connections) {
-          setStatuses(data.connections);
-          onStatusUpdated?.(data.connections);
-        }
-        if (data.oauthAvailable) {
-          setOauthAvailable(data.oauthAvailable);
-        }
-
-        let inferredOrg = "";
-        if (Array.isArray(data.resources)) {
-          setResources(data.resources);
-          setCheckedTargets(
-            data.resources.slice(0, 3).map((x: SelectableResource) => x.target),
-          );
-          const firstRepo = String(data.resources[0]?.target || "");
-          if (firstRepo.includes("/")) {
-            inferredOrg = firstRepo.split("/")[0] || "";
-          } else if (firstRepo) {
-            inferredOrg = firstRepo.replace(/^@/, "");
-          }
-        }
+        const urlOrg =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search)
+                .get("githubOrg")
+                ?.trim()
+                .replace(/^@/, "")
+                .replace(/\/.*$/, "") || ""
+            : "";
 
         if (openProvider === "github") {
+          let personalLogin = "";
+          let preferred = "";
+          const suggestions: string[] = [];
           try {
             const ghRes = await fetch("/api/connectors/github");
             if (ghRes.ok) {
               const gh = await ghRes.json();
-              const suggested = Array.isArray(gh.suggestedWorkOrgs)
-                ? gh.suggestedWorkOrgs[0]
-                : "";
-              const fromOrgs = Array.isArray(gh.orgs) ? gh.orgs[0] : "";
-              inferredOrg = inferredOrg || suggested || fromOrgs || "";
+              personalLogin = String(gh.githubUsername || "").trim();
+              preferred = String(gh.preferredGithubWorkOrg || "").trim();
+              setGithubUsername(personalLogin || null);
+              for (const o of [
+                urlOrg,
+                preferred,
+                personalLogin,
+                ...(Array.isArray(gh.suggestedWorkOrgs)
+                  ? gh.suggestedWorkOrgs
+                  : []),
+                ...(Array.isArray(gh.orgs) ? gh.orgs : []),
+              ]) {
+                const clean = String(o || "")
+                  .trim()
+                  .replace(/^@/, "");
+                if (clean) suggestions.push(clean);
+              }
+              setGithubOrgSuggestions(Array.from(new Set(suggestions)));
             }
           } catch {
             // Non-fatal
           }
-          if (inferredOrg) setGithubWorkOrg(inferredOrg);
+
+          // Prefer an explicit choice (URL / saved), otherwise personal login is fine.
+          const chosen = urlOrg || preferred || personalLogin || "";
+          setGithubWorkOrg(chosen);
+
+          const params = new URLSearchParams({
+            provider: "github",
+            listResources: "1",
+          });
+          if (chosen) params.set("githubOrg", chosen);
+          const res = await fetch(`/api/connectors/connections?${params}`);
+          const data = await res.json();
+          if (data.connections) {
+            setStatuses(data.connections);
+            onStatusUpdated?.(data.connections);
+          }
+          if (data.oauthAvailable) setOauthAvailable(data.oauthAvailable);
+          if (Array.isArray(data.resources)) {
+            setResources(data.resources);
+            setCheckedTargets(
+              data.resources.map((x: SelectableResource) => x.target),
+            );
+          }
+          if (data.githubResourcesError) {
+            setErrorMsg(data.githubResourcesError);
+          }
+        } else {
+          const res = await fetch(
+            `/api/connectors/connections?provider=${openProvider}&listResources=${meta.category === "work" ? "1" : "0"}`,
+          );
+          const data = await res.json();
+          if (data.connections) {
+            setStatuses(data.connections);
+            onStatusUpdated?.(data.connections);
+          }
+          if (data.oauthAvailable) setOauthAvailable(data.oauthAvailable);
+          if (Array.isArray(data.resources)) {
+            setResources(data.resources);
+            setCheckedTargets(
+              data.resources
+                .slice(0, 3)
+                .map((x: SelectableResource) => x.target),
+            );
+          }
         }
       } catch {
         // Non-fatal boot
@@ -941,43 +1044,114 @@ export function ConnectionDrawer({
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-secondary">
                         {openProvider === "github"
-                          ? "Choose your work GitHub org first. Then connect and grant/request Organization access for that org on GitHub."
+                          ? "Pick any GitHub organization or personal account, then connect. Both work the same."
                           : `Sign in with ${meta.name} to link read-only access for your cards.`}
                       </p>
                     </div>
                     {openProvider === "github" ? (
-                      <div>
-                        <label className="block text-[11px] font-medium text-ink-secondary">
-                          Work GitHub organization
+                      <div className="space-y-2 rounded-lg border border-brand-200 bg-brand-50/50 p-3">
+                        <label className="block text-[11px] font-semibold text-ink">
+                          {isConnected
+                            ? "GitHub organization or username"
+                            : "1. Choose a GitHub organization or username"}
                         </label>
-                        <input
-                          type="text"
-                          value={githubWorkOrg}
-                          onChange={(e) => {
-                            setGithubWorkOrg(e.target.value);
-                            setErrorMsg(null);
-                          }}
-                          placeholder="e.g. APlusFinance"
-                          className="mt-1 w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs"
-                        />
-                        <p className="mt-1 text-[11px] text-ink-muted">
-                          Needed so we can request the right org on GitHub after
-                          login.
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={githubWorkOrg}
+                            onChange={(e) => {
+                              setGithubWorkOrg(e.target.value);
+                              setErrorMsg(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void loadGithubOrgRepos(githubWorkOrg);
+                              }
+                            }}
+                            placeholder="e.g. APlusFinance or JamesANZ"
+                            className="min-w-0 flex-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={loadingOrgRepos || !githubWorkOrg.trim()}
+                            onClick={() =>
+                              void loadGithubOrgRepos(githubWorkOrg)
+                            }
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
+                          >
+                            {loadingOrgRepos ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : null}
+                            Load repos
+                          </button>
+                        </div>
+                        {githubOrgSuggestions.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {githubOrgSuggestions.map((org) => {
+                              const active =
+                                githubWorkOrg.trim().toLowerCase() ===
+                                org.toLowerCase();
+                              return (
+                                <button
+                                  key={org}
+                                  type="button"
+                                  onClick={() => {
+                                    setGithubWorkOrg(org);
+                                    setErrorMsg(null);
+                                    void loadGithubOrgRepos(org);
+                                  }}
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${
+                                    active
+                                      ? "bg-brand-600 text-white ring-brand-600"
+                                      : "bg-surface text-brand-800 ring-black/[0.08]"
+                                  }`}
+                                >
+                                  {org}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : githubUsername ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGithubWorkOrg(githubUsername);
+                                setErrorMsg(null);
+                                void loadGithubOrgRepos(githubUsername);
+                              }}
+                              className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-brand-800 ring-1 ring-black/[0.08]"
+                            >
+                              {githubUsername}
+                            </button>
+                          </div>
+                        ) : null}
+                        <p className="text-[11px] text-ink-secondary">
+                          Company org and personal account are both fine. Type
+                          either, then Load repos.
                         </p>
                       </div>
                     ) : null}
                     {openProvider === "github" ? (
                       <button
                         type="button"
+                        disabled={
+                          !isConnected &&
+                          !githubWorkOrg
+                            .trim()
+                            .replace(/^@/, "")
+                            .replace(/\/.*$/, "")
+                        }
                         onClick={() => {
                           const org = githubWorkOrg
                             .trim()
                             .replace(/^@/, "")
                             .replace(/\/.*$/, "");
-                          // First-time connect should pick an org; reconnect may proceed anyway.
+                          // First-time connect must pick an org; reconnect may proceed anyway.
                           if (!org && !isConnected) {
                             setErrorMsg(
-                              "Enter your work GitHub organization before connecting.",
+                              "Enter a GitHub organization or username before connecting.",
                             );
                             return;
                           }
@@ -989,9 +1163,9 @@ export function ConnectionDrawer({
                             `/api/connectors/github/oauth?${params.toString()}`,
                           );
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {isConnected ? "Reconnect" : "Connect GitHub"}
+                        {isConnected ? "Reconnect" : "2. Connect GitHub"}
                       </button>
                     ) : (
                       <a

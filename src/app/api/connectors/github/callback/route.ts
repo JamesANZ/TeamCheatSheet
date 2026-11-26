@@ -74,6 +74,12 @@ export async function GET(req: Request) {
         m.fetchVerifiedGitHubEmails(tokenJson.access_token),
       ),
     ]);
+    const returnHint = returnTo.match(/[?&](?:org|githubOrg|query)=([^&]+)/i);
+    const hintOrg = returnHint?.[1]
+      ? decodeURIComponent(returnHint[1])
+      : undefined;
+    const selectedWorkOrg = (stateGithubOrg || hintOrg || "").trim();
+
     if (verified.valid) {
       await upsertWorkUser({
         id: user.id,
@@ -82,6 +88,7 @@ export async function GET(req: Request) {
         githubToken: tokenJson.access_token,
         githubUsername: verified.username,
         githubOrgs: verified.orgs || [],
+        preferredGithubWorkOrg: selectedWorkOrg || undefined,
       });
     }
 
@@ -91,11 +98,6 @@ export async function GET(req: Request) {
     // GitHub user OAuth can succeed while org third-party restrictions still block private repos.
     okUrl.searchParams.set("ghReviewOrgAccess", "1");
 
-    const returnHint = returnTo.match(/[?&](?:org|githubOrg|query)=([^&]+)/i);
-    const hintOrg = returnHint?.[1]
-      ? decodeURIComponent(returnHint[1])
-      : undefined;
-    const selectedWorkOrg = stateGithubOrg || hintOrg || "";
     if (selectedWorkOrg) {
       okUrl.searchParams.set("githubOrg", selectedWorkOrg);
     }

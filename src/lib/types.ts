@@ -157,6 +157,8 @@ export interface WorkUser {
   githubToken?: string;
   githubUsername?: string;
   githubOrgs?: string[];
+  /** GitHub org or username chosen for repo scope (personal or company). */
+  preferredGithubWorkOrg?: string;
   personalMcpToken?: string;
   createdAt: string;
 }

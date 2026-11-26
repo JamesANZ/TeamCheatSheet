@@ -1,6 +1,6 @@
 /**
  * @title GitHub Connect & Auto-Retriever Widget
- * @notice Requires choosing a work GitHub org, then connects OAuth/token and auto-fills repos + context.
+ * @notice Requires choosing a GitHub org or username, then connects OAuth/token and auto-fills repos + context.
  */
 "use client";
 
@@ -144,7 +144,9 @@ export function GitHubAutoRetriever({
 
   const ensureWorkOrgSelected = useCallback(() => {
     if (!selectedWorkOrg) {
-      setOrgError("Choose your work GitHub organization before continuing.");
+      setOrgError(
+        "Choose a GitHub organization or username before continuing.",
+      );
       return false;
     }
     setOrgError(null);
@@ -177,7 +179,7 @@ export function GitHubAutoRetriever({
     async (queryOverride?: string) => {
       const targetQuery = normalizeOrgHandle(queryOverride ?? selectedWorkOrg);
       if (!targetQuery) {
-        setOrgError("Choose your work GitHub organization first.");
+        setOrgError("Choose a GitHub organization or username first.");
         return;
       }
       setWorkOrg(targetQuery);
@@ -295,13 +297,23 @@ export function GitHubAutoRetriever({
         setGhUsername(d.githubUsername || null);
         setOauthConfigured(Boolean(d.oauthConfigured));
         setUserOrgs(Array.isArray(d.orgs) ? d.orgs : []);
-        if (Array.isArray(d.suggestedWorkOrgs)) {
-          setSuggestedWorkOrgs(d.suggestedWorkOrgs);
+        const suggested = Array.isArray(d.suggestedWorkOrgs)
+          ? d.suggestedWorkOrgs
+          : [];
+        if (d.githubUsername && !suggested.includes(d.githubUsername)) {
+          suggested.unshift(d.githubUsername);
         }
+        setSuggestedWorkOrgs(suggested);
         applyAccessGate(d);
 
-        if (!workOrg && (bareOrgGuess || d.suggestedWorkOrgs?.[0])) {
-          setWorkOrg(bareOrgGuess || d.suggestedWorkOrgs[0]);
+        const preferred = String(d.preferredGithubWorkOrg || "");
+        if (
+          !workOrg &&
+          (bareOrgGuess || preferred || d.githubUsername || suggested[0])
+        ) {
+          setWorkOrg(
+            bareOrgGuess || preferred || d.githubUsername || suggested[0],
+          );
         }
 
         if (autoRunOnMount && isConn && (selectedWorkOrg || bareOrgGuess)) {
@@ -380,13 +392,13 @@ export function GitHubAutoRetriever({
               Connected as @{ghUsername}
               {selectedWorkOrg ? (
                 <span className="font-medium text-brand-700">
-                  · work org {selectedWorkOrg}
+                  · {selectedWorkOrg}
                 </span>
               ) : null}
             </span>
           ) : (
             <span className="font-semibold text-ink">
-              Connect your work GitHub organization
+              Connect a GitHub organization or personal account
             </span>
           )}
         </div>
@@ -396,8 +408,9 @@ export function GitHubAutoRetriever({
               {oauthConfigured && (
                 <button
                   type="button"
+                  disabled={!selectedWorkOrg}
                   onClick={startOAuth}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Connect GitHub
                 </button>
@@ -437,7 +450,7 @@ export function GitHubAutoRetriever({
 
       <div className="space-y-2 rounded-lg border border-black/[0.08] bg-surface px-3 py-2.5">
         <label className="block text-[11px] font-semibold text-ink">
-          1. Which work GitHub organization should TeamCheatSheet use?
+          1. Which GitHub organization or username should we use?
         </label>
         <input
           type="text"
@@ -446,7 +459,7 @@ export function GitHubAutoRetriever({
             setWorkOrg(e.target.value);
             setOrgError(null);
           }}
-          placeholder="e.g. APlusFinance"
+          placeholder="e.g. APlusFinance or JamesANZ"
           className="w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-xs"
         />
         {orgChoices.length > 0 ? (
@@ -473,17 +486,18 @@ export function GitHubAutoRetriever({
           </div>
         ) : (
           <p className="text-[11px] leading-relaxed text-ink-secondary">
-            Type your company GitHub org handle (not your personal username).
-            Example:{" "}
-            <span className="font-semibold text-ink">APlusFinance</span>
+            Company org and personal account both work. Example:{" "}
+            <span className="font-semibold text-ink">APlusFinance</span> or{" "}
+            <span className="font-semibold text-ink">JamesANZ</span>
           </p>
         )}
         {orgError ? (
           <p className="text-[11px] font-medium text-amber-800">{orgError}</p>
         ) : (
           <p className="text-[11px] leading-relaxed text-ink-secondary">
-            We ask for this first so Connect can request the right org on
-            GitHub. User login alone cannot read private company repos.
+            Pick whichever account owns the repos you want on this card. For
+            private org repos, GitHub may still ask you to grant Organization
+            access.
           </p>
         )}
       </div>
@@ -544,9 +558,8 @@ export function GitHubAutoRetriever({
       selectedWorkOrg &&
       (!accessGate || accessGate.status === "ok") ? (
         <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-[11px] leading-relaxed text-brand-900">
-          Connected for work org{" "}
-          <span className="font-semibold">{selectedWorkOrg}</span>. On GitHub,
-          confirm Organization access for that org under{" "}
+          Connected for <span className="font-semibold">{selectedWorkOrg}</span>
+          . If private org repos fail, grant Organization access under{" "}
           <a
             href={oauthAppSettingsUrl}
             target="_blank"
@@ -598,7 +611,7 @@ export function GitHubAutoRetriever({
             <>
               <Sparkles className="h-3.5 w-3.5" />
               2. Auto-Retrieve Repos from{" "}
-              {selectedWorkOrg || "selected work org"}
+              {selectedWorkOrg || "selected account"}
             </>
           )}
         </button>

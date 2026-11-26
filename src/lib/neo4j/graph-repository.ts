@@ -1169,6 +1169,7 @@ export async function upsertWorkUser(input: {
   githubToken?: string;
   githubUsername?: string;
   githubOrgs?: string[];
+  preferredGithubWorkOrg?: string;
   googleAccessToken?: string;
   googleRefreshToken?: string;
 }): Promise<WorkUser> {
@@ -1252,6 +1253,7 @@ export async function upsertWorkUser(input: {
       githubToken: input.githubToken,
       githubUsername: input.githubUsername,
       githubOrgs: cleanGhOrgs,
+      preferredGithubWorkOrg: input.preferredGithubWorkOrg?.trim() || undefined,
       personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
       createdAt: now,
     };
@@ -1312,6 +1314,10 @@ export async function upsertWorkUser(input: {
       if (user.connections.github) {
         user.connections.github.orgs = cleanGhOrgs;
       }
+    }
+    if (input.preferredGithubWorkOrg !== undefined) {
+      user.preferredGithubWorkOrg =
+        input.preferredGithubWorkOrg.trim() || undefined;
     }
     if (input.googleAccessToken) {
       user.connections.google_drive = {

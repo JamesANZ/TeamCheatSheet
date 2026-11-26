@@ -24,8 +24,6 @@ import {
   CheckCircle2,
   Plus,
   Trash2,
-  GitBranch,
-  Search,
   Loader2,
   Users,
 } from "lucide-react";
@@ -39,6 +37,7 @@ import {
   ConnectionDrawer,
   ConnectionsBar,
 } from "@/components/connectors/connection-drawer";
+import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   CardBookmark,
@@ -60,6 +59,7 @@ interface DraftConnector {
   requirement: "required" | "optional";
   resources: string[];
   whyNeeded: string;
+  notes?: string;
 }
 
 interface DraftBookmark {
@@ -146,27 +146,11 @@ function CreateCardStudioContent() {
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
 
-  const [ghTokenInput, setGhTokenInput] = useState("");
-  const [ghConnected, setGhConnected] = useState(false);
-  const [ghUsername, setGhUsername] = useState<string | null>(null);
-  const [ghSearchOwner, setGhSearchOwner] = useState("");
-  const [ghDiscoveryResult, setGhDiscoveryResult] = useState<{
-    aiSuggestions: {
-      summaryNote: string;
-      recommendedRepos: Array<{
-        fullName: string;
-        whyItMatters: string;
-      }>;
-    } | null;
-  } | null>(null);
-
   const [draft, setDraft] = useState<DraftCard | null>(null);
   const [studio, dispatchStudio] = useReducer(studioWorkReducer, {
     status: "idle",
     error: null,
   });
-  const ghDiscovering =
-    studio.status === "busy" && studio.task === "discovering";
   const extracting = studio.status === "busy" && studio.task === "extracting";
   const publishing = studio.status === "busy" && studio.task === "publishing";
   const errorMsg = studio.status === "idle" ? studio.error : null;
@@ -198,8 +182,6 @@ function CreateCardStudioContent() {
           if (!data?.user) return;
           const u = data.user;
           if (u.department) setDepartment(u.department);
-          setGhConnected(Boolean(u.githubConnected));
-          setGhUsername(u.githubUsername || null);
           if (Array.isArray(u.connectionsStatus)) {
             setConnectionsStatus(u.connectionsStatus);
           }
@@ -403,95 +385,6 @@ function CreateCardStudioContent() {
     setBmLabel("");
     setBmTarget("");
     setBmNote("");
-  };
-
-  const handleConnectGitHubToken = async () => {
-    if (!ghTokenInput.trim()) return;
-    const res = await fetch("/api/connectors/github", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "connect", token: ghTokenInput.trim() }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setGhConnected(true);
-      setGhUsername(data.githubUsername);
-      setGhTokenInput("");
-    } else {
-      dispatchStudio({
-        type: "reject",
-        message: data.error || "Could not verify GitHub token.",
-      });
-    }
-  };
-
-  const handleRunGitHubDiscovery = async () => {
-    dispatchStudio({ type: "start", task: "discovering" });
-    try {
-      const params = new URLSearchParams({
-        mode: "discover",
-        query: ghSearchOwner.trim(),
-        context:
-          transcriptText.slice(-1200) ||
-          profileSummarySeed ||
-          activeTemplate.headline,
-      });
-      const res = await fetch(`/api/connectors/github?${params.toString()}`);
-      const data = await res.json();
-      setGhDiscoveryResult({
-        aiSuggestions: data.aiSuggestions || null,
-      });
-    } catch {
-      dispatchStudio({
-        type: "fail",
-        message: "GitHub scan failed. Check repo/org name.",
-      });
-    } finally {
-      dispatchStudio({ type: "done" });
-    }
-  };
-
-  const handleIncludeDiscoveredRepo = (
-    fullName: string,
-    whyItMatters: string,
-  ) => {
-    setBookmarks((prev) => {
-      if (prev.some((b) => b.target === fullName)) return prev;
-      return [
-        ...prev,
-        {
-          label: fullName.split("/").pop() || fullName,
-          target: fullName,
-          toolKey: "github",
-          note: whyItMatters,
-        },
-      ];
-    });
-
-    setSelectedConnectors((prev) => {
-      const existingGh = prev.find((c) => c.toolKey === "github");
-      if (existingGh) {
-        return prev.map((c) =>
-          c.toolKey === "github"
-            ? {
-                ...c,
-                resources: Array.from(new Set([...c.resources, fullName])),
-              }
-            : c,
-        );
-      }
-      return [
-        ...prev,
-        {
-          toolKey: "github",
-          name: "GitHub",
-          requirement: "optional",
-          resources: [fullName],
-          whyNeeded:
-            "Connect your enterprise GitHub in Claude, ChatGPT, or Copilot.",
-        },
-      ];
-    });
   };
 
   const handleGeneratePreview = async () => {
@@ -901,96 +794,60 @@ function CreateCardStudioContent() {
                 </div>
               ))}
 
-              {/* Quick GitHub Repo Scanner */}
-              <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3.5">
-                <div className="flex items-center justify-between text-xs font-bold text-brand-950">
-                  <span className="inline-flex items-center gap-1.5">
-                    <GitBranch className="h-3.5 w-3.5" />
-                    Auto-Discover GitHub Bookmarks
-                  </span>
-                  {ghConnected && (
-                    <span className="text-[11px] text-emerald-700">
-                      @{ghUsername}
-                    </span>
-                  )}
-                </div>
-
-                {!ghConnected && (
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="password"
-                      value={ghTokenInput}
-                      onChange={(e) => setGhTokenInput(e.target.value)}
-                      placeholder="Optional GitHub Token (for private repos)"
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleConnectGitHubToken}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold"
-                    >
-                      Link
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="text"
-                    value={ghSearchOwner}
-                    onChange={(e) => setGhSearchOwner(e.target.value)}
-                    placeholder="GitHub org or owner/repo"
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={ghDiscovering}
-                    onClick={handleRunGitHubDiscovery}
-                    className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    {ghDiscovering ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Search className="h-3.5 w-3.5" />
-                    )}
-                    Scan
-                  </button>
-                </div>
-
-                {ghDiscoveryResult?.aiSuggestions && (
-                  <div className="mt-2.5 space-y-1.5">
-                    {ghDiscoveryResult.aiSuggestions.recommendedRepos.map(
-                      (rec) => (
-                        <div
-                          key={rec.fullName}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 text-xs"
-                        >
-                          <div>
-                            <div className="font-bold text-slate-900">
-                              {rec.fullName}
-                            </div>
-                            <div className="text-[11px] text-slate-600">
-                              {rec.whyItMatters}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleIncludeDiscoveredRepo(
-                                rec.fullName,
-                                rec.whyItMatters,
-                              )
+              <GitHubAutoRetriever
+                returnToPath="/cards/new"
+                selectedRepos={
+                  selectedConnectors.find((c) => c.toolKey === "github")
+                    ?.resources || []
+                }
+                whatLivesHere={
+                  selectedConnectors.find((c) => c.toolKey === "github")
+                    ?.notes || ""
+                }
+                domainContext={`${department} | ${transcriptText.slice(0, 400)}`}
+                onUpdateTool={(nextRepos, nextNotes) => {
+                  setSelectedConnectors((prev) => {
+                    const existing = prev.find((c) => c.toolKey === "github");
+                    if (existing) {
+                      return prev.map((c) =>
+                        c.toolKey === "github"
+                          ? {
+                              ...c,
+                              resources: nextRepos,
+                              notes: nextNotes,
                             }
-                            className="shrink-0 rounded-md bg-brand-600 px-2 py-1 text-[11px] font-semibold text-white"
-                          >
-                            + Bookmark
-                          </button>
-                        </div>
-                      ),
-                    )}
-                  </div>
-                )}
-              </div>
+                          : c,
+                      );
+                    }
+                    return [
+                      ...prev,
+                      {
+                        toolKey: "github",
+                        name: "GitHub",
+                        requirement: "optional",
+                        resources: nextRepos,
+                        notes: nextNotes,
+                        whyNeeded:
+                          "Connect your enterprise GitHub so teammates can query live repos through this card.",
+                      },
+                    ];
+                  });
+                  setBookmarks((prev) => {
+                    const kept = prev.filter((b) => b.toolKey !== "github");
+                    return [
+                      ...kept,
+                      ...nextRepos.map((fullName) => ({
+                        label: fullName.split("/").pop() || fullName,
+                        target: fullName,
+                        toolKey: "github" as ToolKey,
+                        note:
+                          nextNotes ||
+                          `Repository retrieved from work GitHub org for this Skill Card.`,
+                      })),
+                    ];
+                  });
+                }}
+              />
             </div>
           )}
 

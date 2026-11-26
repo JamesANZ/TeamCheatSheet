@@ -31,6 +31,7 @@ async function listResourcesForProvider(
   provider: ConnectionProviderKey,
   token: string,
   query?: string,
+  githubOrg?: string,
 ): Promise<SelectableConnectorResource[]> {
   if (provider === "github") {
     const headers: Record<string, string> = {
@@ -38,28 +39,79 @@ async function listResourcesForProvider(
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
     };
+    const owner = (githubOrg || "")
+      .trim()
+      .replace(/^@/, "")
+      .replace(/\/.*$/, "");
+
+    const mapRepos = (
+      repos: Array<{
+        id: number;
+        full_name: string;
+        description?: string | null;
+        private?: boolean;
+      }>,
+    ) => {
+      const filtered = query?.trim()
+        ? repos.filter((r) =>
+            r.full_name.toLowerCase().includes(query.trim().toLowerCase()),
+          )
+        : repos;
+      return filtered.slice(0, 30).map((r) => ({
+        id: String(r.id),
+        label: r.full_name,
+        target: r.full_name,
+        hint: r.description || (r.private ? "Private repo" : "Public repo"),
+      }));
+    };
+
+    // Owner can be an org or a personal username — try both equally.
+    if (owner) {
+      const orgRes = await fetch(
+        `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
+        { headers, cache: "no-store" },
+      );
+      if (orgRes.ok) {
+        return mapRepos(
+          (await orgRes.json()) as Array<{
+            id: number;
+            full_name: string;
+            description?: string | null;
+            private?: boolean;
+          }>,
+        );
+      }
+
+      const userRes = await fetch(
+        `https://api.github.com/users/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
+        { headers, cache: "no-store" },
+      );
+      if (userRes.ok) {
+        return mapRepos(
+          (await userRes.json()) as Array<{
+            id: number;
+            full_name: string;
+            description?: string | null;
+            private?: boolean;
+          }>,
+        );
+      }
+      return [];
+    }
+
     const res = await fetch(
-      "https://api.github.com/user/repos?sort=updated&per_page=25",
-      { headers },
+      "https://api.github.com/user/repos?sort=updated&per_page=30&affiliation=owner,collaborator,organization_member",
+      { headers, cache: "no-store" },
     );
     if (!res.ok) return [];
-    const repos = (await res.json()) as Array<{
-      id: number;
-      full_name: string;
-      description?: string | null;
-      private?: boolean;
-    }>;
-    const filtered = query?.trim()
-      ? repos.filter((r) =>
-          r.full_name.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-      : repos;
-    return filtered.slice(0, 20).map((r) => ({
-      id: String(r.id),
-      label: r.full_name,
-      target: r.full_name,
-      hint: r.description || (r.private ? "Private repo" : "Public repo"),
-    }));
+    return mapRepos(
+      (await res.json()) as Array<{
+        id: number;
+        full_name: string;
+        description?: string | null;
+        private?: boolean;
+      }>,
+    );
   }
 
   if (provider === "slack") {
@@ -114,15 +166,31 @@ export async function GET(req: Request) {
   const provider = searchParams.get("provider") as ConnectionProviderKey | null;
   const listResources = searchParams.get("listResources") === "1";
   const q = searchParams.get("q") || undefined;
+  const githubOrg =
+    searchParams.get("githubOrg") ||
+    searchParams.get("org") ||
+    user.preferredGithubWorkOrg ||
+    undefined;
 
   let resources: SelectableConnectorResource[] = [];
+  let githubResourcesError: string | null = null;
 
   if (provider && listResources) {
     try {
       const c = user.connections || {};
       if (provider === "github") {
         const tok = c.github?.accessToken || user.githubToken;
-        if (tok) resources = await listResourcesForProvider("github", tok, q);
+        if (tok) {
+          resources = await listResourcesForProvider(
+            "github",
+            tok,
+            q,
+            githubOrg,
+          );
+          if (githubOrg && resources.length === 0) {
+            githubResourcesError = `No accessible repos found for "${githubOrg}". For private org repos, approve TeamCheatSheet under GitHub Organization access, then reload.`;
+          }
+        }
       } else if (provider === "slack" && c.slack?.accessToken) {
         resources = await listResourcesForProvider(
           "slack",
@@ -153,6 +221,8 @@ export async function GET(req: Request) {
       ),
     },
     resources,
+    githubOrg: githubOrg || null,
+    githubResourcesError,
   });
 }
 

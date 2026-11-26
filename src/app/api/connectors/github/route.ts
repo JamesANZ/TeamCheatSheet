@@ -91,12 +91,21 @@ export async function GET(req: Request) {
     }),
   ]);
 
-  // Suggest work orgs from GitHub memberships + TeamCheatSheet org settings.
+  // Suggest GitHub orgs/usernames equally (personal account and company orgs).
   const suggestedWorkOrgs = new Set<string>();
-  for (const org of orgs) suggestedWorkOrgs.add(org);
-  for (const org of user.githubOrgs || []) suggestedWorkOrgs.add(org);
-  for (const org of user.connections?.github?.orgs || []) {
+  const pushOrg = (raw?: string) => {
+    const org = String(raw || "")
+      .trim()
+      .replace(/^@/, "");
+    if (!org) return;
     suggestedWorkOrgs.add(org);
+  };
+  pushOrg(user.preferredGithubWorkOrg);
+  pushOrg(user.githubUsername);
+  for (const org of orgs) pushOrg(org);
+  for (const org of user.githubOrgs || []) pushOrg(org);
+  for (const org of user.connections?.github?.orgs || []) {
+    pushOrg(org);
   }
   try {
     const {
@@ -105,17 +114,13 @@ export async function GET(req: Request) {
       listOrganizationsForUser,
     } = await import("@/lib/neo4j/graph-repository");
     const overview = getWorkspaceOverviewForUser(user.email, user.id);
-    if (overview.activeOrg?.allowedGithubOrg) {
-      suggestedWorkOrgs.add(overview.activeOrg.allowedGithubOrg);
-    }
+    pushOrg(overview.activeOrg?.allowedGithubOrg);
     for (const org of listOrganizationsForUser(user.id, user.email)) {
-      if (org.allowedGithubOrg) suggestedWorkOrgs.add(org.allowedGithubOrg);
+      pushOrg(org.allowedGithubOrg);
     }
     const discovery = discoverOrganizationsForUser(user);
     for (const matched of discovery.domainMatchedOrgs || []) {
-      if (matched.allowedGithubOrg) {
-        suggestedWorkOrgs.add(matched.allowedGithubOrg);
-      }
+      pushOrg(matched.allowedGithubOrg);
     }
   } catch {
     // Non-fatal suggestions
@@ -123,12 +128,13 @@ export async function GET(req: Request) {
   for (const target of probeTargets) {
     const clean = target.replace(/^@/, "").trim();
     if (!clean) continue;
-    suggestedWorkOrgs.add(clean.includes("/") ? clean.split("/")[0] : clean);
+    pushOrg(clean.includes("/") ? clean.split("/")[0] : clean);
   }
 
   return NextResponse.json({
     githubConnected: Boolean(user.githubToken),
     githubUsername: user.githubUsername || null,
+    preferredGithubWorkOrg: user.preferredGithubWorkOrg || null,
     oauthConfigured,
     oauthAppUrls,
     orgs,
@@ -146,8 +152,9 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json()) as {
-    action: "connect" | "disconnect";
+    action: "connect" | "disconnect" | "set-work-org";
     token?: string;
+    githubOrg?: string;
   };
 
   if (body.action === "disconnect") {
@@ -155,11 +162,35 @@ export async function POST(req: Request) {
       email: user.email,
       githubToken: "",
       githubUsername: "",
+      preferredGithubWorkOrg: "",
     });
     return NextResponse.json({
       githubConnected: false,
       githubUsername: null,
       orgs: [],
+    });
+  }
+
+  if (body.action === "set-work-org") {
+    const org = String(body.githubOrg || "")
+      .trim()
+      .replace(/^@/, "")
+      .replace(/\/.*$/, "");
+    if (!org) {
+      return NextResponse.json(
+        { error: "Enter a GitHub organization or username." },
+        { status: 400 },
+      );
+    }
+    const updated = await upsertWorkUser({
+      id: user.id,
+      email: user.email,
+      preferredGithubWorkOrg: org,
+    });
+    return NextResponse.json({
+      githubConnected: Boolean(updated.githubToken),
+      githubUsername: updated.githubUsername || null,
+      preferredGithubWorkOrg: updated.preferredGithubWorkOrg || org,
     });
   }
 
