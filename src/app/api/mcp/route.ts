@@ -10,6 +10,7 @@ import { getCurrentWorkUser } from "@/lib/auth/session";
 import { runScopedCardConnectorsForQuestion } from "@/lib/connectors/card-live-runner";
 import {
   assembleGraphContextForQuestion,
+  ensureGraphHydrated,
   getAuthorizedCardsForUser,
   getCardDetailsBundle,
   getUserByMcpToken,
@@ -122,6 +123,7 @@ ${card.concepts.map((c) => `- **${c.name}**: ${c.summary} ${c.details}`).join("\
 }
 
 export async function POST(req: Request) {
+  await ensureGraphHydrated();
   const mcpUser =
     resolveMcpUserFromRequest(req) || (await getCurrentWorkUser());
   if (!mcpUser) {

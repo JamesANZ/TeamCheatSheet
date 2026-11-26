@@ -157,10 +157,7 @@ export default function DemoPage() {
 
       {/* 1b. Promo video */}
       <section className="mx-auto max-w-4xl px-5 pb-24 sm:px-8">
-        <div
-          className="demo-rise"
-          style={{ animationDelay: "320ms" }}
-        >
+        <div className="demo-rise" style={{ animationDelay: "320ms" }}>
           <div className="overflow-hidden rounded-3xl shadow-[0_2px_4px_rgba(16,24,40,0.04),0_32px_80px_-32px_rgba(16,24,40,0.18)] ring-1 ring-black/[0.06]">
             <video
               src="/promo-video.mp4"
@@ -247,8 +244,8 @@ export default function DemoPage() {
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
               Send a Skill Card instead of another Slack reply. It connects her
-              AI to GitHub and points it at the repos and docs that matter.
-              Next time, she asks her AI, not you.
+              AI to GitHub and points it at the repos and docs that matter. Next
+              time, she asks her AI, not you.
             </p>
 
             <div className={`${FLOAT_CARD} mt-6 overflow-hidden`}>

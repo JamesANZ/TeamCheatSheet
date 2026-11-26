@@ -48,6 +48,7 @@ export interface UserStoredConnections {
   github?: {
     accessToken: string;
     username?: string;
+    orgs?: string[];
     connectedAt: string;
   };
   google_drive?: {
@@ -138,6 +139,8 @@ export interface WorkUser {
   id: string;
   name: string;
   email: string;
+  workEmail?: string;
+  verifiedEmails?: string[];
   passwordHash?: string;
   role: string;
   department: Department;
@@ -153,6 +156,7 @@ export interface WorkUser {
   image?: string;
   githubToken?: string;
   githubUsername?: string;
+  githubOrgs?: string[];
   personalMcpToken?: string;
   createdAt: string;
 }
@@ -179,6 +183,7 @@ export interface Organization {
   slug: string;
   description: string;
   allowedDomain?: string;
+  allowedGithubOrg?: string;
   domainJoinPolicy?: DomainJoinPolicy;
   inviteCode?: string;
   inviteCodeEnabled?: boolean;

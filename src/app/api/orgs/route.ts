@@ -5,6 +5,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
+  fetchVerifiedGitHubEmails,
+  listUserGitHubOrgs,
+} from "@/lib/connectors/github";
+import {
   createOrganization,
   discoverOrganizationsForUser,
   joinOrganizationByCodeOrInvite,
@@ -13,17 +17,35 @@ import {
   listPendingOrgInvitationsForEmail,
   requestToJoinOrganization,
   setActiveOrganizationForUser,
+  upsertWorkUser,
 } from "@/lib/neo4j/graph-repository";
 import { DomainJoinPolicy, ToolKey } from "@/lib/types";
 
 export async function GET() {
-  const user = await getCurrentWorkUser();
+  let user = await getCurrentWorkUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const ghToken = user.connections?.github?.accessToken || user.githubToken;
+  if (ghToken && !user.githubOrgs) {
+    const [orgs, emailInfo] = await Promise.all([
+      listUserGitHubOrgs(ghToken),
+      fetchVerifiedGitHubEmails(ghToken),
+    ]);
+    user = await upsertWorkUser({
+      id: user.id,
+      email: user.email,
+      verifiedEmails: emailInfo.verifiedEmails,
+      githubOrgs: orgs,
+    });
+  }
+
   const organizations = listOrganizationsForUser(user.id, user.email);
-  const pendingInvitations = listPendingOrgInvitationsForEmail(user.email);
+  const pendingInvitations = listPendingOrgInvitationsForEmail(
+    user.email,
+    user.verifiedEmails,
+  );
   const discovery = discoverOrganizationsForUser(user);
 
   return NextResponse.json({
@@ -31,6 +53,7 @@ export async function GET() {
     organizations,
     pendingInvitations,
     workDomain: discovery.workDomain,
+    githubOrgs: discovery.githubOrgs,
     domainMatchedOrgs: discovery.domainMatchedOrgs,
     myPendingJoinRequests: discovery.myPendingJoinRequests,
   });
@@ -53,6 +76,7 @@ export async function POST(req: Request) {
       name?: string;
       description?: string;
       allowedDomain?: string;
+      allowedGithubOrg?: string;
       domainJoinPolicy?: DomainJoinPolicy;
       starterTeams?: Array<{
         name: string;
@@ -119,6 +143,7 @@ export async function POST(req: Request) {
       name: body.name.trim(),
       description: body.description,
       allowedDomain: body.allowedDomain,
+      allowedGithubOrg: body.allowedGithubOrg,
       domainJoinPolicy: body.domainJoinPolicy,
       starterTeams: body.starterTeams,
     });

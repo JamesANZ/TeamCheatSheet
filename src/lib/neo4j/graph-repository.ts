@@ -38,6 +38,7 @@ import {
   WorkUser,
 } from "@/lib/types";
 import { checkNeo4jHealth, withNeo4jSession } from "@/lib/neo4j/driver";
+import { listUserGitHubOrgs } from "@/lib/connectors/github";
 import { cosineSim, embedText, embedTexts } from "@/lib/ai/models";
 import {
   transitionInvitation,
@@ -69,7 +70,13 @@ const STATE_FILE = path.join(DATA_DIR, "local-graph.json");
 declare global {
   // eslint-disable-next-line no-var
   var __teamCheatSheetGraphCacheV2: PersistedGraphState | undefined;
+  // eslint-disable-next-line no-var
+  var __teamCheatSheetHydratedAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __teamCheatSheetHydratePromise: Promise<void> | undefined;
 }
+
+const HYDRATE_COOLDOWN_MS = 2_500;
 
 function normalizeState(
   raw: Partial<PersistedGraphState>,
@@ -166,15 +173,283 @@ export function verifyPassword(password: string, storedHash?: string): boolean {
 }
 
 // ============================================================================
-// Background Neo4j Sync Helpers
+// Background Neo4j Sync & Cross-Instance Hydration Helpers
 // ============================================================================
 
+type GraphCollectionKey =
+  | "users"
+  | "organizations"
+  | "teams"
+  | "orgInvitations"
+  | "orgJoinRequests"
+  | "cards"
+  | "invitations"
+  | "versions"
+  | "suggestions"
+  | "accessRequests";
+
+async function syncGraphRecordToNeo4j(
+  collection: GraphCollectionKey,
+  item: { id: string },
+): Promise<void> {
+  const recordKey = `${collection}:${item.id}`;
+  const rawJson = JSON.stringify(item);
+  const updatedAt = new Date().toISOString();
+  await withNeo4jSession(async (session) => {
+    await session.run(
+      `
+      MERGE (gr:GraphRecord {recordKey: $recordKey})
+      SET gr.collection = $collection,
+          gr.entityId = $entityId,
+          gr.rawJson = $rawJson,
+          gr.updatedAt = $updatedAt
+      `,
+      {
+        recordKey,
+        collection,
+        entityId: item.id,
+        rawJson,
+        updatedAt,
+      },
+    );
+  });
+}
+
+async function deleteGraphRecordFromNeo4j(
+  collection: GraphCollectionKey,
+  entityId: string,
+): Promise<void> {
+  await withNeo4jSession(async (session) => {
+    await session.run(
+      "MATCH (gr:GraphRecord {recordKey: $recordKey}) DETACH DELETE gr",
+      { recordKey: `${collection}:${entityId}` },
+    );
+  });
+}
+
+function mergeById<T extends { id: string }>(local: T[], remote: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of local) {
+    map.set(item.id, item);
+  }
+  for (const item of remote) {
+    map.set(item.id, item);
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * @notice Hydrates in-memory state from Neo4j Aura so serverless function instances share durable state.
+ */
+export async function ensureGraphHydrated(force = false): Promise<void> {
+  const now = Date.now();
+  if (
+    !force &&
+    global.__teamCheatSheetHydratedAt !== undefined &&
+    now - global.__teamCheatSheetHydratedAt < HYDRATE_COOLDOWN_MS
+  ) {
+    return;
+  }
+
+  if (global.__teamCheatSheetHydratePromise) {
+    await global.__teamCheatSheetHydratePromise;
+    return;
+  }
+
+  global.__teamCheatSheetHydratePromise = (async () => {
+    try {
+      const hydrated = await withNeo4jSession(async (session) => {
+        const remote = normalizeState({});
+
+        const recRes = await session.run(
+          "MATCH (gr:GraphRecord) RETURN gr.collection AS collection, gr.rawJson AS rawJson",
+        );
+        for (const row of recRes.records) {
+          const collection = String(
+            row.get("collection") || "",
+          ) as GraphCollectionKey;
+          const rawJson = String(row.get("rawJson") || "");
+          if (!collection || !rawJson || !(collection in remote)) continue;
+          try {
+            const parsed = JSON.parse(rawJson);
+            if (parsed && typeof parsed.id === "string") {
+              (remote[collection] as Array<{ id: string }>).push(parsed);
+            }
+          } catch {
+            // Skip malformed record
+          }
+        }
+
+        // Recover any legacy User, Organization, and Team nodes written before GraphRecord existed
+        const seenUserIds = new Set(remote.users.map((u) => u.id));
+        const legacyUsers = await session.run(
+          "MATCH (u:User) RETURN properties(u) AS props",
+        );
+        for (const row of legacyUsers.records) {
+          const p = row.get("props") as Record<string, unknown> | null;
+          if (!p?.id || !p?.email) continue;
+          const uid = String(p.id);
+          if (seenUserIds.has(uid)) continue;
+          seenUserIds.add(uid);
+          remote.users.push({
+            id: uid,
+            email: String(p.email).toLowerCase(),
+            name: String(p.name || p.email),
+            role: String(p.role || "Team Member"),
+            department: String(p.department || "Operations"),
+            whatIOwn: String(p.whatIOwn || ""),
+            askMeAbout: Array.isArray(p.askMeAbout)
+              ? p.askMeAbout.map(String)
+              : [],
+            onboardingCompleted: Boolean(p.onboardingCompleted),
+            activeOrgId: p.activeOrgId ? String(p.activeOrgId) : undefined,
+            githubUsername: p.githubUsername
+              ? String(p.githubUsername)
+              : undefined,
+            personalMcpToken: `tcs_mcp_${crypto
+              .createHash("sha256")
+              .update(uid)
+              .digest("hex")
+              .slice(0, 24)}`,
+            createdAt: String(p.createdAt || new Date().toISOString()),
+          });
+        }
+
+        const seenOrgIds = new Set(remote.organizations.map((o) => o.id));
+        const legacyOrgs = await session.run(
+          `
+          MATCH (o:Organization)
+          OPTIONAL MATCH (u:User)-[r:MEMBER_OF_ORG]->(o)
+          RETURN properties(o) AS orgProps,
+                 collect(CASE WHEN u IS NOT NULL THEN {
+                   userId: u.id,
+                   email: u.email,
+                   name: u.name,
+                   jobTitle: u.role,
+                   department: u.department,
+                   orgRole: r.orgRole,
+                   joinedAt: r.joinedAt
+                 } ELSE null END) AS members
+          `,
+        );
+        for (const row of legacyOrgs.records) {
+          const p = row.get("orgProps") as Record<string, unknown> | null;
+          if (!p?.id || !p?.name) continue;
+          const oid = String(p.id);
+          if (seenOrgIds.has(oid)) continue;
+          seenOrgIds.add(oid);
+          const rawMembers =
+            (row.get("members") as Array<Record<string, unknown> | null>) || [];
+          remote.organizations.push({
+            id: oid,
+            name: String(p.name),
+            slug: String(p.slug || slugify(String(p.name))),
+            description: String(p.description || ""),
+            allowedDomain: p.allowedDomain
+              ? String(p.allowedDomain)
+              : undefined,
+            allowedGithubOrg: p.allowedGithubOrg
+              ? String(p.allowedGithubOrg)
+              : undefined,
+            domainJoinPolicy: p.allowedDomain ? "auto_join" : "invite_only",
+            ownerId: String(p.ownerId || ""),
+            members: rawMembers
+              .filter((m): m is Record<string, unknown> => Boolean(m?.userId))
+              .map((m) => ({
+                userId: String(m.userId),
+                email: String(m.email || "").toLowerCase(),
+                name: String(m.name || ""),
+                orgRole:
+                  m.orgRole === "owner" || m.orgRole === "admin"
+                    ? m.orgRole
+                    : "member",
+                jobTitle: String(m.jobTitle || "Team Member"),
+                department: String(m.department || "Operations"),
+                joinedAt: String(m.joinedAt || new Date().toISOString()),
+              })),
+            createdAt: String(p.createdAt || new Date().toISOString()),
+            updatedAt: String(p.updatedAt || new Date().toISOString()),
+          });
+        }
+
+        const seenTeamIds = new Set(remote.teams.map((t) => t.id));
+        const legacyTeams = await session.run(
+          `
+          MATCH (tm:Team)
+          OPTIONAL MATCH (u:User)-[:MEMBER_OF_TEAM]->(tm)
+          RETURN properties(tm) AS teamProps, collect(u.id) AS memberIds
+          `,
+        );
+        for (const row of legacyTeams.records) {
+          const p = row.get("teamProps") as Record<string, unknown> | null;
+          if (!p?.id || !p?.orgId || !p?.name) continue;
+          const tid = String(p.id);
+          if (seenTeamIds.has(tid)) continue;
+          seenTeamIds.add(tid);
+          const memberIds =
+            (row.get("memberIds") as Array<string | null>) || [];
+          remote.teams.push({
+            id: tid,
+            orgId: String(p.orgId),
+            name: String(p.name),
+            slug: String(p.slug || slugify(String(p.name))),
+            description: String(p.description || ""),
+            defaultTools: Array.isArray(p.defaultTools)
+              ? (p.defaultTools as ToolKey[])
+              : [],
+            memberUserIds: memberIds.filter((id): id is string => Boolean(id)),
+            leadUserId: p.leadUserId ? String(p.leadUserId) : undefined,
+            createdAt: String(p.createdAt || new Date().toISOString()),
+          });
+        }
+
+        return remote;
+      });
+
+      global.__teamCheatSheetHydratedAt = Date.now();
+      if (!hydrated) return;
+
+      const current = loadGraphState();
+      const merged: PersistedGraphState = {
+        users: mergeById(current.users, hydrated.users),
+        organizations: mergeById(current.organizations, hydrated.organizations),
+        teams: mergeById(current.teams, hydrated.teams),
+        orgInvitations: mergeById(
+          current.orgInvitations,
+          hydrated.orgInvitations,
+        ),
+        orgJoinRequests: mergeById(
+          current.orgJoinRequests,
+          hydrated.orgJoinRequests,
+        ),
+        cards: mergeById(current.cards, hydrated.cards),
+        invitations: mergeById(current.invitations, hydrated.invitations),
+        versions: mergeById(current.versions, hydrated.versions),
+        suggestions: mergeById(current.suggestions, hydrated.suggestions),
+        accessRequests: mergeById(
+          current.accessRequests,
+          hydrated.accessRequests,
+        ),
+        syncedToAuraAt: current.syncedToAuraAt || hydrated.syncedToAuraAt,
+      };
+      saveGraphState(merged);
+    } finally {
+      global.__teamCheatSheetHydratePromise = undefined;
+    }
+  })();
+
+  await global.__teamCheatSheetHydratePromise;
+}
+
 async function syncUserToNeo4j(user: WorkUser): Promise<void> {
+  const rawJson = JSON.stringify(user);
+  const updatedAt = new Date().toISOString();
   await withNeo4jSession(async (session) => {
     await session.run(
       `
       MERGE (u:User {id: $id})
       SET u.email = $email,
+          u.workEmail = $workEmail,
           u.name = $name,
           u.role = $role,
           u.department = $department,
@@ -183,11 +458,18 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
           u.onboardingCompleted = $onboardingCompleted,
           u.activeOrgId = $activeOrgId,
           u.githubUsername = $githubUsername,
+          u.githubOrgs = $githubOrgs,
           u.createdAt = $createdAt
+      MERGE (gr:GraphRecord {recordKey: $recordKey})
+      SET gr.collection = 'users',
+          gr.entityId = $id,
+          gr.rawJson = $rawJson,
+          gr.updatedAt = $updatedAt
       `,
       {
         id: user.id,
         email: user.email,
+        workEmail: user.workEmail ?? "",
         name: user.name,
         role: user.role,
         department: user.department,
@@ -196,13 +478,18 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
         onboardingCompleted: Boolean(user.onboardingCompleted),
         activeOrgId: user.activeOrgId ?? "",
         githubUsername: user.githubUsername ?? "",
+        githubOrgs: user.githubOrgs ?? [],
         createdAt: user.createdAt,
+        recordKey: `users:${user.id}`,
+        rawJson,
+        updatedAt,
       },
     );
   });
 }
 
 async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
+  const rawJson = JSON.stringify(org);
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
@@ -212,9 +499,15 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
             o.slug = $slug,
             o.description = $description,
             o.allowedDomain = $allowedDomain,
+            o.allowedGithubOrg = $allowedGithubOrg,
             o.ownerId = $ownerId,
             o.createdAt = $createdAt,
             o.updatedAt = $updatedAt
+        MERGE (gr:GraphRecord {recordKey: $recordKey})
+        SET gr.collection = 'organizations',
+            gr.entityId = $id,
+            gr.rawJson = $rawJson,
+            gr.updatedAt = $updatedAt
         WITH o
         OPTIONAL MATCH (u:User)-[r:MEMBER_OF_ORG]->(o)
         DELETE r
@@ -225,9 +518,12 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
           slug: org.slug,
           description: org.description,
           allowedDomain: org.allowedDomain ?? "",
+          allowedGithubOrg: org.allowedGithubOrg ?? "",
           ownerId: org.ownerId,
           createdAt: org.createdAt,
           updatedAt: org.updatedAt,
+          recordKey: `organizations:${org.id}`,
+          rawJson,
         },
       );
 
@@ -257,10 +553,18 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
 }
 
 async function syncTeamToNeo4j(team: Team): Promise<void> {
+  const rawJson = JSON.stringify(team);
+  const updatedAt = new Date().toISOString();
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
         `
+        MERGE (gr:GraphRecord {recordKey: $recordKey})
+        SET gr.collection = 'teams',
+            gr.entityId = $id,
+            gr.rawJson = $rawJson,
+            gr.updatedAt = $updatedAt
+        WITH gr
         MATCH (o:Organization {id: $orgId})
         MERGE (tm:Team {id: $id})
         SET tm.orgId = $orgId,
@@ -284,6 +588,9 @@ async function syncTeamToNeo4j(team: Team): Promise<void> {
           defaultTools: team.defaultTools,
           leadUserId: team.leadUserId ?? "",
           createdAt: team.createdAt,
+          recordKey: `teams:${team.id}`,
+          rawJson,
+          updatedAt,
         },
       );
 
@@ -539,6 +846,7 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
       }
     });
   });
+  await syncGraphRecordToNeo4j("cards", card);
 }
 
 async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
@@ -590,6 +898,7 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
       );
     });
   });
+  await syncGraphRecordToNeo4j("invitations", inv);
 }
 
 export async function syncFullGraphToNeo4jAura(): Promise<{
@@ -743,11 +1052,13 @@ export function toPublicUserProfile(user: WorkUser) {
   );
   const ghUsername =
     user.connections?.github?.username || user.githubUsername || null;
+  const ghOrgs = user.githubOrgs || user.connections?.github?.orgs || [];
 
   return {
     id: user.id,
     name: user.name,
     email: user.email,
+    workEmail: user.workEmail || "",
     role: user.role,
     department: user.department,
     whatIOwn: user.whatIOwn || "",
@@ -761,6 +1072,7 @@ export function toPublicUserProfile(user: WorkUser) {
     activeOrgId: user.activeOrgId || null,
     githubConnected: ghConnected,
     githubUsername: ghUsername,
+    githubOrgs: ghOrgs,
     personalMcpToken: user.personalMcpToken || "",
     createdAt: user.createdAt,
   };
@@ -773,6 +1085,7 @@ export async function registerWorkUser(input: {
   role?: string;
   department: Department;
 }): Promise<WorkUser> {
+  await ensureGraphHydrated();
   const state = loadGraphState();
   const normalizedEmail = input.email.trim().toLowerCase();
 
@@ -843,20 +1156,55 @@ export function authenticateWorkUser(
 }
 
 export async function upsertWorkUser(input: {
+  id?: string;
   email: string;
+  workEmail?: string;
+  verifiedEmails?: string[];
   name?: string;
   role?: string;
   department?: Department;
   image?: string;
+  onboardingCompleted?: boolean;
+  activeOrgId?: string;
   githubToken?: string;
   githubUsername?: string;
+  githubOrgs?: string[];
   googleAccessToken?: string;
   googleRefreshToken?: string;
 }): Promise<WorkUser> {
   const state = loadGraphState();
   const normalizedEmail = input.email.trim().toLowerCase();
+  const cleanVerifiedEmails = Array.from(
+    new Set(
+      [normalizedEmail, ...(input.verifiedEmails || [])]
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes("@")),
+    ),
+  );
+  const cleanWorkEmail = input.workEmail?.trim().toLowerCase() || undefined;
+  const cleanGhOrgs = input.githubOrgs
+    ? Array.from(new Set(input.githubOrgs.map((o) => o.trim()).filter(Boolean)))
+    : undefined;
   const now = new Date().toISOString();
-  let user = state.users.find((u) => u.email.toLowerCase() === normalizedEmail);
+
+  let user =
+    (input.id ? state.users.find((u) => u.id === input.id) : undefined) ||
+    state.users.find((u) =>
+      cleanVerifiedEmails.includes(u.email.toLowerCase()),
+    ) ||
+    state.users.find((u) =>
+      (u.verifiedEmails || []).some((ve) =>
+        cleanVerifiedEmails.includes(ve.toLowerCase()),
+      ),
+    ) ||
+    (input.githubUsername
+      ? state.users.find(
+          (u) =>
+            u.githubUsername &&
+            u.githubUsername.toLowerCase() ===
+              input.githubUsername!.toLowerCase(),
+        )
+      : undefined);
 
   if (!user) {
     const connections: UserStoredConnections = {};
@@ -864,6 +1212,7 @@ export async function upsertWorkUser(input: {
       connections.github = {
         accessToken: input.githubToken,
         username: input.githubUsername,
+        orgs: cleanGhOrgs,
         connectedAt: now,
       };
     }
@@ -876,9 +1225,15 @@ export async function upsertWorkUser(input: {
       };
     }
 
+    const autoWorkEmail =
+      cleanWorkEmail ||
+      cleanVerifiedEmails.find((ve) => Boolean(extractWorkEmailDomain(ve)));
+
     user = {
-      id: `user-${crypto.randomUUID().slice(0, 8)}`,
+      id: input.id || `user-${crypto.randomUUID().slice(0, 8)}`,
       email: normalizedEmail,
+      workEmail: autoWorkEmail,
+      verifiedEmails: cleanVerifiedEmails,
       name:
         input.name?.trim() ||
         normalizedEmail.split("@")[0].replace(/[._-]/g, " "),
@@ -891,10 +1246,12 @@ export async function upsertWorkUser(input: {
       personalSkills: [],
       personalSystemPrompts: [],
       connections,
-      onboardingCompleted: false,
+      onboardingCompleted: Boolean(input.onboardingCompleted),
+      activeOrgId: input.activeOrgId || undefined,
       image: input.image,
       githubToken: input.githubToken,
       githubUsername: input.githubUsername,
+      githubOrgs: cleanGhOrgs,
       personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
       createdAt: now,
     };
@@ -906,6 +1263,28 @@ export async function upsertWorkUser(input: {
     if (input.role?.trim()) user.role = input.role.trim();
     if (input.department?.trim()) user.department = input.department.trim();
     if (input.image) user.image = input.image;
+    if (input.onboardingCompleted !== undefined) {
+      user.onboardingCompleted =
+        Boolean(user.onboardingCompleted) || Boolean(input.onboardingCompleted);
+    }
+    if (input.activeOrgId && !user.activeOrgId) {
+      user.activeOrgId = input.activeOrgId;
+    }
+    user.verifiedEmails = Array.from(
+      new Set([
+        ...(user.verifiedEmails || [user.email]),
+        ...cleanVerifiedEmails,
+      ]),
+    );
+    if (cleanWorkEmail) {
+      user.workEmail = cleanWorkEmail;
+    } else if (!user.workEmail) {
+      const autoWorkEmail = user.verifiedEmails.find((ve) =>
+        Boolean(extractWorkEmailDomain(ve)),
+      );
+      if (autoWorkEmail) user.workEmail = autoWorkEmail;
+    }
+
     user.connections = user.connections || {};
 
     if (input.githubToken !== undefined) {
@@ -914,16 +1293,24 @@ export async function upsertWorkUser(input: {
         user.connections.github = {
           accessToken: input.githubToken,
           username: input.githubUsername || user.githubUsername,
+          orgs: cleanGhOrgs ?? user.githubOrgs ?? user.connections.github?.orgs,
           connectedAt: now,
         };
       } else {
         delete user.connections.github;
+        user.githubOrgs = [];
       }
     }
     if (input.githubUsername !== undefined) {
       user.githubUsername = input.githubUsername;
       if (user.connections.github && input.githubUsername) {
         user.connections.github.username = input.githubUsername;
+      }
+    }
+    if (cleanGhOrgs !== undefined) {
+      user.githubOrgs = cleanGhOrgs;
+      if (user.connections.github) {
+        user.connections.github.orgs = cleanGhOrgs;
       }
     }
     if (input.googleAccessToken) {
@@ -981,6 +1368,7 @@ export async function updateUserConnection<K extends ConnectionProviderKey>(
 export async function updateUserProfile(input: {
   userId: string;
   name?: string;
+  workEmail?: string;
   role?: string;
   department?: Department;
   whatIOwn?: string;
@@ -1000,6 +1388,10 @@ export async function updateUserProfile(input: {
 
   if (input.name !== undefined && input.name.trim()) {
     user.name = input.name.trim();
+  }
+  if (input.workEmail !== undefined) {
+    const cleanWork = input.workEmail.trim().toLowerCase();
+    user.workEmail = cleanWork.includes("@") ? cleanWork : undefined;
   }
   if (input.role !== undefined && input.role.trim()) {
     user.role = input.role.trim();
@@ -1077,8 +1469,12 @@ export async function updateUserProfile(input: {
 
 export function getUserByEmail(email: string): WorkUser | undefined {
   const state = loadGraphState();
-  return state.users.find(
-    (u) => u.email.toLowerCase() === email.trim().toLowerCase(),
+  const norm = email.trim().toLowerCase();
+  return (
+    state.users.find((u) => u.email.toLowerCase() === norm) ||
+    state.users.find((u) =>
+      (u.verifiedEmails || []).some((ve) => ve.toLowerCase() === norm),
+    )
   );
 }
 
@@ -1112,6 +1508,7 @@ const PERSONAL_EMAIL_DOMAINS = new Set([
   "proton.me",
   "protonmail.com",
   "fastmail.com",
+  "users.noreply.github.com",
 ]);
 
 export function extractWorkEmailDomain(email: string): string | null {
@@ -1120,6 +1517,37 @@ export function extractWorkEmailDomain(email: string): string | null {
   const domain = parts[1];
   if (PERSONAL_EMAIL_DOMAINS.has(domain)) return null;
   return domain;
+}
+
+export function getVerifiedEmailsForUser(user: WorkUser): string[] {
+  return Array.from(
+    new Set(
+      [user.email, ...(user.verifiedEmails || [])]
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes("@")),
+    ),
+  );
+}
+
+export function extractVerifiedWorkDomainsForUser(user: WorkUser): string[] {
+  return Array.from(
+    new Set(
+      getVerifiedEmailsForUser(user)
+        .map((email) => extractWorkEmailDomain(email))
+        .filter((d): d is string => Boolean(d)),
+    ),
+  );
+}
+
+function normalizeGithubOrgHandle(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/^@/, "")
+    .split("/")[0]
+    .trim();
+  return cleaned || undefined;
 }
 
 function getOrgRoleForUser(
@@ -1161,6 +1589,7 @@ export async function createOrganization(input: {
   name: string;
   description?: string;
   allowedDomain?: string;
+  allowedGithubOrg?: string;
   domainJoinPolicy?: DomainJoinPolicy;
   starterTeams?: Array<{
     name: string;
@@ -1179,7 +1608,7 @@ export async function createOrganization(input: {
   const orgId = `org-${crypto.randomUUID().slice(0, 8)}`;
   const ownerMember: OrgMember = {
     userId: input.owner.id,
-    email: input.owner.email,
+    email: input.owner.workEmail || input.owner.email,
     name: input.owner.name,
     orgRole: "owner",
     jobTitle: input.owner.role,
@@ -1190,7 +1619,9 @@ export async function createOrganization(input: {
   const cleanDomain =
     input.allowedDomain !== undefined
       ? input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined
-      : extractWorkEmailDomain(input.owner.email) || undefined;
+      : extractVerifiedWorkDomainsForUser(input.owner)[0] || undefined;
+
+  const cleanGithubOrg = normalizeGithubOrgHandle(input.allowedGithubOrg);
 
   const organization: Organization = {
     id: orgId,
@@ -1198,8 +1629,10 @@ export async function createOrganization(input: {
     slug: `${slugify(cleanName)}-${orgId.slice(-4)}`,
     description: input.description?.trim() || "",
     allowedDomain: cleanDomain,
+    allowedGithubOrg: cleanGithubOrg,
     domainJoinPolicy:
-      input.domainJoinPolicy || (cleanDomain ? "auto_join" : "invite_only"),
+      input.domainJoinPolicy ||
+      (cleanDomain || cleanGithubOrg ? "auto_join" : "invite_only"),
     inviteCode: `join_${crypto.randomBytes(6).toString("hex")}`,
     inviteCodeEnabled: true,
     ownerId: input.owner.id,
@@ -1269,6 +1702,7 @@ export async function updateOrganization(input: {
   name?: string;
   description?: string;
   allowedDomain?: string;
+  allowedGithubOrg?: string;
   domainJoinPolicy?: DomainJoinPolicy;
   inviteCodeEnabled?: boolean;
   regenerateInviteCode?: boolean;
@@ -1292,6 +1726,9 @@ export async function updateOrganization(input: {
     org.allowedDomain =
       input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined;
   }
+  if (input.allowedGithubOrg !== undefined) {
+    org.allowedGithubOrg = normalizeGithubOrgHandle(input.allowedGithubOrg);
+  }
   if (input.domainJoinPolicy !== undefined) {
     org.domainJoinPolicy = input.domainJoinPolicy;
   }
@@ -1309,46 +1746,132 @@ export async function updateOrganization(input: {
 }
 
 /**
- * @notice Finds existing organisations matching the user's work email domain (@company.com) that they haven't joined yet.
+ * @notice Finds existing organisations matching the user's verified work email domains (@company.com) OR verified GitHub org memberships.
  */
 export function discoverOrganizationsForUser(user: WorkUser) {
   const state = loadGraphState();
-  const workDomain = extractWorkEmailDomain(user.email);
+  const verifiedDomains = extractVerifiedWorkDomainsForUser(user);
+  const workDomain = verifiedDomains[0] || null;
+  const userGhOrgs = (
+    user.githubOrgs ||
+    user.connections?.github?.orgs ||
+    []
+  ).map((o) => o.trim());
+  const userGhOrgsLower = new Set(userGhOrgs.map((o) => o.toLowerCase()));
+  const personalGhLoginLower = (
+    user.connections?.github?.username ||
+    user.githubUsername ||
+    ""
+  ).toLowerCase();
 
-  const domainMatchedOrgs = workDomain
-    ? state.organizations
-        .filter((org) => {
-          const alreadyMember = Boolean(
-            getOrgRoleForUser(org, user.id, user.email),
-          );
-          if (alreadyMember) return false;
-          const orgDom = org.allowedDomain?.trim().toLowerCase();
-          if (!orgDom || orgDom !== workDomain) return false;
-          return (org.domainJoinPolicy || "auto_join") !== "invite_only";
-        })
-        .map((org) => {
-          const teams = state.teams
-            .filter((t) => t.orgId === org.id)
-            .map((t) => ({ id: t.id, name: t.name }));
-          const pendingReq = state.orgJoinRequests.find(
-            (r) =>
-              r.orgId === org.id &&
-              r.userId === user.id &&
-              r.status === "pending",
-          );
-          return {
-            id: org.id,
-            name: org.name,
-            slug: org.slug,
-            description: org.description,
-            allowedDomain: org.allowedDomain,
-            domainJoinPolicy: org.domainJoinPolicy || "auto_join",
-            memberCount: org.members.length,
-            teams,
-            hasPendingRequest: Boolean(pendingReq),
-          };
-        })
-    : [];
+  const domainMatchedOrgs: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    description: string;
+    allowedDomain?: string;
+    allowedGithubOrg?: string;
+    matchSource: "email_domain" | "github_org";
+    matchedValue: string;
+    domainJoinPolicy: DomainJoinPolicy;
+    memberCount: number;
+    teams: Array<{ id: string; name: string }>;
+    hasPendingRequest: boolean;
+  }> = [];
+
+  for (const org of state.organizations) {
+    const alreadyMember = Boolean(getOrgRoleForUser(org, user.id, user.email));
+    if (alreadyMember) continue;
+
+    const configuredPolicy = org.domainJoinPolicy || "auto_join";
+    if (configuredPolicy === "invite_only") continue;
+
+    const orgDom = org.allowedDomain?.trim().toLowerCase();
+    const orgGh = org.allowedGithubOrg?.trim().toLowerCase();
+
+    let matchSource: "email_domain" | "github_org" | null = null;
+    let matchedValue = "";
+    let effectivePolicy: DomainJoinPolicy = configuredPolicy;
+
+    if (orgDom && verifiedDomains.includes(orgDom)) {
+      matchSource = "email_domain";
+      matchedValue = `@${orgDom}`;
+    } else if (orgGh && userGhOrgsLower.has(orgGh)) {
+      matchSource = "github_org";
+      matchedValue = org.allowedGithubOrg || orgGh;
+    } else if (userGhOrgsLower.size > 0) {
+      // Infer GitHub org connection from org cards or org members' verified GitHub orgs (surfaces as request_approval)
+      const inferredOrgHandles = new Set<string>();
+      for (const card of state.cards) {
+        if (card.orgId !== org.id) continue;
+        for (const bm of card.bookmarks || []) {
+          if (bm.toolKey === "github" && bm.target.includes("/")) {
+            const owner = bm.target.split("/")[0].trim().toLowerCase();
+            if (owner && owner !== personalGhLoginLower) {
+              inferredOrgHandles.add(owner);
+            }
+          }
+        }
+        for (const conn of card.toolConnectors || []) {
+          if (conn.toolKey === "github") {
+            for (const res of conn.resources || []) {
+              if (res.includes("/")) {
+                const owner = res.split("/")[0].trim().toLowerCase();
+                if (owner && owner !== personalGhLoginLower) {
+                  inferredOrgHandles.add(owner);
+                }
+              }
+            }
+          }
+        }
+      }
+      for (const m of org.members) {
+        const memberUser = state.users.find((u) => u.id === m.userId);
+        const memberOrgs =
+          memberUser?.githubOrgs || memberUser?.connections?.github?.orgs || [];
+        for (const mo of memberOrgs) {
+          const lower = mo.trim().toLowerCase();
+          if (lower && lower !== personalGhLoginLower) {
+            inferredOrgHandles.add(lower);
+          }
+        }
+      }
+
+      const matchedInferred = userGhOrgs.find((ug) =>
+        inferredOrgHandles.has(ug.toLowerCase()),
+      );
+      if (matchedInferred) {
+        matchSource = "github_org";
+        matchedValue = matchedInferred;
+        effectivePolicy = "request_approval";
+      }
+    }
+
+    if (!matchSource) continue;
+
+    const teams = state.teams
+      .filter((t) => t.orgId === org.id)
+      .map((t) => ({ id: t.id, name: t.name }));
+    const pendingReq = state.orgJoinRequests.find(
+      (r) =>
+        r.orgId === org.id && r.userId === user.id && r.status === "pending",
+    );
+
+    domainMatchedOrgs.push({
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      description: org.description,
+      allowedDomain: org.allowedDomain,
+      allowedGithubOrg: org.allowedGithubOrg,
+      matchSource,
+      matchedValue,
+      domainJoinPolicy: effectivePolicy,
+      memberCount: org.members.length,
+      teams,
+      hasPendingRequest: Boolean(pendingReq),
+    });
+  }
 
   const myPendingJoinRequests = state.orgJoinRequests.filter(
     (r) => r.userId === user.id && r.status === "pending",
@@ -1356,6 +1879,7 @@ export function discoverOrganizationsForUser(user: WorkUser) {
 
   return {
     workDomain,
+    githubOrgs: userGhOrgs,
     domainMatchedOrgs,
     myPendingJoinRequests,
   };
@@ -1370,11 +1894,47 @@ export async function joinOrganizationByDomain(input: {
   const org = state.organizations.find((o) => o.id === input.orgId);
   if (!org) throw new Error("Organisation not found.");
 
-  const userDomain = extractWorkEmailDomain(input.user.email);
+  const verifiedDomains = extractVerifiedWorkDomainsForUser(input.user);
   const orgDomain = org.allowedDomain?.trim().toLowerCase();
-  if (!userDomain || !orgDomain || userDomain !== orgDomain) {
+  const domainMatches = Boolean(
+    orgDomain && verifiedDomains.includes(orgDomain),
+  );
+
+  const orgGithubOrg = org.allowedGithubOrg?.trim().toLowerCase();
+  let githubOrgMatches = false;
+  if (orgGithubOrg) {
+    const cachedOrgs = (
+      input.user.githubOrgs ||
+      input.user.connections?.github?.orgs ||
+      []
+    ).map((o) => o.trim().toLowerCase());
+
+    if (cachedOrgs.includes(orgGithubOrg)) {
+      githubOrgMatches = true;
+    } else {
+      const ghToken =
+        input.user.connections?.github?.accessToken || input.user.githubToken;
+      if (ghToken) {
+        const liveOrgs = await listUserGitHubOrgs(ghToken);
+        if (liveOrgs.some((o) => o.toLowerCase() === orgGithubOrg)) {
+          githubOrgMatches = true;
+          const userRec = state.users.find((u) => u.id === input.user.id);
+          if (userRec) {
+            userRec.githubOrgs = liveOrgs;
+            if (userRec.connections?.github) {
+              userRec.connections.github.orgs = liveOrgs;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (!domainMatches && !githubOrgMatches) {
     throw new Error(
-      "Your email domain does not match this organisation's verified domain.",
+      orgGithubOrg
+        ? `Your account must match @${orgDomain || "your company domain"} or belong to the @${org.allowedGithubOrg} GitHub organisation.`
+        : "Your email domain does not match this organisation's verified domain.",
     );
   }
 
@@ -1389,7 +1949,7 @@ export async function joinOrganizationByDomain(input: {
   if (!getOrgRoleForUser(org, input.user.id, input.user.email)) {
     org.members.push({
       userId: input.user.id,
-      email: input.user.email,
+      email: input.user.workEmail || input.user.email,
       name: input.user.name,
       orgRole: "member",
       jobTitle: input.user.role,
@@ -1495,9 +2055,13 @@ export function requestToJoinOrganization(input: {
   user: WorkUser;
 }): OrgJoinRequest {
   const state = loadGraphState();
-  const q = input.orgQuery.trim().replace(/^@/, "").toLowerCase();
+  const q = input.orgQuery
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/^@/, "")
+    .toLowerCase();
   if (!q) {
-    throw new Error("Enter an organisation name, slug, or domain.");
+    throw new Error("Enter an organisation name, slug, GitHub org, or domain.");
   }
 
   const org = state.organizations.find(
@@ -1505,7 +2069,8 @@ export function requestToJoinOrganization(input: {
       o.id.toLowerCase() === q ||
       o.slug.toLowerCase() === q ||
       o.name.toLowerCase() === q ||
-      o.allowedDomain?.toLowerCase() === q,
+      o.allowedDomain?.toLowerCase() === q ||
+      o.allowedGithubOrg?.toLowerCase() === q,
   );
 
   if (!org) {
@@ -1531,7 +2096,7 @@ export function requestToJoinOrganization(input: {
     orgId: org.id,
     orgName: org.name,
     userId: input.user.id,
-    userEmail: input.user.email,
+    userEmail: input.user.workEmail || input.user.email,
     userName: input.user.name,
     userRole: input.user.role,
     userDepartment: input.user.department,
@@ -1541,6 +2106,7 @@ export function requestToJoinOrganization(input: {
 
   state.orgJoinRequests.unshift(reqItem);
   saveGraphState(state);
+  void syncGraphRecordToNeo4j("orgJoinRequests", reqItem);
   return reqItem;
 }
 
@@ -1567,10 +2133,12 @@ export async function reviewOrgJoinRequest(input: {
   if (input.action === "decline") {
     reqItem.status = transitionJoinRequest(reqItem.status, "decline");
     saveGraphState(state);
+    await syncGraphRecordToNeo4j("orgJoinRequests", reqItem);
     return { joinRequest: reqItem, organization: org };
   }
 
   reqItem.status = transitionJoinRequest(reqItem.status, "approve");
+  await syncGraphRecordToNeo4j("orgJoinRequests", reqItem);
   const now = new Date().toISOString();
 
   if (!getOrgRoleForUser(org, reqItem.userId, reqItem.userEmail)) {
@@ -1799,6 +2367,7 @@ export async function deleteTeam(input: {
   }
 
   saveGraphState(state);
+  await deleteGraphRecordFromNeo4j("teams", input.teamId);
   await withNeo4jSession(async (session) => {
     await session.run("MATCH (tm:Team {id: $id}) DETACH DELETE tm", {
       id: input.teamId,
@@ -1850,6 +2419,7 @@ export async function createOrgInvitation(input: {
     existing.orgRole = input.orgRole === "admin" ? "admin" : "member";
     existing.teamIds = cleanTeamIds;
     saveGraphState(state);
+    await syncGraphRecordToNeo4j("orgInvitations", existing);
     return existing;
   }
 
@@ -1870,17 +2440,24 @@ export async function createOrgInvitation(input: {
 
   state.orgInvitations.unshift(inv);
   saveGraphState(state);
+  await syncGraphRecordToNeo4j("orgInvitations", inv);
   return inv;
 }
 
 export function listPendingOrgInvitationsForEmail(
   email: string,
+  extraEmails?: string[],
 ): OrgInvitation[] {
   const state = loadGraphState();
-  const norm = email.trim().toLowerCase();
+  const candidates = new Set(
+    [email, ...(extraEmails || [])]
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
   return state.orgInvitations.filter(
     (inv) =>
-      inv.invitedEmail.toLowerCase() === norm && inv.status === "pending",
+      candidates.has(inv.invitedEmail.toLowerCase()) &&
+      inv.status === "pending",
   );
 }
 
@@ -1929,7 +2506,8 @@ export async function acceptOrgInvitation(input: {
     throw new Error("This invitation was revoked.");
   }
 
-  if (inv.invitedEmail.toLowerCase() !== input.user.email.toLowerCase()) {
+  const verifiedForUser = getVerifiedEmailsForUser(input.user);
+  if (!verifiedForUser.includes(inv.invitedEmail.toLowerCase())) {
     throw new Error(
       `This invitation was sent to ${inv.invitedEmail}. You are signed in as ${input.user.email}.`,
     );
@@ -1970,6 +2548,7 @@ export async function acceptOrgInvitation(input: {
   }
 
   saveGraphState(state);
+  await syncGraphRecordToNeo4j("orgInvitations", inv);
   await syncOrganizationToNeo4j(org);
   for (const tm of updatedTeams) {
     await syncTeamToNeo4j(tm);
@@ -2003,6 +2582,7 @@ export async function revokeOrgInvitation(input: {
   inv.status = transitionInvitation(inv.status, "revoke");
   inv.revokedAt = new Date().toISOString();
   saveGraphState(state);
+  await syncGraphRecordToNeo4j("orgInvitations", inv);
   return inv;
 }
 
@@ -2138,12 +2718,21 @@ export function getWorkspaceOverviewForUser(
     ? state.teams.filter((t) => t.orgId === activeOrg.id)
     : [];
 
-  const pendingOrgInvitations = listPendingOrgInvitationsForEmail(normEmail);
+  const candidateEmails = new Set(
+    [normEmail, ...(user ? getVerifiedEmailsForUser(user) : [])]
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
+  const pendingOrgInvitations = listPendingOrgInvitationsForEmail(
+    normEmail,
+    Array.from(candidateEmails),
+  );
 
   const ownedCards = state.cards.filter((c) => {
     const isMine =
       (Boolean(userId) && c.ownerId === userId) ||
-      c.ownerEmail.toLowerCase() === normEmail;
+      candidateEmails.has(c.ownerEmail.toLowerCase());
     if (!isMine) return false;
     if (activeOrg && c.orgId) {
       return c.orgId === activeOrg.id;
@@ -2153,12 +2742,14 @@ export function getWorkspaceOverviewForUser(
 
   const acceptedInvitations = state.invitations.filter(
     (inv) =>
-      inv.invitedEmail.toLowerCase() === normEmail && inv.status === "accepted",
+      candidateEmails.has(inv.invitedEmail.toLowerCase()) &&
+      inv.status === "accepted",
   );
 
   const pendingInvitations = state.invitations.filter(
     (inv) =>
-      inv.invitedEmail.toLowerCase() === normEmail && inv.status === "pending",
+      candidateEmails.has(inv.invitedEmail.toLowerCase()) &&
+      inv.status === "pending",
   );
 
   const sharedCards = acceptedInvitations
@@ -2636,6 +3227,7 @@ export function getInvitationByToken(token: string): {
 export async function updateInvitationProgress(input: {
   tokenOrId: string;
   userEmail: string;
+  verifiedEmails?: string[];
   accept?: boolean;
   selectedPlatform?: WorkAIPlatform;
   completedConnectorIds?: string[];
@@ -2651,7 +3243,12 @@ export async function updateInvitationProgress(input: {
     throw new Error("This invitation has been revoked by the card owner.");
   }
 
-  if (inv.invitedEmail.toLowerCase() !== input.userEmail.trim().toLowerCase()) {
+  const allowedEmails = new Set(
+    [input.userEmail, ...(input.verifiedEmails || [])]
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (!allowedEmails.has(inv.invitedEmail.toLowerCase())) {
     throw new Error(
       `This private invitation was sent to ${inv.invitedEmail}. You are currently signed in as ${input.userEmail}.`,
     );
@@ -2700,6 +3297,7 @@ export async function revokeCardInvitation(input: {
   inv.activated = false;
   inv.revokedAt = new Date().toISOString();
   saveGraphState(state);
+  await syncGraphRecordToNeo4j("invitations", inv);
 
   await withNeo4jSession(async (session) => {
     await session.run(
@@ -2746,6 +3344,7 @@ export function createAccessRequest(input: {
 
   state.accessRequests.unshift(reqItem);
   saveGraphState(state);
+  void syncGraphRecordToNeo4j("accessRequests", reqItem);
   return reqItem;
 }
 
@@ -2779,6 +3378,7 @@ export function createCardSuggestion(input: {
   };
   state.suggestions.unshift(item);
   saveGraphState(state);
+  void syncGraphRecordToNeo4j("suggestions", item);
   return item;
 }
 

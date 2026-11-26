@@ -55,6 +55,7 @@ export default function ProfileSettingsPage() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [workEmail, setWorkEmail] = useState("");
   const [roleChoice, setRoleChoice] = useState<PresetRoleCategory | "other">(
     "Engineering",
   );
@@ -113,6 +114,7 @@ export default function ProfileSettingsPage() {
           if (u) {
             setName(u.name || "");
             setEmail(u.email || "");
+            setWorkEmail(u.workEmail || "");
             setJobTitle(u.role || "");
             setWhatIOwn(u.whatIOwn || "");
             setAskMeAbout(u.askMeAbout || []);
@@ -153,6 +155,7 @@ export default function ProfileSettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
+          workEmail: workEmail.trim(),
           department: resolvedDepartment,
           role: jobTitle.trim() || resolvedDepartment,
           whatIOwn: whatIOwn.trim(),
@@ -284,13 +287,29 @@ export default function ProfileSettingsPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Work Email
+                Sign-In Email
               </label>
               <input
                 type="email"
                 disabled
                 value={email}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Work Contact Email{" "}
+                <span className="font-normal text-slate-400">
+                  (Optional if signed in via personal GitHub)
+                </span>
+              </label>
+              <input
+                type="email"
+                value={workEmail}
+                onChange={(e) => setWorkEmail(e.target.value)}
+                placeholder={email || "name@company.com"}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
               />
             </div>
 

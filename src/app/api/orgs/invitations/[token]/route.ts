@@ -8,6 +8,7 @@ import {
   acceptOrgInvitation,
   getOrganizationByShareCode,
   getOrgInvitationByToken,
+  getVerifiedEmailsForUser,
   joinOrganizationByCodeOrInvite,
   listOrganizationsForUser,
 } from "@/lib/neo4j/graph-repository";
@@ -30,7 +31,9 @@ export async function GET(
 
     const emailMatches =
       Boolean(user) &&
-      user!.email.toLowerCase() === invitation.invitedEmail.toLowerCase();
+      getVerifiedEmailsForUser(user!).includes(
+        invitation.invitedEmail.toLowerCase(),
+      );
 
     return NextResponse.json({
       invitation,

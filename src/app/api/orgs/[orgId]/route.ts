@@ -46,6 +46,7 @@ export async function PATCH(
       name?: string;
       description?: string;
       allowedDomain?: string;
+      allowedGithubOrg?: string;
       domainJoinPolicy?: DomainJoinPolicy;
       inviteCodeEnabled?: boolean;
       regenerateInviteCode?: boolean;
@@ -57,6 +58,7 @@ export async function PATCH(
       name: body.name,
       description: body.description,
       allowedDomain: body.allowedDomain,
+      allowedGithubOrg: body.allowedGithubOrg,
       domainJoinPolicy: body.domainJoinPolicy,
       inviteCodeEnabled: body.inviteCodeEnabled,
       regenerateInviteCode: body.regenerateInviteCode,

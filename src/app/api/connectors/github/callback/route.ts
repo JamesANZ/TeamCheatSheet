@@ -63,12 +63,20 @@ export async function GET(req: Request) {
       throw new Error("Missing access_token from GitHub.");
     }
 
-    const verified = await verifyGitHubToken(tokenJson.access_token);
+    const [verified, emailInfo] = await Promise.all([
+      verifyGitHubToken(tokenJson.access_token),
+      import("@/lib/connectors/github").then((m) =>
+        m.fetchVerifiedGitHubEmails(tokenJson.access_token),
+      ),
+    ]);
     if (verified.valid) {
       await upsertWorkUser({
+        id: user.id,
         email: user.email,
+        verifiedEmails: emailInfo.verifiedEmails,
         githubToken: tokenJson.access_token,
         githubUsername: verified.username,
+        githubOrgs: verified.orgs || [],
       });
     }
 

@@ -90,7 +90,7 @@ export async function verifyGitHubToken(token: string): Promise<{
 export async function listUserGitHubOrgs(token?: string): Promise<string[]> {
   if (!token?.trim()) return [];
   try {
-    const res = await fetch("https://api.github.com/user/orgs?per_page=30", {
+    const res = await fetch("https://api.github.com/user/orgs?per_page=50", {
       headers: ghHeaders(token),
       cache: "no-store",
     });
@@ -101,6 +101,50 @@ export async function listUserGitHubOrgs(token?: string): Promise<string[]> {
       : [];
   } catch {
     return [];
+  }
+}
+
+export async function fetchVerifiedGitHubEmails(token?: string): Promise<{
+  primaryEmail?: string;
+  verifiedEmails: string[];
+}> {
+  if (!token?.trim()) return { verifiedEmails: [] };
+  try {
+    const res = await fetch("https://api.github.com/user/emails", {
+      headers: ghHeaders(token),
+      cache: "no-store",
+    });
+    if (!res.ok) return { verifiedEmails: [] };
+    const data = (await res.json()) as Array<{
+      email?: string;
+      verified?: boolean;
+      primary?: boolean;
+    }>;
+    if (!Array.isArray(data)) return { verifiedEmails: [] };
+
+    const verifiedRows = data.filter(
+      (row) => Boolean(row?.email) && row.verified === true,
+    );
+    const verifiedEmails = Array.from(
+      new Set(
+        verifiedRows.map((row) => String(row.email).trim().toLowerCase()),
+      ),
+    );
+    const primaryRow =
+      verifiedRows.find((row) => row.primary) ||
+      verifiedRows.find(
+        (row) => !String(row.email).endsWith("@users.noreply.github.com"),
+      ) ||
+      verifiedRows[0];
+
+    return {
+      primaryEmail: primaryRow?.email
+        ? String(primaryRow.email).trim().toLowerCase()
+        : undefined,
+      verifiedEmails,
+    };
+  } catch {
+    return { verifiedEmails: [] };
   }
 }
 

@@ -73,6 +73,8 @@ export default function OrgManagementPage() {
     Array<{
       id: string;
       name: string;
+      matchSource?: "email_domain" | "github_org";
+      matchedValue?: string;
       domainJoinPolicy: DomainJoinPolicy;
       memberCount: number;
       hasPendingRequest: boolean;
@@ -92,6 +94,7 @@ export default function OrgManagementPage() {
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgDesc, setNewOrgDesc] = useState("");
   const [newOrgDomain, setNewOrgDomain] = useState("");
+  const [newOrgGithubOrg, setNewOrgGithubOrg] = useState("");
   const [newOrgDomainPolicy, setNewOrgDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
 
@@ -111,6 +114,7 @@ export default function OrgManagementPage() {
   const [editOrgName, setEditOrgName] = useState("");
   const [editOrgDesc, setEditOrgDesc] = useState("");
   const [editDomain, setEditDomain] = useState("");
+  const [editGithubOrg, setEditGithubOrg] = useState("");
   const [editDomainPolicy, setEditDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
 
@@ -147,6 +151,7 @@ export default function OrgManagementPage() {
           setEditOrgName(detail.organization.name);
           setEditOrgDesc(detail.organization.description || "");
           setEditDomain(detail.organization.allowedDomain || "");
+          setEditGithubOrg(detail.organization.allowedGithubOrg || "");
           setEditDomainPolicy(
             detail.organization.domainJoinPolicy || "auto_join",
           );
@@ -192,9 +197,12 @@ export default function OrgManagementPage() {
           name: newOrgName.trim(),
           description: newOrgDesc.trim(),
           allowedDomain: newOrgDomain.trim().replace(/^@/, "") || undefined,
-          domainJoinPolicy: newOrgDomain.trim()
-            ? newOrgDomainPolicy
-            : "invite_only",
+          allowedGithubOrg:
+            newOrgGithubOrg.trim().replace(/^@/, "") || undefined,
+          domainJoinPolicy:
+            newOrgDomain.trim() || newOrgGithubOrg.trim()
+              ? newOrgDomainPolicy
+              : "invite_only",
           starterTeams: [
             { name: "Engineering" },
             { name: "Operations" },
@@ -454,6 +462,7 @@ export default function OrgManagementPage() {
           name: editOrgName.trim(),
           description: editOrgDesc.trim(),
           allowedDomain: editDomain.trim().replace(/^@/, ""),
+          allowedGithubOrg: editGithubOrg.trim().replace(/^@/, ""),
           domainJoinPolicy: editDomainPolicy,
         }),
       });
@@ -563,7 +572,11 @@ export default function OrgManagementPage() {
               {domainMatchedOrgs.length > 0 && (
                 <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                   <div className="text-xs font-bold text-emerald-800">
-                    Matched Your Work Email (@{workDomain})
+                    {domainMatchedOrgs.some(
+                      (o) => o.matchSource === "github_org",
+                    )
+                      ? "Matched Your GitHub Organisation"
+                      : `Matched Your Work Email (@${workDomain})`}
                   </div>
                   {domainMatchedOrgs.map((org) => (
                     <div
@@ -675,7 +688,19 @@ export default function OrgManagementPage() {
                   type="text"
                   value={newOrgDomain}
                   onChange={(e) => setNewOrgDomain(e.target.value)}
-                  placeholder="e.g. microsoft.com"
+                  placeholder="e.g. usdaplus.com"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  GitHub Organisation (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={newOrgGithubOrg}
+                  onChange={(e) => setNewOrgGithubOrg(e.target.value)}
+                  placeholder="e.g. APlusFinance"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
               </div>
@@ -731,6 +756,11 @@ export default function OrgManagementPage() {
                         bundle.organization.domainJoinPolicy || "auto_join"
                       ).replace("_", " ")}
                       )
+                    </span>
+                  )}
+                  {bundle.organization.allowedGithubOrg && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                      GitHub @{bundle.organization.allowedGithubOrg}
                     </span>
                   )}
                 </div>
@@ -1324,7 +1354,7 @@ export default function OrgManagementPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Verified Work Email Domain (e.g. microsoft.com)
+                  Verified Work Email Domain (e.g. usdaplus.com)
                 </label>
                 <input
                   type="text"
@@ -1333,6 +1363,23 @@ export default function OrgManagementPage() {
                   placeholder="company.com"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Linked GitHub Organisation (e.g. APlusFinance)
+                </label>
+                <input
+                  type="text"
+                  value={editGithubOrg}
+                  onChange={(e) => setEditGithubOrg(e.target.value)}
+                  placeholder="APlusFinance"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Teammates signing up with personal GitHub accounts who belong
+                  to this GitHub org can also match and join under the rule
+                  below.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">

@@ -111,9 +111,11 @@ export async function POST(req: Request) {
   }
 
   await upsertWorkUser({
+    id: user.id,
     email: user.email,
     githubToken: body.token.trim(),
     githubUsername: check.username,
+    githubOrgs: check.orgs || [],
   });
 
   return NextResponse.json({

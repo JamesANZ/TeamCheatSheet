@@ -129,6 +129,7 @@ function OnboardingContent() {
     [],
   );
   const [workDomain, setWorkDomain] = useState<string | null>(null);
+  const [userGithubOrgs, setUserGithubOrgs] = useState<string[]>([]);
   const [domainMatchedOrgs, setDomainMatchedOrgs] = useState<
     Array<{
       id: string;
@@ -136,6 +137,9 @@ function OnboardingContent() {
       slug: string;
       description: string;
       allowedDomain?: string;
+      allowedGithubOrg?: string;
+      matchSource?: "email_domain" | "github_org";
+      matchedValue?: string;
       domainJoinPolicy: DomainJoinPolicy;
       memberCount: number;
       teams: Array<{ id: string; name: string }>;
@@ -149,6 +153,7 @@ function OnboardingContent() {
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgDescription, setNewOrgDescription] = useState("");
   const [newOrgDomain, setNewOrgDomain] = useState("");
+  const [newOrgGithubOrg, setNewOrgGithubOrg] = useState("");
   const [newOrgDomainPolicy, setNewOrgDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
   const [starterTeamNames, setStarterTeamNames] = useState<string[]>([]);
@@ -156,6 +161,8 @@ function OnboardingContent() {
 
   // Step 2: Role & Responsibilities
   const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [workEmail, setWorkEmail] = useState("");
   const [roleChoice, setRoleChoice] = useState<PresetRoleCategory | "other">(
     "Engineering",
   );
@@ -224,6 +231,8 @@ function OnboardingContent() {
             return;
           }
           setUserName(u.name || "");
+          setUserEmail(u.email || "");
+          setWorkEmail(u.workEmail || "");
           setJobTitle(u.role || "");
           setWhatIOwn(u.whatIOwn || "");
           setAskMeAbout(u.askMeAbout || []);
@@ -281,14 +290,25 @@ function OnboardingContent() {
           const invites: OrgInvitation[] = data.pendingOrgInvitations || [];
           const matchedOrgs = data.domainMatchedOrgs || [];
           const detectedDomain: string | null = data.workDomain || null;
+          const ghOrgs: string[] = Array.isArray(data.githubOrgs)
+            ? data.githubOrgs
+            : Array.isArray(u.githubOrgs)
+              ? u.githubOrgs
+              : [];
 
           setPendingOrgInvites(invites);
           setWorkDomain(detectedDomain);
+          setUserGithubOrgs(ghOrgs);
           setDomainMatchedOrgs(matchedOrgs);
           setMyJoinRequests(data.myPendingJoinRequests || []);
 
           if (detectedDomain) {
             setNewOrgDomain(detectedDomain);
+          }
+          if (ghOrgs.length === 1) {
+            setNewOrgGithubOrg(ghOrgs[0]);
+          }
+          if (detectedDomain || ghOrgs.length === 1) {
             setNewOrgDomainPolicy("auto_join");
           } else {
             setNewOrgDomainPolicy("invite_only");
@@ -447,6 +467,9 @@ function OnboardingContent() {
     }
     dispatchBoot({ type: "start", task: "saving" });
     try {
+      const hasAutoMatchTarget = Boolean(
+        newOrgDomain.trim() || newOrgGithubOrg.trim(),
+      );
       const res = await fetch("/api/orgs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -454,7 +477,9 @@ function OnboardingContent() {
           name: newOrgName.trim(),
           description: newOrgDescription.trim(),
           allowedDomain: newOrgDomain.trim().replace(/^@/, "") || undefined,
-          domainJoinPolicy: newOrgDomain.trim()
+          allowedGithubOrg:
+            newOrgGithubOrg.trim().replace(/^@/, "") || undefined,
+          domainJoinPolicy: hasAutoMatchTarget
             ? newOrgDomainPolicy
             : "invite_only",
           starterTeams: starterTeamNames.map((tName) => ({
@@ -598,6 +623,7 @@ function OnboardingContent() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: userName.trim(),
+        workEmail: workEmail.trim() || undefined,
         department: resolvedDepartment,
         role: jobTitle.trim() || resolvedDepartment,
         whatIOwn: whatIOwn.trim(),
@@ -822,15 +848,25 @@ function OnboardingContent() {
             </div>
           )}
 
-          {/* 2. Auto-Discovered @domain.com Organisations */}
+          {/* 2. Auto-Discovered @domain.com or GitHub Org Organisations */}
           {!activeOrgId && domainMatchedOrgs.length > 0 && (
             <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-5">
               <div className="text-xs font-bold tracking-wider text-emerald-800 uppercase">
-                Matched Your Work Email (@{workDomain})
+                {domainMatchedOrgs.some((o) => o.matchSource === "github_org")
+                  ? "Matched Your GitHub Organisation"
+                  : `Matched Your Work Email (@${workDomain})`}
               </div>
               <p className="mt-0.5 text-xs text-slate-600">
-                Found your company&apos;s existing organisation for @
-                {workDomain}.
+                Found your company&apos;s existing organisation via{" "}
+                {domainMatchedOrgs
+                  .map((o) =>
+                    o.matchSource === "github_org"
+                      ? `GitHub org @${o.matchedValue}`
+                      : o.matchedValue || `@${workDomain}`,
+                  )
+                  .filter((v, idx, arr) => arr.indexOf(v) === idx)
+                  .join(", ")}
+                .
               </p>
               <div className="mt-3 space-y-2.5">
                 {domainMatchedOrgs.map((org) => (
@@ -839,8 +875,17 @@ function OnboardingContent() {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-4"
                   >
                     <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        {org.name}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900">
+                          {org.name}
+                        </span>
+                        {org.matchedValue && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            {org.matchSource === "github_org"
+                              ? `GitHub @${org.matchedValue}`
+                              : org.matchedValue}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-slate-500">
                         {org.memberCount}{" "}
@@ -1098,47 +1143,113 @@ function OnboardingContent() {
                     </div>
                   </div>
 
-                  <div className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Company Email Domain{" "}
-                        <span className="font-normal text-slate-400">
-                          (e.g. microsoft.com)
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Company Email Domain{" "}
+                          <span className="font-normal text-slate-400">
+                            (e.g. usdaplus.com)
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={newOrgDomain}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNewOrgDomain(val);
+                            if (
+                              val.trim() &&
+                              newOrgDomainPolicy === "invite_only"
+                            ) {
+                              setNewOrgDomainPolicy("auto_join");
+                            }
+                          }}
+                          placeholder="company.com"
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          GitHub Organisation{" "}
+                          <span className="font-normal text-slate-400">
+                            (Optional)
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={newOrgGithubOrg}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNewOrgGithubOrg(val);
+                            if (
+                              val.trim() &&
+                              newOrgDomainPolicy === "invite_only"
+                            ) {
+                              setNewOrgDomainPolicy("auto_join");
+                            }
+                          }}
+                          placeholder="e.g. APlusFinance"
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Teammate Sign-Up Rule
+                        </label>
+                        <select
+                          value={newOrgDomainPolicy}
+                          onChange={(e) =>
+                            setNewOrgDomainPolicy(
+                              e.target.value as DomainJoinPolicy,
+                            )
+                          }
+                          className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+                        >
+                          <option value="auto_join">
+                            Allow auto-join (Domain or GitHub org)
+                          </option>
+                          <option value="request_approval">
+                            Show org &amp; require admin approval
+                          </option>
+                          <option value="invite_only">
+                            Invite-only (Invite link or code only)
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {userGithubOrgs.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-slate-500">
+                          Your GitHub orgs:
                         </span>
-                      </label>
-                      <input
-                        type="text"
-                        value={newOrgDomain}
-                        onChange={(e) => setNewOrgDomain(e.target.value)}
-                        placeholder="company.com"
-                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        When teammates sign up with @
-                        {newOrgDomain.replace(/^@/, "") || "company.com"}
-                      </label>
-                      <select
-                        value={newOrgDomainPolicy}
-                        onChange={(e) =>
-                          setNewOrgDomainPolicy(
-                            e.target.value as DomainJoinPolicy,
-                          )
-                        }
-                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
-                      >
-                        <option value="auto_join">
-                          Allow auto-join (Recommended for company domains)
-                        </option>
-                        <option value="request_approval">
-                          Show org &amp; require admin approval
-                        </option>
-                        <option value="invite_only">
-                          Invite-only (Do not match by email domain)
-                        </option>
-                      </select>
-                    </div>
+                        {userGithubOrgs.map((ghOrg) => {
+                          const selected =
+                            newOrgGithubOrg.trim().toLowerCase() ===
+                            ghOrg.toLowerCase();
+                          return (
+                            <button
+                              key={ghOrg}
+                              type="button"
+                              onClick={() => {
+                                setNewOrgGithubOrg(ghOrg);
+                                if (newOrgDomainPolicy === "invite_only") {
+                                  setNewOrgDomainPolicy("auto_join");
+                                }
+                              }}
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                                selected
+                                  ? "border-brand-600 bg-brand-600 text-white"
+                                  : "border-slate-300 bg-white text-slate-700 hover:border-brand-500"
+                              }`}
+                            >
+                              @{ghOrg}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1267,6 +1378,24 @@ function OnboardingContent() {
                 className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
             </div>
+
+            {!workDomain && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Work Contact Email{" "}
+                  <span className="font-normal text-slate-400">
+                    (Optional — signed in via {userEmail || "GitHub"})
+                  </span>
+                </label>
+                <input
+                  type="email"
+                  value={workEmail}
+                  onChange={(e) => setWorkEmail(e.target.value)}
+                  placeholder="e.g. james@company.com"
+                  className="mt-1.5 w-full max-w-md rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                />
+              </div>
+            )}
           </div>
 
           {roleChoice === "other" && (

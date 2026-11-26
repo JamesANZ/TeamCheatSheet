@@ -7,6 +7,7 @@ import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   getCardCreatorConnectionsSummary,
   getInvitationByToken,
+  getVerifiedEmailsForUser,
   updateInvitationProgress,
 } from "@/lib/neo4j/graph-repository";
 import { WorkAIPlatform } from "@/lib/types";
@@ -38,7 +39,9 @@ export async function GET(
 
   const emailMatches =
     Boolean(user) &&
-    user!.email.toLowerCase() === invitation.invitedEmail.toLowerCase();
+    getVerifiedEmailsForUser(user!).includes(
+      invitation.invitedEmail.toLowerCase(),
+    );
 
   return NextResponse.json({
     invitation: {
@@ -116,6 +119,7 @@ export async function PATCH(
     const updated = await updateInvitationProgress({
       tokenOrId: token,
       userEmail: user.email,
+      verifiedEmails: user.verifiedEmails,
       ...body,
       activated: body.accept ? true : body.activated,
     });

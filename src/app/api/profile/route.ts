@@ -1,21 +1,40 @@
 /**
  * @title User Profile & Onboarding API
- * @notice Reads and updates the signed-in user's role, tools, context, and domain-matched organisation discovery.
+ * @notice Reads and updates the signed-in user's role, work email, tools, context, and domain/GitHub-org organisation discovery.
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
+import {
+  fetchVerifiedGitHubEmails,
+  listUserGitHubOrgs,
+} from "@/lib/connectors/github";
 import {
   discoverOrganizationsForUser,
   getWorkspaceOverviewForUser,
   toPublicUserProfile,
   updateUserProfile,
+  upsertWorkUser,
 } from "@/lib/neo4j/graph-repository";
 import { Department, ReferenceDoc, UserToolPreference } from "@/lib/types";
 
 export async function GET() {
-  const user = await getCurrentWorkUser();
+  let user = await getCurrentWorkUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ghToken = user.connections?.github?.accessToken || user.githubToken;
+  if (ghToken && !user.githubOrgs) {
+    const [orgs, emailInfo] = await Promise.all([
+      listUserGitHubOrgs(ghToken),
+      fetchVerifiedGitHubEmails(ghToken),
+    ]);
+    user = await upsertWorkUser({
+      id: user.id,
+      email: user.email,
+      verifiedEmails: emailInfo.verifiedEmails,
+      githubOrgs: orgs,
+    });
   }
 
   const overview = getWorkspaceOverviewForUser(user.email, user.id);
@@ -28,6 +47,7 @@ export async function GET() {
     teams: overview.teams,
     pendingOrgInvitations: overview.pendingOrgInvitations,
     workDomain: discovery.workDomain,
+    githubOrgs: discovery.githubOrgs,
     domainMatchedOrgs: discovery.domainMatchedOrgs,
     myPendingJoinRequests: discovery.myPendingJoinRequests,
   });
@@ -42,6 +62,7 @@ export async function PATCH(req: Request) {
   try {
     const body = (await req.json()) as {
       name?: string;
+      workEmail?: string;
       role?: string;
       department?: Department;
       whatIOwn?: string;
@@ -57,6 +78,7 @@ export async function PATCH(req: Request) {
     const updated = await updateUserProfile({
       userId: user.id,
       name: body.name,
+      workEmail: body.workEmail,
       role: body.role,
       department: body.department,
       whatIOwn: body.whatIOwn,

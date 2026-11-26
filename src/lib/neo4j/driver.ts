@@ -35,6 +35,13 @@ export function getNeo4jDatabaseName(): string {
  * @return Configured Neo4j `Driver` or `null` when env vars are missing.
  */
 export function getNeo4jDriver(): Driver | null {
+  if (
+    process.env.TCS_DISABLE_NEO4J === "1" ||
+    process.env.TCS_DATA_DIR?.includes("tcs-e2e-")
+  ) {
+    return null;
+  }
+
   const uri = process.env.NEO4J_URI;
   const username = process.env.NEO4J_USERNAME;
   const password = process.env.NEO4J_PASSWORD;
@@ -150,6 +157,7 @@ export async function ensureNeo4jSchema(
       "CREATE CONSTRAINT connector_id_unique IF NOT EXISTS FOR (t:ToolConnector) REQUIRE t.id IS UNIQUE",
       "CREATE CONSTRAINT invite_id_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.id IS UNIQUE",
       "CREATE CONSTRAINT invite_token_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.token IS UNIQUE",
+      "CREATE CONSTRAINT graph_record_key_unique IF NOT EXISTS FOR (gr:GraphRecord) REQUIRE gr.recordKey IS UNIQUE",
       `CREATE VECTOR INDEX concept_embeddings IF NOT EXISTS FOR (n:Concept) ON (n.embedding) OPTIONS {indexConfig: {\`vector.dimensions\`: ${EMBEDDING_DIMENSIONS}, \`vector.similarity_function\`: 'cosine'}}`,
     ];
 
