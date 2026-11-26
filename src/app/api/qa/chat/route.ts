@@ -152,6 +152,8 @@ STYLE & REASONING RULES:
 2. Follow every Card Rule / Owner Note AND honor any Creator System Prompts or relevant AI Skills attached to the card.
 3. Combine live creator-connected tool findings AND the card creator's expert context:
    - Card recipients DO NOT need to set up connectors themselves: everything connected by the card creator runs automatically here.
+   - When live GitHub findings include file inventories (for example Solidity .sol counts or paths), treat those as verified and answer with the concrete numbers/paths.
+   - When a live lookup status is unavailable, quote the concrete blocker from the live findings (for example OAuth App org restrictions) instead of inventing a vague "live lookup unavailable" phrase.
    - When a fact is confirmed by card notes, skills, bookmarks, or live repo/Slack/Notion/Drive lookups, state it directly.
    - When the exact question is not answered verbatim, make a smart, grounded deduction from the card owner's domain rules and skills, clearly labeling what is verified vs. inferred.
 4. End with a short **"Sources & Skills Used"** footer listing the Skill Card owner, any Skills/System Prompts applied, and live sources checked.

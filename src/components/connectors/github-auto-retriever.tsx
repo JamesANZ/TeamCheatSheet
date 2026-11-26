@@ -13,8 +13,13 @@ import {
   CheckSquare,
   Loader2,
   Lock,
+  ExternalLink,
+  AlertTriangle,
 } from "lucide-react";
-import type { AutoPopulatedGitHubBundle } from "@/lib/connectors/github";
+import type {
+  AutoPopulatedGitHubBundle,
+  GitHubOrgAccessGate,
+} from "@/lib/connectors/github";
 import { githubRetrieveReducer } from "@/lib/state/machines";
 
 interface GitHubAutoRetrieverProps {
@@ -23,6 +28,7 @@ interface GitHubAutoRetrieverProps {
   whatLivesHere: string;
   domainContext?: string;
   autoRunOnMount?: boolean;
+  reviewOrgAccessOnMount?: boolean;
   onUpdateTool: (nextRepos: string[], nextWhatLivesHere: string) => void;
   onAutoPopulateProfileSections?: (bundle: AutoPopulatedGitHubBundle) => void;
 }
@@ -33,13 +39,28 @@ export function GitHubAutoRetriever({
   whatLivesHere,
   domainContext,
   autoRunOnMount = false,
+  reviewOrgAccessOnMount = false,
   onUpdateTool,
   onAutoPopulateProfileSections,
 }: GitHubAutoRetrieverProps) {
+  const [shouldReviewOrgAccess] = useState(() => {
+    if (reviewOrgAccessOnMount) return true;
+    if (typeof window === "undefined") return false;
+    return (
+      new URLSearchParams(window.location.search).get("ghReviewOrgAccess") ===
+      "1"
+    );
+  });
   const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [userOrgs, setUserOrgs] = useState<string[]>([]);
+  const [accessGate, setAccessGate] = useState<GitHubOrgAccessGate | null>(
+    null,
+  );
+  const [oauthAppSettingsUrl, setOauthAppSettingsUrl] = useState(
+    "https://github.com/settings/applications",
+  );
 
   const [tokenInput, setTokenInput] = useState("");
   const [showTokenBox, setShowTokenBox] = useState(false);
@@ -71,6 +92,39 @@ export function GitHubAutoRetriever({
     }>
   >([]);
 
+  const applyAccessGate = useCallback((data: Record<string, unknown>) => {
+    if (data.oauthAppUrls && typeof data.oauthAppUrls === "object") {
+      const urls = data.oauthAppUrls as {
+        userApplicationSettingsUrl?: string;
+      };
+      if (urls.userApplicationSettingsUrl) {
+        setOauthAppSettingsUrl(urls.userApplicationSettingsUrl);
+      }
+    }
+    if (data.accessGate && typeof data.accessGate === "object") {
+      setAccessGate(data.accessGate as GitHubOrgAccessGate);
+    }
+  }, []);
+
+  const probeSelectedAccess = useCallback(async () => {
+    const targets = [
+      ...selectedRepos,
+      ...(orgOrOwnerQuery.trim() ? [orgOrOwnerQuery.trim()] : []),
+    ].filter(Boolean);
+    if (targets.length === 0) return;
+    try {
+      const params = new URLSearchParams({
+        mode: "check-repos",
+        repos: targets.join(","),
+      });
+      const res = await fetch(`/api/connectors/github?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) applyAccessGate(data);
+    } catch {
+      // Non-blocking
+    }
+  }, [applyAccessGate, orgOrOwnerQuery, selectedRepos]);
+
   const runAutoRetrieve = useCallback(
     async (queryOverride?: string) => {
       const targetQuery = (queryOverride ?? orgOrOwnerQuery).trim();
@@ -91,6 +145,7 @@ export function GitHubAutoRetriever({
           });
           return;
         }
+        applyAccessGate(data);
 
         if (Array.isArray(data.orgs)) {
           setUserOrgs(data.orgs);
@@ -148,6 +203,7 @@ export function GitHubAutoRetriever({
       }
     },
     [
+      applyAccessGate,
       domainContext,
       onAutoPopulateProfileSections,
       onUpdateTool,
@@ -156,18 +212,31 @@ export function GitHubAutoRetriever({
   );
 
   useEffect(() => {
-    fetch("/api/connectors/github")
+    const targets = [
+      ...selectedRepos,
+      ...(bareOrgGuess ? [bareOrgGuess] : []),
+    ].filter(Boolean);
+    const statusParams = new URLSearchParams();
+    if (targets.length > 0) {
+      statusParams.set("orgs", targets.join(","));
+    }
+    fetch(
+      `/api/connectors/github${statusParams.toString() ? `?${statusParams}` : ""}`,
+    )
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
+      .then(async (d) => {
         if (!d) return;
         const isConn = Boolean(d.githubConnected);
         setGhConnected(isConn);
         setGhUsername(d.githubUsername || null);
         setOauthConfigured(Boolean(d.oauthConfigured));
         setUserOrgs(Array.isArray(d.orgs) ? d.orgs : []);
+        applyAccessGate(d);
 
         if (autoRunOnMount && (isConn || bareOrgGuess)) {
-          runAutoRetrieve(bareOrgGuess);
+          await runAutoRetrieve(bareOrgGuess);
+        } else if (isConn && (shouldReviewOrgAccess || targets.length > 0)) {
+          await probeSelectedAccess();
         }
       })
       .catch(() => {});
@@ -197,6 +266,7 @@ export function GitHubAutoRetriever({
       setTokenInput("");
       setShowTokenBox(false);
       await runAutoRetrieve(orgOrOwnerQuery);
+      await probeSelectedAccess();
     } catch {
       dispatchRetrieve({
         type: "fail",
@@ -241,7 +311,6 @@ export function GitHubAutoRetriever({
             </span>
           )}
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           {!ghConnected ? (
             <>
@@ -274,6 +343,84 @@ export function GitHubAutoRetriever({
           )}
         </div>
       </div>
+
+      {!ghConnected ? (
+        <div className="rounded-lg border border-black/[0.08] bg-surface px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
+          On the next GitHub screen, look for{" "}
+          <span className="font-semibold text-ink">Organization access</span>.
+          Grant your company org, or click{" "}
+          <span className="font-semibold text-ink">Request</span> if it says
+          access is restricted. User login alone is not enough for private org
+          repos.
+        </div>
+      ) : null}
+
+      {ghConnected &&
+      accessGate &&
+      (accessGate.status === "needs_org_approval" ||
+        accessGate.status === "needs_sso") ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div className="space-y-2">
+              <p className="font-semibold">
+                GitHub is connected, but {accessGate.org || "your organization"}{" "}
+                still has not approved TeamCheatSheet for private repos.
+              </p>
+              <p className="leading-relaxed text-amber-900/90">
+                {accessGate.message}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <a
+                  href={accessGate.actionUrl || oauthAppSettingsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
+                >
+                  {accessGate.actionLabel || "Request org access on GitHub"}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                {accessGate.secondaryActionUrl ? (
+                  <a
+                    href={accessGate.secondaryActionUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-surface px-3 py-1.5 text-[11px] font-medium text-amber-950 hover:bg-amber-100/60"
+                  >
+                    {accessGate.secondaryActionLabel ||
+                      "Org owner approval page"}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => probeSelectedAccess()}
+                  className="rounded-lg border border-amber-300 bg-surface px-3 py-1.5 text-[11px] font-medium text-amber-950 hover:bg-amber-100/60"
+                >
+                  I approved it — check again
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {ghConnected &&
+      shouldReviewOrgAccess &&
+      (!accessGate || accessGate.status === "ok") ? (
+        <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-[11px] leading-relaxed text-brand-900">
+          Connected as @{ghUsername}. If private org repos still fail, open{" "}
+          <a
+            href={oauthAppSettingsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold underline underline-offset-2"
+          >
+            GitHub organization access
+          </a>{" "}
+          and grant/request your company org, then click Auto-Retrieve again.
+        </div>
+      ) : null}
 
       {showTokenBox && !ghConnected && (
         <div className="flex gap-2">

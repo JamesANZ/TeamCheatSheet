@@ -104,6 +104,7 @@ function OnboardingContent() {
   const nextUrl = searchParams.get("next") || "/";
   const requestedStep = Number(searchParams.get("step") || "1");
   const ghAutoRetrieve = searchParams.get("ghAutoRetrieve") === "1";
+  const ghReviewOrgAccess = searchParams.get("ghReviewOrgAccess") === "1";
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(
     requestedStep === 2 || requestedStep === 3 || requestedStep === 4
@@ -1639,6 +1640,7 @@ function OnboardingContent() {
                         whatLivesHere={tool.notes}
                         domainContext={`${resolvedDepartment} | ${jobTitle} | ${whatIOwn}`}
                         autoRunOnMount={ghAutoRetrieve}
+                        reviewOrgAccessOnMount={ghReviewOrgAccess}
                         onUpdateTool={(nextRepos, nextNotes) => {
                           setPreferredTools((prev) =>
                             prev.map((item, i) =>

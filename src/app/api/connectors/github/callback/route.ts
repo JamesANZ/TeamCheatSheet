@@ -5,7 +5,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getCurrentWorkUser } from "@/lib/auth/session";
-import { verifyGitHubToken } from "@/lib/connectors/github";
+import {
+  probeGitHubOrgAccess,
+  verifyGitHubToken,
+} from "@/lib/connectors/github";
 import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
 
 export async function GET(req: Request) {
@@ -82,6 +85,28 @@ export async function GET(req: Request) {
 
     const okUrl = new URL(returnTo, url.origin);
     okUrl.searchParams.set("ghAutoRetrieve", "1");
+    // Always send users back with an explicit org-access review step.
+    // GitHub user OAuth can succeed while org third-party restrictions still block private repos.
+    okUrl.searchParams.set("ghReviewOrgAccess", "1");
+
+    const returnHint = returnTo.match(/[?&](?:org|githubOrg|query)=([^&]+)/i);
+    const hintOrg = returnHint?.[1]
+      ? decodeURIComponent(returnHint[1])
+      : undefined;
+    const accessGate = await probeGitHubOrgAccess({
+      userToken: tokenJson.access_token,
+      orgOrRepos: [...(verified.orgs || []), ...(hintOrg ? [hintOrg] : [])],
+    });
+    if (
+      accessGate.status === "needs_org_approval" ||
+      accessGate.status === "needs_sso"
+    ) {
+      okUrl.searchParams.set("ghOrgAccess", accessGate.status);
+      if (accessGate.org) {
+        okUrl.searchParams.set("ghBlockedOrg", accessGate.org);
+      }
+    }
+
     return NextResponse.redirect(okUrl);
   } catch {
     const errUrl = new URL(returnTo, url.origin);

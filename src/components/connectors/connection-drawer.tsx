@@ -108,7 +108,8 @@ const PROVIDER_META: Record<
       "Connect once so card recipients can query your selected repositories live without setting up GitHub.",
     tokenLabel: "Personal Access Token (Read-only)",
     tokenPlaceholder: "ghp_... or github_pat_...",
-    tokenHint: "Grant Contents: Read-only on the repositories you attach.",
+    tokenHint:
+      "Grant Contents: Read-only on the repos you attach. If the org restricts third-party OAuth apps, an org owner must approve TeamCheatSheet under GitHub → Organization settings → Third-party access (or authorize your PAT for that org).",
   },
   google_drive: {
     name: "Google Drive & Docs",
@@ -907,8 +908,9 @@ export function ConnectionDrawer({
                         1-Click OAuth Connection
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-secondary">
-                        Sign in with {meta.name} to link read-only access for
-                        your cards.
+                        {openProvider === "github"
+                          ? "On GitHub's next screen, grant Organization access (or click Request if restricted). User login alone cannot read private org repos."
+                          : `Sign in with ${meta.name} to link read-only access for your cards.`}
                       </p>
                     </div>
                     <a

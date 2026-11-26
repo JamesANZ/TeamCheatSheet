@@ -32,7 +32,9 @@ export async function GET(req: Request) {
   const ghAuthUrl = new URL("https://github.com/login/oauth/authorize");
   ghAuthUrl.searchParams.set("client_id", clientId);
   ghAuthUrl.searchParams.set("redirect_uri", callbackUrl);
-  ghAuthUrl.searchParams.set("scope", "read:user read:org repo");
+  // repo + read:org are required for private org repos. GitHub still shows a separate
+  // "Organization access" section on the consent screen; users must grant/request each org.
+  ghAuthUrl.searchParams.set("scope", "read:user read:org repo user:email");
   ghAuthUrl.searchParams.set("state", statePayload);
 
   const res = NextResponse.redirect(ghAuthUrl.toString());

@@ -2,7 +2,11 @@
  * @title Creator-Powered Scoped Live Connector Runner
  * @notice Runs live read-only lookups against the card creator's connected tools, strictly sandboxed to resources listed on the card.
  */
-import { checkRecipientRepoPermissions } from "@/lib/connectors/github";
+import {
+  checkRecipientRepoPermissions,
+  discoverGitHubRepositories,
+} from "@/lib/connectors/github";
+import { resolveScopedGitHubRepos } from "@/lib/connectors/github-targets";
 import {
   listGoogleDriveFiles,
   refreshGoogleAccessTokenIfNeeded,
@@ -47,7 +51,50 @@ export async function runScopedCardConnectorsForQuestion(options: {
       if (conn.toolKey === "github") {
         const creatorGhToken =
           owner.connections?.github?.accessToken || owner.githubToken;
-        const repos = allowedResources.slice(0, 3);
+        let repos = resolveScopedGitHubRepos({
+          resources: allowedResources,
+          bookmarks: card.bookmarks || [],
+        });
+
+        // Org-only connector with no owner/repo bookmarks: discover a few org repos live.
+        if (repos.length === 0 && creatorGhToken) {
+          const orgOnly = allowedResources.filter((r) => !r.includes("/"));
+          for (const org of orgOnly.slice(0, 2)) {
+            try {
+              const discovered = await discoverGitHubRepositories({
+                userToken: creatorGhToken,
+                ownerOrOrgQuery: org,
+              });
+              for (const r of discovered.repos.slice(0, 3)) {
+                if (
+                  !repos.some(
+                    (existing) =>
+                      existing.toLowerCase() === r.fullName.toLowerCase(),
+                  )
+                ) {
+                  repos.push(r.fullName);
+                }
+              }
+            } catch {
+              // Non-fatal discovery failure
+            }
+          }
+          repos = repos.slice(0, 5);
+        }
+
+        if (repos.length === 0) {
+          liveConnectorFindings.push({
+            cardTitle: card.title,
+            toolKey: "github",
+            target: allowedResources.join(", ") || "github",
+            status: creatorGhToken ? "unavailable" : "no_connection",
+            summary: creatorGhToken
+              ? `GitHub connector is scoped to "${allowedResources.join(", ")}" but no owner/repo targets were found. Add repo bookmarks like org/contracts so live lookups can run.`
+              : "Card creator has not connected GitHub, so live repository reads are unavailable.",
+          });
+          continue;
+        }
+
         const ghChecks = await checkRecipientRepoPermissions({
           repos,
           userToken: creatorGhToken,
@@ -60,7 +107,11 @@ export async function runScopedCardConnectorsForQuestion(options: {
               ? "forbidden_or_not_found"
               : "no_token";
           const summary = check.accessible
-            ? `${check.description || "Accessible repository"}${check.readmeSnippet ? ` | README excerpt: ${check.readmeSnippet.slice(0, 380)}` : ""}`
+            ? `${check.description || "Accessible repository"}${
+                typeof check.solFileCount === "number"
+                  ? ` | Solidity files: ${check.solFileCount}`
+                  : ""
+              }${check.readmeSnippet ? ` | ${check.readmeSnippet.slice(0, 900)}` : ""}`
             : check.reason;
 
           liveGitHubFindings.push({

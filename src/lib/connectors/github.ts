@@ -6,6 +6,157 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getFastStructuredModel } from "@/lib/ai/models";
+import {
+  normalizeGitHubTarget,
+  resolveScopedGitHubRepos,
+} from "@/lib/connectors/github-targets";
+
+export { normalizeGitHubTarget, resolveScopedGitHubRepos };
+
+export type GitHubOrgAccessGate = {
+  status: "ok" | "needs_org_approval" | "needs_sso" | "no_token";
+  org?: string;
+  message: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  secondaryActionUrl?: string;
+  secondaryActionLabel?: string;
+};
+
+export function getGitHubOAuthAppUrls(org?: string): {
+  userApplicationSettingsUrl: string;
+  orgPolicyUrl?: string;
+} {
+  const clientId = process.env.GITHUB_ID?.trim() || "";
+  return {
+    userApplicationSettingsUrl: clientId
+      ? `https://github.com/settings/connections/applications/${clientId}`
+      : "https://github.com/settings/applications",
+    orgPolicyUrl: org
+      ? `https://github.com/organizations/${encodeURIComponent(org)}/settings/oauth_application_policy`
+      : undefined,
+  };
+}
+
+/**
+ * @notice Detects when GitHub account OAuth succeeded but org third-party restrictions still block private repos.
+ */
+export async function probeGitHubOrgAccess(options: {
+  userToken?: string;
+  orgOrRepos?: string[];
+}): Promise<GitHubOrgAccessGate> {
+  if (!options.userToken?.trim()) {
+    return {
+      status: "no_token",
+      message: "Connect GitHub before live repository reads can run.",
+    };
+  }
+
+  const headers = ghHeaders(options.userToken);
+  const orgs = new Set<string>();
+  for (const raw of options.orgOrRepos || []) {
+    const target = normalizeGitHubTarget(raw);
+    if (!target) continue;
+    const org = target.includes("/") ? target.split("/")[0] : target;
+    if (org) orgs.add(org);
+  }
+
+  if (orgs.size === 0) {
+    return {
+      status: "ok",
+      message:
+        "GitHub connected. Pick an organization or repository to verify private access.",
+      actionUrl: getGitHubOAuthAppUrls().userApplicationSettingsUrl,
+      actionLabel: "Review organization access on GitHub",
+    };
+  }
+
+  for (const org of orgs) {
+    const urls = getGitHubOAuthAppUrls(org);
+    try {
+      const privateRes = await fetch(
+        `https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=private&per_page=5&sort=updated`,
+        { headers, cache: "no-store" },
+      );
+      const bodyText = await privateRes.text().catch(() => "");
+      const lower = bodyText.toLowerCase();
+
+      if (
+        privateRes.status === 403 &&
+        (lower.includes("oauth app access restrictions") ||
+          lower.includes("third-party") ||
+          lower.includes("organization has enabled"))
+      ) {
+        return {
+          status: "needs_org_approval",
+          org,
+          message: `GitHub connected as your user, but ${org} still blocks TeamCheatSheet from private repos. On GitHub, open Organization access for this app and click Request (or ask an org owner to approve it).`,
+          actionUrl: urls.userApplicationSettingsUrl,
+          actionLabel: "Request org access on GitHub",
+          secondaryActionUrl: urls.orgPolicyUrl,
+          secondaryActionLabel: "Org owner: open OAuth app policy",
+        };
+      }
+
+      if (
+        privateRes.status === 403 &&
+        (lower.includes("saml") ||
+          lower.includes("sso") ||
+          lower.includes("single sign-on"))
+      ) {
+        return {
+          status: "needs_sso",
+          org,
+          message: `GitHub connected, but ${org} requires SSO authorization for this token before private repos can be read.`,
+          actionUrl: urls.userApplicationSettingsUrl,
+          actionLabel: "Authorize SSO on GitHub",
+        };
+      }
+
+      // Also probe an explicit private-looking repo target when provided
+      const repoTargets = (options.orgOrRepos || [])
+        .map((r) => normalizeGitHubTarget(r))
+        .filter(
+          (r) =>
+            r.includes("/") &&
+            r.split("/")[0]?.toLowerCase() === org.toLowerCase(),
+        );
+      for (const repo of repoTargets.slice(0, 2)) {
+        const repoRes = await fetch(`https://api.github.com/repos/${repo}`, {
+          headers,
+          cache: "no-store",
+        });
+        if (repoRes.ok) continue;
+        const repoBody = await repoRes.text().catch(() => "");
+        const repoLower = repoBody.toLowerCase();
+        if (
+          repoRes.status === 403 &&
+          (repoLower.includes("oauth app access restrictions") ||
+            repoLower.includes("third-party") ||
+            repoLower.includes("organization has enabled"))
+        ) {
+          return {
+            status: "needs_org_approval",
+            org,
+            message: `GitHub connected as your user, but ${org} still blocks TeamCheatSheet from ${repo}. Request organization access for this app on GitHub (or ask an org owner to approve it).`,
+            actionUrl: urls.userApplicationSettingsUrl,
+            actionLabel: "Request org access on GitHub",
+            secondaryActionUrl: urls.orgPolicyUrl,
+            secondaryActionLabel: "Org owner: open OAuth app policy",
+          };
+        }
+      }
+    } catch {
+      // Network blip: don't block the connect UX
+    }
+  }
+
+  return {
+    status: "ok",
+    message:
+      "GitHub organization access looks ready for live repository reads.",
+  };
+}
 
 export interface GitHubRepoSummary {
   fullName: string;
@@ -148,13 +299,99 @@ export async function fetchVerifiedGitHubEmails(token?: string): Promise<{
   }
 }
 
-function normalizeGitHubTarget(raw?: string): string {
-  if (!raw) return "";
-  return raw
-    .trim()
-    .replace(/^https?:\/\/github\.com\//i, "")
-    .replace(/^@/, "")
-    .replace(/\/+$/, "");
+function classifyGitHubAccessFailure(
+  status: number,
+  bodyText: string,
+  repo: string,
+  hasToken: boolean,
+): string {
+  const lower = bodyText.toLowerCase();
+  if (
+    status === 403 &&
+    (lower.includes("oauth app access restrictions") ||
+      lower.includes("third-party") ||
+      lower.includes("organization has enabled"))
+  ) {
+    const org = repo.split("/")[0] || "the organization";
+    return `GitHub blocked live read of ${repo}: the ${org} organization restricts third-party OAuth apps. An org owner must approve the TeamCheatSheet GitHub App under Organization Settings → Third-party access (or reconnect with a PAT authorized for that org).`;
+  }
+  if (
+    status === 403 &&
+    (lower.includes("saml") ||
+      lower.includes("sso") ||
+      lower.includes("single sign-on"))
+  ) {
+    return `GitHub blocked live read of ${repo}: authorize SSO/SAML for this token against the organization, then retry.`;
+  }
+  if (status === 404 || status === 403 || status === 401) {
+    return hasToken
+      ? `Connected GitHub account cannot read ${repo} (HTTP ${status}).`
+      : `Private repository (${repo}). Connect a work GitHub account with Read access to inspect live code.`;
+  }
+  return `GitHub returned status ${status} for ${repo}.`;
+}
+
+async function summarizeRepoTree(
+  repo: string,
+  defaultBranch: string,
+  headers: Record<string, string>,
+): Promise<{
+  fileCount: number;
+  solFiles: string[];
+  topPaths: string[];
+  snippet: string;
+}> {
+  const empty = {
+    fileCount: 0,
+    solFiles: [] as string[],
+    topPaths: [] as string[],
+    snippet: "",
+  };
+  try {
+    const treeRes = await fetch(
+      `https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
+      { headers, cache: "no-store" },
+    );
+    if (!treeRes.ok) return empty;
+    const treeJson = (await treeRes.json()) as {
+      tree?: Array<{ path?: string; type?: string }>;
+      truncated?: boolean;
+    };
+    const blobs = (treeJson.tree || []).filter(
+      (t) => t.type === "blob" && typeof t.path === "string",
+    );
+    const paths = blobs.map((t) => String(t.path));
+    const solFiles = paths.filter((p) => /\.sol$/i.test(p));
+    const topPaths = Array.from(
+      new Set(
+        paths
+          .map((p) => p.split("/")[0])
+          .filter(Boolean)
+          .slice(0, 20),
+      ),
+    );
+    const contractLike = paths.filter((p) =>
+      /(token|authority|contract)/i.test(p),
+    );
+    const snippetParts = [
+      `Tracked files: ${paths.length}${treeJson.truncated ? "+ (truncated)" : ""}`,
+      solFiles.length
+        ? `Solidity (.sol) files: ${solFiles.length} → ${solFiles.slice(0, 20).join(", ")}`
+        : "Solidity (.sol) files: 0",
+      contractLike.length && contractLike.length !== solFiles.length
+        ? `Paths mentioning token/authority/contract: ${contractLike.slice(0, 12).join(", ")}`
+        : "",
+      topPaths.length ? `Top-level entries: ${topPaths.join(", ")}` : "",
+    ].filter(Boolean);
+    return {
+      fileCount: paths.length,
+      solFiles,
+      topPaths,
+      snippet: snippetParts.join(" | "),
+    };
+  } catch {
+    return empty;
+  }
 }
 
 function buildDeterministicFallbackBundle(
@@ -424,7 +661,7 @@ Rules:
 }
 
 /**
- * @notice Verifies whether the signed-in recipient has Read access to each listed GitHub repo.
+ * @notice Live-reads listed GitHub repos (metadata, README, recursive file tree) with the creator token.
  */
 export async function checkRecipientRepoPermissions(options: {
   repos: string[];
@@ -438,9 +675,12 @@ export async function checkRecipientRepoPermissions(options: {
     description?: string;
     readmeSnippet?: string;
     htmlUrl?: string;
+    solFileCount?: number;
+    fileCount?: number;
   }>
 > {
   const headers = ghHeaders(options.userToken);
+  const hasToken = Boolean(options.userToken?.trim());
 
   return Promise.all(
     options.repos.slice(0, 5).map(async (rawRepo) => {
@@ -449,7 +689,8 @@ export async function checkRecipientRepoPermissions(options: {
         return {
           repo,
           accessible: false,
-          reason: "Repository reference format should be owner/repo.",
+          reason:
+            "Repository reference format should be owner/repo (org-only names must be expanded via bookmarks first).",
         };
       }
 
@@ -459,21 +700,17 @@ export async function checkRecipientRepoPermissions(options: {
           cache: "no-store",
         });
 
-        if (res.status === 404 || res.status === 403 || res.status === 401) {
-          return {
-            repo,
-            accessible: false,
-            reason: options.userToken
-              ? `Your connected GitHub account does not have Read access to ${repo}.`
-              : `Private repository (${repo}). Connect your work GitHub account or request Read access to inspect live code.`,
-          };
-        }
-
         if (!res.ok) {
+          const bodyText = await res.text().catch(() => "");
           return {
             repo,
             accessible: false,
-            reason: `GitHub returned status ${res.status} for ${repo}.`,
+            reason: classifyGitHubAccessFailure(
+              res.status,
+              bodyText,
+              repo,
+              hasToken,
+            ),
           };
         }
 
@@ -481,21 +718,33 @@ export async function checkRecipientRepoPermissions(options: {
           private?: boolean;
           description?: string;
           html_url?: string;
+          default_branch?: string;
+          full_name?: string;
         };
+        const canonicalRepo = String(repoData.full_name || repo);
+        const defaultBranch = String(repoData.default_branch || "HEAD");
 
         let readmeSnippet = "";
         let topLevelPaths = "";
+        let treeSummary = {
+          fileCount: 0,
+          solFiles: [] as string[],
+          topPaths: [] as string[],
+          snippet: "",
+        };
         try {
-          const [readmeRes, contentsRes] = await Promise.all([
-            fetch(`https://api.github.com/repos/${repo}/readme`, {
+          const [readmeRes, contentsRes, tree] = await Promise.all([
+            fetch(`https://api.github.com/repos/${canonicalRepo}/readme`, {
               headers,
               cache: "no-store",
             }),
-            fetch(`https://api.github.com/repos/${repo}/contents`, {
+            fetch(`https://api.github.com/repos/${canonicalRepo}/contents`, {
               headers,
               cache: "no-store",
             }),
+            summarizeRepoTree(canonicalRepo, defaultBranch, headers),
           ]);
+          treeSummary = tree;
           if (readmeRes.ok) {
             const rJson = (await readmeRes.json()) as { content?: string };
             if (rJson.content) {
@@ -517,24 +766,29 @@ export async function checkRecipientRepoPermissions(options: {
             }
           }
         } catch {
-          // Optional README & contents
+          // Optional README, contents, and tree
         }
 
         const combinedSnippet = [
-          topLevelPaths ? `Top-level files/folders: ${topLevelPaths}` : "",
+          treeSummary.snippet,
+          !treeSummary.snippet && topLevelPaths
+            ? `Top-level files/folders: ${topLevelPaths}`
+            : "",
           readmeSnippet ? `README: ${readmeSnippet}` : "",
         ]
           .filter(Boolean)
           .join(" | ");
 
         return {
-          repo,
+          repo: canonicalRepo,
           accessible: true,
           visibility: repoData.private ? "private" : "public",
-          reason: "Verified Read access.",
+          reason: "Verified Read access with live repository inventory.",
           description: repoData.description || undefined,
           readmeSnippet: combinedSnippet || undefined,
-          htmlUrl: repoData.html_url || `https://github.com/${repo}`,
+          htmlUrl: repoData.html_url || `https://github.com/${canonicalRepo}`,
+          solFileCount: treeSummary.solFiles.length,
+          fileCount: treeSummary.fileCount,
         };
       } catch {
         return {
