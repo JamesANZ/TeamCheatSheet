@@ -617,7 +617,24 @@ function OnboardingContent() {
     e.target.value = "";
   };
 
-  const saveProfileToServer = async () => {
+  const collectEffectiveContextDocs = (): ReferenceDoc[] => {
+    if (!noteContent.trim()) return contextDocs;
+    const pendingDoc: ReferenceDoc = {
+      id: `doc-${Date.now()}`,
+      title: noteTitle.trim() || `${resolvedDepartment} Context Notes`,
+      content: noteContent.trim(),
+      docType: "notes",
+      addedAt: new Date().toISOString(),
+    };
+    const next = [...contextDocs, pendingDoc];
+    setContextDocs(next);
+    setNoteTitle("");
+    setNoteContent("");
+    return next;
+  };
+
+  const saveProfileToServer = async (docsOverride?: ReferenceDoc[]) => {
+    const docsToSave = docsOverride ?? collectEffectiveContextDocs();
     const res = await fetch("/api/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -629,7 +646,7 @@ function OnboardingContent() {
         whatIOwn: whatIOwn.trim(),
         askMeAbout,
         preferredTools,
-        personalContextDocs: contextDocs,
+        personalContextDocs: docsToSave,
         personalSkills,
         personalSystemPrompts,
         onboardingCompleted: true,
@@ -640,6 +657,7 @@ function OnboardingContent() {
       const err = await res.json();
       throw new Error(err.error || "Could not save profile.");
     }
+    return docsToSave;
   };
 
   const handleFinishAndSkipCard = async () => {
@@ -659,7 +677,7 @@ function OnboardingContent() {
   const handleGenerateFirstCard = async () => {
     dispatchBoot({ type: "start", task: "generating" });
     try {
-      await saveProfileToServer();
+      const docsForCard = await saveProfileToServer();
 
       const synthesizedTranscript = [
         `Creator: ${userName} (${jobTitle || resolvedDepartment}, ${resolvedDepartment})`,
@@ -685,7 +703,7 @@ function OnboardingContent() {
         body: JSON.stringify({
           department: resolvedDepartment,
           transcript: synthesizedTranscript,
-          referenceDocs: contextDocs,
+          referenceDocs: docsForCard,
           preselectedConnectors: preferredTools.map((t) => ({
             toolKey: t.toolKey,
             name: t.name,

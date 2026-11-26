@@ -23,11 +23,16 @@ declare global {
 const RECHECK_COOLDOWN_MS = 20_000;
 
 /**
- * @notice Resolves the configured Neo4j target database name.
- * @return Database name from `NEO4J_DATABASE` or `"neo4j"`.
+ * @notice Resolves the configured Neo4j target database name, or `undefined` to use Aura's home database.
  */
-export function getNeo4jDatabaseName(): string {
-  return process.env.NEO4J_DATABASE || "neo4j";
+export function getNeo4jDatabaseName(): string | undefined {
+  if (process.env.NEO4J_DATABASE?.trim()) {
+    return process.env.NEO4J_DATABASE.trim();
+  }
+  if (process.env.AURA_INSTANCEID?.trim()) {
+    return process.env.AURA_INSTANCEID.trim();
+  }
+  return undefined;
 }
 
 /**
@@ -77,14 +82,15 @@ export async function checkNeo4jHealth(force = false): Promise<{
   lastError?: string;
 }> {
   const uri = process.env.NEO4J_URI || null;
-  const database = getNeo4jDatabaseName();
+  const dbName = getNeo4jDatabaseName();
+  const databaseLabel = dbName || "default";
   const driver = getNeo4jDriver();
 
   if (!driver || !uri) {
     return {
       online: false,
       uri,
-      database,
+      database: databaseLabel,
       lastError: "NEO4J_URI or credentials not configured",
     };
   }
@@ -95,14 +101,14 @@ export async function checkNeo4jHealth(force = false): Promise<{
     return {
       online: cached.online,
       uri,
-      database,
+      database: databaseLabel,
       lastError: cached.lastError,
     };
   }
 
   let session: Session | null = null;
   try {
-    session = driver.session({ database });
+    session = driver.session(dbName ? { database: dbName } : undefined);
     await session.run("RETURN 1 AS ok");
     const schemaInitialized = cached?.schemaInitialized ?? false;
     global.__teamCheatSheetNeo4jStatus = {
@@ -114,7 +120,7 @@ export async function checkNeo4jHealth(force = false): Promise<{
       await ensureNeo4jSchema(session);
       global.__teamCheatSheetNeo4jStatus.schemaInitialized = true;
     }
-    return { online: true, uri, database };
+    return { online: true, uri, database: databaseLabel };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     global.__teamCheatSheetNeo4jStatus = {
@@ -123,7 +129,7 @@ export async function checkNeo4jHealth(force = false): Promise<{
       schemaInitialized: false,
       lastError: message,
     };
-    return { online: false, uri, database, lastError: message };
+    return { online: false, uri, database: databaseLabel, lastError: message };
   } finally {
     if (session) {
       await session.close().catch(() => {});
@@ -141,8 +147,10 @@ export async function ensureNeo4jSchema(
   const driver = getNeo4jDriver();
   if (!driver) return;
 
+  const dbName = getNeo4jDatabaseName();
   const session =
-    existingSession ?? driver.session({ database: getNeo4jDatabaseName() });
+    existingSession ??
+    driver.session(dbName ? { database: dbName } : undefined);
   try {
     const statements = [
       "CREATE CONSTRAINT user_id_unique IF NOT EXISTS FOR (u:User) REQUIRE u.id IS UNIQUE",
@@ -184,7 +192,8 @@ export async function withNeo4jSession<T>(
   const driver = getNeo4jDriver();
   if (!driver) return null;
 
-  const session = driver.session({ database: getNeo4jDatabaseName() });
+  const dbName = getNeo4jDatabaseName();
+  const session = driver.session(dbName ? { database: dbName } : undefined);
   try {
     return await fn(session);
   } catch (err) {

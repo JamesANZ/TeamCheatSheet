@@ -544,7 +544,7 @@ export function ConnectionDrawer({
 
   const mcpUrl =
     typeof window !== "undefined" && personalMcpToken
-      ? `${window.location.origin}/api/mcp?token=${personalMcpToken}`
+      ? `${window.location.origin}/mcp?token=${personalMcpToken}`
       : "";
 
   return (

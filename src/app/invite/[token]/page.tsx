@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getDepartmentBadgeClasses } from "@/lib/catalog/templates-and-tools";
+import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import { acceptableResourceReducer } from "@/lib/state/machines";
 import {
   CardSkill,
@@ -175,9 +176,11 @@ export default function ZeroSetupInvitePage({
   const acceptError = inviteView.accept === "error" ? inviteView.message : null;
 
   const isAccepted = invitation.status === "accepted";
+  const cleanMcpUrl =
+    typeof window !== "undefined" ? `${window.location.origin}/mcp` : "";
   const mcpUrl =
     typeof window !== "undefined" && personalMcpToken
-      ? `${window.location.origin}/api/mcp?token=${personalMcpToken}`
+      ? `${window.location.origin}/mcp?token=${personalMcpToken}`
       : "";
 
   const callbackTarget = `/invite/${token}`;
@@ -356,36 +359,13 @@ export default function ZeroSetupInvitePage({
               </div>
 
               {mcpUrl && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle px-4 py-3 text-xs">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 font-semibold text-ink">
-                      <Plug className="h-3.5 w-3.5 text-brand-600" />
-                      Use inside Claude or ChatGPT (Optional 1-Link Sync)
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      Paste this single MCP URL into Claude or ChatGPT to query{" "}
-                      {cardPreview.ownerName}&apos;s connected tools and skills
-                      from your own chat.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyText("mcp", mcpUrl)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full ring-1 ring-black/[0.12] bg-surface px-3 py-1.5 font-medium text-ink hover:bg-surface-subtle"
-                  >
-                    {copiedKey === "mcp" ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-sage-600" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        Copy MCP Link
-                      </>
-                    )}
-                  </button>
-                </div>
+                <McpQuickConnect
+                  cleanMcpUrl={cleanMcpUrl}
+                  mcpEndpointUrl={mcpUrl}
+                  portableInstructionsPack={`# ${cardPreview.title}\nDepartment: ${cardPreview.department}\nMaintainer: ${cardPreview.ownerName} (${cardPreview.ownerEmail})\n\n${cardPreview.summary}\n`}
+                  downloadFileName={`${cardPreview.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`}
+                  compact
+                />
               )}
             </div>
           )}

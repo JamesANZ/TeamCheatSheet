@@ -31,11 +31,15 @@ import {
   Plus,
 } from "lucide-react";
 import { CapabilityCard } from "@/lib/types";
+import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import { remoteDataReducer } from "@/lib/state/machines";
 import { FormattedText } from "@/components/ui/formatted-text";
 
 interface McpSyncBundle {
+  cleanMcpUrl?: string;
   mcpEndpointUrl: string;
+  cursorDeepLinkUrl?: string;
+  claudeCodeCommand?: string;
   claudeDesktopConfigJson: string;
   activeCardsCount: number;
   recommendedConnectors: Array<{
@@ -431,9 +435,23 @@ function AskWorkspaceContent() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  <McpQuickConnect
+                    cleanMcpUrl={
+                      mcpBundle.cleanMcpUrl ||
+                      mcpBundle.mcpEndpointUrl.split("?")[0]
+                    }
+                    mcpEndpointUrl={mcpBundle.mcpEndpointUrl}
+                    cursorDeepLinkUrl={mcpBundle.cursorDeepLinkUrl}
+                    claudeCodeCommand={mcpBundle.claudeCodeCommand}
+                    portableInstructionsPack={
+                      mcpBundle.portableInstructionsPack
+                    }
+                  />
+
                   <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle p-4">
                     <div className="text-xs font-semibold text-ink">
-                      1. Recommended Tool Connectors
+                      Included Card Sources ({mcpBundle.activeCardsCount} active
+                      card{mcpBundle.activeCardsCount === 1 ? "" : "s"})
                     </div>
                     <div className="mt-2.5 space-y-2">
                       {mcpBundle.recommendedConnectors.length === 0 ? (
@@ -463,66 +481,6 @@ function AskWorkspaceContent() {
                           </div>
                         ))
                       )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-4">
-                    <div className="text-xs font-semibold text-ink">
-                      2. Live Remote MCP URL (Claude &amp; ChatGPT Connectors)
-                    </div>
-                    <p className="mt-1 text-xs text-ink-secondary">
-                      Add this personal URL in Custom MCP Connectors to expose
-                      all {mcpBundle.activeCardsCount} authorized cards live:
-                    </p>
-                    <div className="mt-2.5 flex gap-2">
-                      <input
-                        readOnly
-                        value={mcpBundle.mcpEndpointUrl}
-                        className="flex-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 font-mono text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText("url", mcpBundle.mcpEndpointUrl)
-                        }
-                        className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
-                      >
-                        {copiedKey === "url" ? (
-                          <Check className="h-3.5 w-3.5" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        {copiedKey === "url" ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl ring-1 ring-black/[0.06] p-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-semibold text-ink">
-                          3. Copy Setup Pack (Projects, Custom GPTs &amp;
-                          Copilot)
-                        </div>
-                        <p className="text-xs text-ink-muted">
-                          Portable instructions containing your card context and
-                          rules.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText("pack", mcpBundle.portableInstructionsPack)
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
-                      >
-                        {copiedKey === "pack" ? (
-                          <Check className="h-3.5 w-3.5 text-brand-600" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        {copiedKey === "pack" ? "Copied" : "Copy Pack"}
-                      </button>
                     </div>
                   </div>
                 </div>

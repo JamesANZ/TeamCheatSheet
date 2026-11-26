@@ -8,7 +8,10 @@ import neo4j from "neo4j-driver";
 const uri = process.env.NEO4J_URI;
 const username = process.env.NEO4J_USERNAME;
 const password = process.env.NEO4J_PASSWORD;
-const database = process.env.NEO4J_DATABASE || "neo4j";
+const database =
+  process.env.NEO4J_DATABASE?.trim() ||
+  process.env.AURA_INSTANCEID?.trim() ||
+  undefined;
 
 if (!uri || !username || !password) {
   console.error("Missing NEO4J_URI, NEO4J_USERNAME, or NEO4J_PASSWORD in .env");
@@ -32,19 +35,20 @@ const statements = [
   "CREATE CONSTRAINT connector_id_unique IF NOT EXISTS FOR (t:ToolConnector) REQUIRE t.id IS UNIQUE",
   "CREATE CONSTRAINT invite_id_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.id IS UNIQUE",
   "CREATE CONSTRAINT invite_token_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.token IS UNIQUE",
+  "CREATE CONSTRAINT graph_record_key_unique IF NOT EXISTS FOR (gr:GraphRecord) REQUIRE gr.recordKey IS UNIQUE",
   "CREATE VECTOR INDEX concept_embeddings IF NOT EXISTS FOR (n:Concept) ON (n.embedding) OPTIONS {indexConfig: {`vector.dimensions`: 1536, `vector.similarity_function`: 'cosine'}}",
 ];
 
 try {
-  await driver.verifyConnectivity();
-  const session = driver.session({ database });
+  const session = driver.session(database ? { database } : undefined);
   try {
+    await session.run("RETURN 1 AS ok");
     for (const cypher of statements) {
       await session.run(cypher);
       console.log("Applied:", cypher.slice(0, 72) + "...");
     }
     console.log(
-      `Neo4j Aura schema and vector index initialized on database "${database}".`,
+      `Neo4j Aura schema and vector index initialized on database "${database || "default"}".`,
     );
   } finally {
     await session.close();

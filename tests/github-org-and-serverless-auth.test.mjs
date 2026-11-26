@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -250,4 +251,193 @@ test("Serverless multi-instance auth resilience (no 401 on cold /onboarding Step
     "james@usdaplus.com",
     "Member roster should show James's work contact email",
   );
+
+  // 4. Test Clean /mcp OAuth 2.1 + PKCE + ChatGPT/Claude Search/Resources/Instructions + Cursor Deep Link
+  const unauthMcp = await fetch(`${urlB}/mcp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+  });
+  assert.equal(unauthMcp.status, 401);
+  assert.match(
+    unauthMcp.headers.get("www-authenticate") || "",
+    /oauth-protected-resource/,
+  );
+
+  const prm = await (
+    await fetch(`${urlB}/.well-known/oauth-protected-resource`)
+  ).json();
+  assert.equal(prm.resource, `${urlB}/mcp`);
+
+  const asMeta = await (
+    await fetch(`${urlB}/.well-known/oauth-authorization-server`)
+  ).json();
+  assert.equal(
+    asMeta.authorization_endpoint,
+    `${urlB}/api/mcp/oauth/authorize`,
+  );
+  assert.equal(asMeta.token_endpoint, `${urlB}/api/mcp/oauth/token`);
+
+  const dcrRes = await fetch(asMeta.registration_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "ChatGPT Connector",
+      redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+    }),
+  });
+  assert.equal(dcrRes.status, 201);
+  const { client_id } = await dcrRes.json();
+  assert.ok(client_id);
+
+  // PKCE S256 challenge + authorize redirect using James's session cookie
+  const codeVerifier = crypto.randomBytes(32).toString("base64url");
+  const codeChallenge = crypto
+    .createHash("sha256")
+    .update(codeVerifier)
+    .digest("base64url");
+  const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
+
+  const authzUrl = new URL(asMeta.authorization_endpoint);
+  authzUrl.searchParams.set("response_type", "code");
+  authzUrl.searchParams.set("client_id", client_id);
+  authzUrl.searchParams.set("redirect_uri", redirectUri);
+  authzUrl.searchParams.set("code_challenge", codeChallenge);
+  authzUrl.searchParams.set("code_challenge_method", "S256");
+  authzUrl.searchParams.set("state", "xyz123");
+
+  const authzRes = await fetch(authzUrl.toString(), {
+    headers: { Cookie: jar.header() },
+    redirect: "manual",
+  });
+  assert.equal(authzRes.status, 307);
+  const redirectedTo = new URL(authzRes.headers.get("location"));
+  assert.equal(redirectedTo.searchParams.get("state"), "xyz123");
+  const authCode = redirectedTo.searchParams.get("code");
+  assert.ok(authCode);
+
+  // Exchange PKCE code for stateless Bearer access_token on Instance A (different serverless container!)
+  const tokenExchangeRes = await fetch(`${urlA}/api/mcp/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: authCode,
+      redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
+    }),
+  });
+  assert.equal(tokenExchangeRes.status, 200);
+  const tokenBundle = await tokenExchangeRes.json();
+  assert.ok(tokenBundle.access_token.startsWith("tcs_at."));
+
+  // Publish a card on Instance B for James
+  const cardRes = await fetch(`${urlB}/api/cards`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: jar.header(),
+    },
+    body: JSON.stringify({
+      title: "Smart Contracts & Integrations",
+      orgId: aplusOrg.id,
+      department: "Engineering",
+      tagline: "Main asset smart contracts and deploy rules",
+      summary:
+        "Latest main asset smart contract lives in APlusFinance/contracts.",
+      outOfScope: "Ping James for multisig execution.",
+      concepts: [
+        {
+          name: "Main Asset Contract",
+          summary: "Lives in contracts/src/MainAssetVault.sol",
+          details: "Deployed via deterministic factory.",
+          relatedConceptNames: [],
+        },
+      ],
+      rules: [
+        {
+          title: "Latest Version Branch",
+          instruction: "Check main branch in APlusFinance/contracts.",
+          conceptNames: ["Main Asset Contract"],
+        },
+      ],
+      exampleQuestions: [
+        {
+          question: "Where is the main asset smart contract?",
+          whyItMatters: "Audit & integration reference",
+          investigationHint: "Check APlusFinance/contracts",
+          conceptNames: ["Main Asset Contract"],
+        },
+      ],
+      toolConnectors: [],
+    }),
+  });
+  assert.equal(cardRes.status, 201);
+
+  // Call clean /mcp with OAuth Bearer token: initialize + notifications/initialized + search + resources/list
+  const initMcpRes = await fetch(`${urlB}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${tokenBundle.access_token}`,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+  });
+  assert.equal(initMcpRes.status, 200);
+  const initMcpJson = await initMcpRes.json();
+  assert.match(initMcpJson.result.instructions, /TeamCheatSheet/);
+  assert.match(
+    initMcpJson.result.instructions,
+    /Smart Contracts & Integrations/,
+  );
+
+  const notifRes = await fetch(`${urlB}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${tokenBundle.access_token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      method: "notifications/initialized",
+    }),
+  });
+  assert.equal(notifRes.status, 202);
+
+  const searchMcpRes = await fetch(`${urlB}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${tokenBundle.access_token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "search",
+        arguments: { query: "Find team cheat sheet skill cards" },
+      },
+    }),
+  });
+  assert.equal(searchMcpRes.status, 200);
+  const searchPayload = JSON.parse(
+    (await searchMcpRes.json()).result.content[0].text,
+  );
+  assert.equal(searchPayload.results.length, 1);
+  assert.match(
+    searchPayload.results[0].title,
+    /Smart Contracts & Integrations/,
+  );
+
+  // Verify GET /api/mcp setup bundle includes cleanMcpUrl, cursorDeepLinkUrl, and claudeCodeCommand
+  const setupBundle = await (
+    await fetch(`${urlB}/api/mcp`, { headers: { Cookie: jar.header() } })
+  ).json();
+  assert.equal(setupBundle.cleanMcpUrl, `${urlB}/mcp`);
+  assert.match(
+    setupBundle.cursorDeepLinkUrl,
+    /^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install/,
+  );
+  assert.match(setupBundle.claudeCodeCommand, /^claude mcp add/);
 });

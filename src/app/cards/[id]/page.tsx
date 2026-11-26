@@ -27,6 +27,7 @@ import {
   Plus,
 } from "lucide-react";
 import { ConnectionDrawer } from "@/components/connectors/connection-drawer";
+import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
   TOOL_CONNECTOR_CATALOG,
   WORK_AI_PLATFORMS,
@@ -91,7 +92,10 @@ function CardDetailContent({ id }: { id: string }) {
   const [selectedPlatform, setSelectedPlatform] =
     useState<WorkAIPlatform>("claude_enterprise");
   const [mcpData, setMcpData] = useState<{
+    cleanMcpUrl?: string;
     mcpEndpointUrl: string;
+    cursorDeepLinkUrl?: string;
+    claudeCodeCommand?: string;
     portableInstructionsPack: string;
   } | null>(null);
 
@@ -469,42 +473,19 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
 
               {mcpData && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-xs">
-                  <div className="text-ink-secondary">
-                    <strong className="font-semibold text-ink">
-                      Zero setup in Claude, ChatGPT, or Cursor:
-                    </strong>{" "}
-                    one MCP URL gives their AI every source, skill, and prompt
-                    on this card.
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => copyValue("mcp", mcpData.mcpEndpointUrl)}
-                      className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700"
-                    >
-                      {copiedId === "mcp" ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedId === "mcp" ? "Copied MCP URL" : "Copy MCP URL"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyValue("pack", mcpData.portableInstructionsPack)
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-subtle"
-                    >
-                      {copiedId === "pack" ? (
-                        <Check className="h-3.5 w-3.5 text-brand-600" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedId === "pack" ? "Copied Pack" : "Copy Full Pack"}
-                    </button>
-                  </div>
+                <div className="mt-4">
+                  <McpQuickConnect
+                    cleanMcpUrl={
+                      mcpData.cleanMcpUrl ||
+                      mcpData.mcpEndpointUrl.split("?")[0]
+                    }
+                    mcpEndpointUrl={mcpData.mcpEndpointUrl}
+                    cursorDeepLinkUrl={mcpData.cursorDeepLinkUrl}
+                    claudeCodeCommand={mcpData.claudeCodeCommand}
+                    portableInstructionsPack={mcpData.portableInstructionsPack}
+                    downloadFileName={`${card.slug || "skill-card"}.md`}
+                    compact
+                  />
                 </div>
               )}
             </div>
