@@ -322,6 +322,18 @@ export interface ExampleQuestion {
 /**
  * @notice Complete AI Capability Card packaging team context, rules, and tool connectors.
  */
+/**
+ * @notice Teammate who connected a relevant source and added context to a shared card.
+ */
+export interface CardContributor {
+  userId: string;
+  name: string;
+  email: string;
+  department: string;
+  toolKey?: ToolKey;
+  addedAt: string;
+}
+
 export interface CapabilityCard {
   id: string;
   slug: string;
@@ -337,6 +349,7 @@ export interface CapabilityCard {
   ownerName: string;
   ownerEmail: string;
   ownerRole: string;
+  contributors?: CardContributor[];
   visibility: "private" | "org_stub_requestable";
   status: "draft" | "published";
   version: number;

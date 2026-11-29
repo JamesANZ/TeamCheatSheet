@@ -30,7 +30,7 @@ import {
   ConnectionDrawer,
   ConnectionsBar,
 } from "@/components/connectors/connection-drawer";
-import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
+import { ContextualConnectorAsks } from "@/components/connectors/contextual-connector-asks";
 import { onboardingWorkReducer } from "@/lib/state/machines";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
@@ -1524,13 +1524,38 @@ function OnboardingContent() {
 
       {step === 3 && (
         <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <ContextualConnectorAsks
+            department={resolvedDepartment}
+            jobTitle={jobTitle}
+            whatYouDo={whatIOwn}
+            connections={connectionsStatus}
+            preferredTools={preferredTools}
+            returnToPath="/onboarding?step=3&ghAutoRetrieve=1"
+            githubAutoRetrieve={ghAutoRetrieve}
+            githubReviewOrgAccess={ghReviewOrgAccess}
+            onPreferredToolsChange={setPreferredTools}
+            onOpenProvider={setOpenDrawerProvider}
+            onCaptureContext={(doc) => {
+              setContextDocs((prev) => [
+                {
+                  id: `doc-${Date.now()}`,
+                  title: doc.title,
+                  content: doc.content,
+                  docType: doc.docType,
+                  addedAt: new Date().toISOString(),
+                },
+                ...prev.filter((d) => d.title !== doc.title),
+              ]);
+            }}
+          />
+
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Which tools &amp; AI skills do you use?
+              Anything else you want on the card?
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Connect Claude, ChatGPT, or workplace tools once so teammates who
-              receive your card get immediate access.
+              The list above is based on your signup. Add another workplace
+              tool only if teammates should check it too.
             </p>
           </div>
 
@@ -1634,48 +1659,10 @@ function OnboardingContent() {
                       </button>
                     </div>
                     {tool.toolKey === "github" ? (
-                      <GitHubAutoRetriever
-                        returnToPath="/onboarding?step=3"
-                        selectedRepos={tool.resources}
-                        whatLivesHere={tool.notes}
-                        domainContext={`${resolvedDepartment} | ${jobTitle} | ${whatIOwn}`}
-                        autoRunOnMount={ghAutoRetrieve}
-                        reviewOrgAccessOnMount={ghReviewOrgAccess}
-                        onUpdateTool={(nextRepos, nextNotes) => {
-                          setPreferredTools((prev) =>
-                            prev.map((item, i) =>
-                              i === idx
-                                ? {
-                                    ...item,
-                                    resources: nextRepos,
-                                    notes: nextNotes,
-                                  }
-                                : item,
-                            ),
-                          );
-                        }}
-                        onAutoPopulateProfileSections={(bundle) => {
-                          setWhatIOwn((prev) =>
-                            prev.trim() ? prev : bundle.roleOwnershipSummary,
-                          );
-                          setContextDocs((prev) => {
-                            const filtered = prev.filter(
-                              (d) =>
-                                !d.title.startsWith("GitHub Repository Map"),
-                            );
-                            return [
-                              {
-                                id: `doc-gh-${Date.now()}`,
-                                title: bundle.contextNoteTitle,
-                                content: bundle.contextNoteMarkdown,
-                                docType: "repo_summary",
-                                addedAt: new Date().toISOString(),
-                              },
-                              ...filtered,
-                            ];
-                          });
-                        }}
-                      />
+                      <p className="text-[11px] text-slate-500">
+                        GitHub permissions, org repos, and follow-up questions
+                        are in the connect step above.
+                      </p>
                     ) : (
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         <div>

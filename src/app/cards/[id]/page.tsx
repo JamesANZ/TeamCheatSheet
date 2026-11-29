@@ -27,6 +27,7 @@ import {
   Plus,
 } from "lucide-react";
 import { ConnectionDrawer } from "@/components/connectors/connection-drawer";
+import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
   TOOL_CONNECTOR_CATALOG,
@@ -52,6 +53,7 @@ interface CardBundleResponse {
     { creatorConnected: boolean; accountLabel: string | null }
   >;
   isOwner: boolean;
+  canContribute: boolean;
   myInvitation: CardInvitation | null;
   invitations: CardInvitation[];
   versions: CardVersion[];
@@ -261,7 +263,8 @@ function CardDetailContent({ id }: { id: string }) {
     );
   }
 
-  const { card, isOwner, invitations, versions, suggestions } = bundle;
+  const { card, isOwner, canContribute, invitations, versions, suggestions } =
+    bundle;
   const pendingSuggestions = suggestions.filter((s) => s.status === "pending");
   const bookmarks = card.bookmarks || [];
 
@@ -739,9 +742,30 @@ function CardDetailContent({ id }: { id: string }) {
                     </p>
                   </div>
                 ))}
+
+                {(card.referenceDocs || []).map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="rounded-xl ring-1 ring-black/[0.06] p-3.5 text-xs"
+                  >
+                    <div className="font-semibold text-ink">{doc.title}</div>
+                    <p className="mt-1 leading-relaxed whitespace-pre-wrap text-ink-secondary">
+                      {doc.content}
+                    </p>
+                  </div>
+                ))}
               </div>
             </section>
           </div>
+
+          {canContribute && (
+            <CardContributorPanel
+              card={card}
+              isOwner={isOwner}
+              onAdded={loadCard}
+              onOpenProvider={setOpenDrawerProvider}
+            />
+          )}
 
           {/* Starter Questions */}
           {card.exampleQuestions.length > 0 && (
@@ -938,12 +962,26 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       )}
 
-      {isOwner && (
+      {(isOwner || canContribute) && (
         <ConnectionDrawer
           openProvider={openDrawerProvider}
           onClose={() => setOpenDrawerProvider(null)}
           returnToPath={`/cards/${card.id}`}
           onImportAIItems={async ({ skills, systemPrompts, notes }) => {
+            if (!isOwner) {
+              for (const note of notes) {
+                await fetch(`/api/cards/${card.id}/contribute`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    title: note.title,
+                    content: note.content,
+                  }),
+                });
+              }
+              await loadCard();
+              return;
+            }
             const nextSkills = [
               ...(card.skills || []),
               ...skills.map((s, idx) => ({
@@ -982,11 +1020,9 @@ function CardDetailContent({ id }: { id: string }) {
             });
             await loadCard();
           }}
-          onSelectScopedResources={async ({
-            toolKey,
-            providerName,
-            resources,
-          }) => {
+          onSelectScopedResources={
+            isOwner
+              ? async ({ toolKey, providerName, resources }) => {
             const existingIdx = card.toolConnectors.findIndex(
               (c) => c.toolKey === toolKey,
             );
@@ -1016,7 +1052,9 @@ function CardDetailContent({ id }: { id: string }) {
               }),
             });
             await loadCard();
-          }}
+          }
+              : undefined
+          }
         />
       )}
     </div>

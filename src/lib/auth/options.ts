@@ -119,6 +119,7 @@ export const authOptions: NextAuthOptions = {
 
       let signupDepartment: string | undefined;
       let signupRole: string | undefined;
+      let signupWhatYouDo: string | undefined;
       try {
         const cookieStore = await cookies();
         const rawPref = cookieStore.get("tcs_signup_pref")?.value;
@@ -126,6 +127,7 @@ export const authOptions: NextAuthOptions = {
           const parsed = JSON.parse(decodeURIComponent(rawPref)) as {
             department?: string;
             jobTitle?: string;
+            whatYouDo?: string;
           };
           if (parsed.department?.trim()) {
             signupDepartment = parsed.department.trim();
@@ -134,6 +136,9 @@ export const authOptions: NextAuthOptions = {
             signupRole = parsed.jobTitle.trim();
           } else if (signupDepartment) {
             signupRole = signupDepartment;
+          }
+          if (parsed.whatYouDo?.trim()) {
+            signupWhatYouDo = parsed.whatYouDo.trim();
           }
         }
       } catch {
@@ -178,6 +183,7 @@ export const authOptions: NextAuthOptions = {
         image: user.image || undefined,
         department: !existing ? signupDepartment : undefined,
         role: !existing ? signupRole : undefined,
+        whatIOwn: !existing ? signupWhatYouDo : undefined,
         githubToken:
           account?.provider === "github" ? account.access_token : undefined,
         githubUsername: ghUsername,

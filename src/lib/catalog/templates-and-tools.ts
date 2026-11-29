@@ -2,7 +2,7 @@
  * @title Tool Connector Catalog, Sign-Up Role Presets & Department Templates
  * @notice Defines setup guides across workplace tools, sign-up role choices, and starter card templates.
  */
-import {
+import type {
   Department,
   PresetRoleCategory,
   ToolCatalogItem,

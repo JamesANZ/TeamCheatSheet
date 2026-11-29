@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getCurrentWorkUser } from "@/lib/auth/session";
+import { GITHUB_OAUTH_SCOPE_ALLOWLIST } from "@/lib/catalog/role-connectors";
 
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
@@ -49,7 +50,15 @@ export async function GET(req: Request) {
   ghAuthUrl.searchParams.set("redirect_uri", callbackUrl);
   // repo + read:org are required for private org repos. GitHub still shows a separate
   // "Organization access" section on the consent screen; users must grant/request each org.
-  ghAuthUrl.searchParams.set("scope", "read:user read:org repo user:email");
+  const requestedScopes = (url.searchParams.get("scopes") || "")
+    .split(/[\s,]+/)
+    .map((scope) => scope.trim())
+    .filter((scope) => GITHUB_OAUTH_SCOPE_ALLOWLIST.has(scope));
+  const scopeList =
+    requestedScopes.length > 0
+      ? Array.from(new Set(requestedScopes))
+      : ["read:user", "read:org", "repo", "user:email"];
+  ghAuthUrl.searchParams.set("scope", scopeList.join(" "));
   ghAuthUrl.searchParams.set("state", statePayload);
 
   const res = NextResponse.redirect(ghAuthUrl.toString());

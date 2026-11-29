@@ -17,6 +17,7 @@ export async function POST(req: Request) {
       department?: string;
       customRole?: string;
       jobTitle?: string;
+      whatYouDo?: string;
     };
 
     const name = body.name?.trim() || "";
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
       name,
       department: resolvedDepartment,
       role: body.jobTitle?.trim() || resolvedDepartment,
+      whatIOwn: body.whatYouDo?.trim() || "",
     });
 
     return NextResponse.json(

@@ -11,6 +11,7 @@ import {
   CapabilityCard,
   CardBookmark,
   CardConcept,
+  CardContributor,
   CardInvitation,
   CardRule,
   CardSkill,
@@ -38,6 +39,7 @@ import {
   WorkUser,
 } from "@/lib/types";
 import { checkNeo4jHealth, withNeo4jSession } from "@/lib/neo4j/driver";
+import { peerMayUseCard } from "@/lib/catalog/role-connectors";
 import { listUserGitHubOrgs } from "@/lib/connectors/github";
 import { cosineSim, embedText, embedTexts } from "@/lib/ai/models";
 import {
@@ -1084,6 +1086,7 @@ export async function registerWorkUser(input: {
   name: string;
   role?: string;
   department: Department;
+  whatIOwn?: string;
 }): Promise<WorkUser> {
   await ensureGraphHydrated();
   const state = loadGraphState();
@@ -1115,6 +1118,9 @@ export async function registerWorkUser(input: {
     existing.role = jobTitle;
     existing.department = departmentLabel;
     existing.passwordHash = passwordHash;
+    if (input.whatIOwn?.trim() && !existing.whatIOwn) {
+      existing.whatIOwn = input.whatIOwn.trim();
+    }
     if (!existing.personalMcpToken) {
       existing.personalMcpToken = `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`;
     }
@@ -1129,7 +1135,7 @@ export async function registerWorkUser(input: {
         normalizedEmail.split("@")[0].replace(/[._-]/g, " "),
       role: jobTitle,
       department: departmentLabel,
-      whatIOwn: "",
+      whatIOwn: input.whatIOwn?.trim() || "",
       askMeAbout: [],
       preferredTools: [],
       personalContextDocs: [],
@@ -1163,6 +1169,7 @@ export async function upsertWorkUser(input: {
   name?: string;
   role?: string;
   department?: Department;
+  whatIOwn?: string;
   image?: string;
   onboardingCompleted?: boolean;
   activeOrgId?: string;
@@ -1240,7 +1247,7 @@ export async function upsertWorkUser(input: {
         normalizedEmail.split("@")[0].replace(/[._-]/g, " "),
       role: input.role?.trim() || "Team Member",
       department: input.department?.trim() || "Operations",
-      whatIOwn: "",
+      whatIOwn: input.whatIOwn?.trim() || "",
       askMeAbout: [],
       preferredTools: [],
       personalContextDocs: [],
@@ -1264,6 +1271,9 @@ export async function upsertWorkUser(input: {
     }
     if (input.role?.trim()) user.role = input.role.trim();
     if (input.department?.trim()) user.department = input.department.trim();
+    if (input.whatIOwn?.trim() && !user.whatIOwn?.trim()) {
+      user.whatIOwn = input.whatIOwn.trim();
+    }
     if (input.image) user.image = input.image;
     if (input.onboardingCompleted !== undefined) {
       user.onboardingCompleted =
@@ -2680,11 +2690,12 @@ export function getCardAccessForUser(
   card?: CapabilityCard;
   allowed: boolean;
   isOwner: boolean;
+  canContribute: boolean;
   invitation?: CardInvitation;
 } {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
-  if (!card) return { allowed: false, isOwner: false };
+  if (!card) return { allowed: false, isOwner: false, canContribute: false };
 
   const normEmail = userEmail.trim().toLowerCase();
   const isOwner =
@@ -2698,8 +2709,43 @@ export function getCardAccessForUser(
       inv.status !== "revoked",
   );
 
-  const allowed = isOwner || invitation?.status === "accepted";
-  return { card, allowed, isOwner, invitation };
+  const user =
+    (userId ? state.users.find((u) => u.id === userId) : undefined) ||
+    state.users.find((u) => u.email.toLowerCase() === normEmail);
+  const sharesOrg = Boolean(
+    user &&
+      card.orgId &&
+      (user.activeOrgId === card.orgId ||
+        state.organizations.some(
+          (org) =>
+            org.id === card.orgId &&
+            org.members.some(
+              (m) =>
+                m.userId === user.id ||
+                m.email.toLowerCase() === user.email.toLowerCase(),
+            ),
+        )),
+  );
+  const onCardTeam = Boolean(
+    user &&
+      card.teamId &&
+      state.teams.some(
+        (team) =>
+          team.id === card.teamId && team.memberUserIds.includes(user.id),
+      ),
+  );
+  const peer = Boolean(
+    user &&
+      peerMayUseCard({
+        sharesOrg,
+        onCardTeam,
+        userDepartment: user.department,
+        cardDepartment: card.department,
+      }),
+  );
+
+  const allowed = isOwner || invitation?.status === "accepted" || peer;
+  return { card, allowed, isOwner, canContribute: allowed, invitation };
 }
 
 export function getWorkspaceOverviewForUser(
@@ -3134,6 +3180,87 @@ export async function updateCapabilityCard(input: {
       toolConnectors: structuredClone(card.toolConnectors),
     },
     createdAt: card.updatedAt,
+  });
+
+  saveGraphState(state);
+  await syncCardToNeo4j(card);
+  return card;
+}
+
+/**
+ * @notice Appends a teammate's note without letting them rewrite the rest of the card.
+ */
+export async function appendContributorContext(input: {
+  cardId: string;
+  contributor: WorkUser;
+  title: string;
+  content: string;
+  toolKey?: ToolKey;
+}): Promise<CapabilityCard> {
+  const access = getCardAccessForUser(
+    input.cardId,
+    input.contributor.email,
+    input.contributor.id,
+  );
+  if (!access.card || !access.canContribute) {
+    throw new Error(
+      "Join this team’s card before adding context. Ask the owner if you are in a different function.",
+    );
+  }
+
+  const title = input.title.trim();
+  const content = input.content.trim();
+  if (!title || !content) {
+    throw new Error("Add a title and the context you want teammates to keep.");
+  }
+
+  const state = loadGraphState();
+  const card = state.cards.find((c) => c.id === access.card!.id);
+  if (!card) throw new Error("Card not found");
+
+  const now = new Date().toISOString();
+  const doc: ReferenceDoc = {
+    id: `doc-${crypto.randomUUID().slice(0, 8)}`,
+    title: `${title} — ${input.contributor.name}`,
+    content,
+    docType: "notes",
+    addedAt: now,
+  };
+  card.referenceDocs = [...(card.referenceDocs || []), doc];
+
+  const contributor: CardContributor = {
+    userId: input.contributor.id,
+    name: input.contributor.name,
+    email: input.contributor.email,
+    department: input.contributor.department,
+    toolKey: input.toolKey,
+    addedAt: now,
+  };
+  const others = (card.contributors || []).filter(
+    (c) => c.userId !== contributor.userId,
+  );
+  card.contributors = [...others, contributor];
+  card.version += 1;
+  card.updatedAt = now;
+
+  state.versions.unshift({
+    id: `ver-${crypto.randomUUID().slice(0, 8)}`,
+    cardId: card.id,
+    version: card.version,
+    changeSummary: `${input.contributor.name} added context`,
+    authorName: input.contributor.name,
+    snapshot: {
+      title: card.title,
+      summary: card.summary,
+      conceptsCount: card.concepts.length,
+      rulesCount: card.rules.length,
+      connectorsCount: card.toolConnectors.length,
+      concepts: structuredClone(card.concepts),
+      rules: structuredClone(card.rules),
+      exampleQuestions: structuredClone(card.exampleQuestions),
+      toolConnectors: structuredClone(card.toolConnectors),
+    },
+    createdAt: now,
   });
 
   saveGraphState(state);

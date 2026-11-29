@@ -63,6 +63,7 @@ function SignUpContent() {
   >("Engineering");
   const [customRole, setCustomRole] = useState("");
   const [jobTitle, setJobTitle] = useState("");
+  const [whatYouDo, setWhatYouDo] = useState("");
   const [submit, dispatchSubmit] = useReducer(submitReducer, {
     status: "idle",
   });
@@ -120,6 +121,7 @@ function SignUpContent() {
         JSON.stringify({
           department: resolvedDept,
           jobTitle: jobTitle.trim(),
+          whatYouDo: whatYouDo.trim(),
         }),
       );
       document.cookie = `tcs_signup_pref=${payload}; path=/; max-age=600; SameSite=Lax`;
@@ -157,6 +159,7 @@ function SignUpContent() {
           department: selectedRoleOption,
           customRole: customRole.trim(),
           jobTitle: jobTitle.trim(),
+          whatYouDo: whatYouDo.trim(),
         }),
       });
 
@@ -232,7 +235,8 @@ function SignUpContent() {
               Create your TeamCheatSheet account
             </h1>
             <p className="mt-1.5 text-sm text-ink-secondary">
-              One click with Google or GitHub, or email below.
+              Your function and what you work on decide which tools we ask you
+              to connect next.
             </p>
 
             {errorMsg && (
@@ -397,11 +401,33 @@ function SignUpContent() {
                     className="input mt-1.5"
                   />
                 </div>
+
+                <div className="mt-4">
+                  <label className="block text-xs font-medium text-ink">
+                    What do you work on?{" "}
+                    <span className="font-normal text-ink-muted">
+                      This chooses the connectors we ask for
+                    </span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={whatYouDo}
+                    onChange={(e) => setWhatYouDo(e.target.value)}
+                    placeholder={
+                      selectedRoleOption === "Engineering"
+                        ? "e.g. I own the bank smart contracts and the deploy repos other teams ask about."
+                        : selectedRoleOption === "Business Development"
+                          ? "e.g. Partner playbooks live in Notion and deal status is in HubSpot."
+                          : "e.g. Where the source of truth lives and what teammates ask you."
+                    }
+                    className="input mt-1.5"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/[0.05] pt-6">
                 <span className="text-xs text-ink-muted">
-                  Next: organisation and tools
+                  Next: connect the sources this role needs
                 </span>
                 <button
                   type="submit"

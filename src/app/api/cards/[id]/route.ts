@@ -73,6 +73,7 @@ export async function GET(
     card: bundle.card,
     creatorConnections: getCardCreatorConnectionsSummary(bundle.card),
     isOwner: access.isOwner,
+    canContribute: access.canContribute,
     myInvitation: access.invitation || null,
     invitations: access.isOwner ? bundle.invitations : [],
     versions: bundle.versions,
