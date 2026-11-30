@@ -6,9 +6,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   FileUp,
   KeyRound,
   Link2,
@@ -25,12 +27,14 @@ import {
   PublicConnectionStatus,
   ToolKey,
 } from "@/lib/types";
+import type { GitHubOrgAccessGate } from "@/lib/connectors/github";
 
 interface SelectableResource {
   id: string;
   label: string;
   target: string;
   hint?: string;
+  private?: boolean;
 }
 
 interface DiscoveredBundle {
@@ -275,11 +279,35 @@ export function ConnectionDrawer({
     [],
   );
   const [githubUsername, setGithubUsername] = useState<string | null>(null);
+  const [githubAccessGate, setGithubAccessGate] =
+    useState<GitHubOrgAccessGate | null>(null);
+  const [githubHasPrivateRepos, setGithubHasPrivateRepos] = useState(false);
+  const [githubOAuthAppUrl, setGithubOAuthAppUrl] = useState<string | null>(
+    null,
+  );
   const [loadingOrgRepos, setLoadingOrgRepos] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const startGithubOAuth = (orgRaw?: string) => {
+    const org = (orgRaw || githubWorkOrg)
+      .trim()
+      .replace(/^@/, "")
+      .replace(/\/.*$/, "");
+    if (!org) {
+      setErrorMsg("Enter a GitHub organization or username before connecting.");
+      return;
+    }
+    const params = new URLSearchParams({
+      returnTo: returnToPath,
+      githubOrg: org,
+      // Revoke the existing grant so GitHub shows the full consent + org access UI.
+      force: "1",
+    });
+    window.location.assign(`/api/connectors/github/oauth?${params.toString()}`);
+  };
 
   // Work tool selectable resources
   const [resources, setResources] = useState<SelectableResource[]>([]);
@@ -327,15 +355,29 @@ export function ConnectionDrawer({
         setResources([]);
         setCheckedTargets([]);
       }
+      setGithubHasPrivateRepos(Boolean(data.githubHasPrivateRepos));
+      if (data.githubAccessGate && typeof data.githubAccessGate === "object") {
+        setGithubAccessGate(data.githubAccessGate as GitHubOrgAccessGate);
+      }
+      if (data.githubOAuthAppUrls?.userApplicationSettingsUrl) {
+        setGithubOAuthAppUrl(
+          String(data.githubOAuthAppUrls.userApplicationSettingsUrl),
+        );
+      }
       if (data.githubResourcesError) {
         setErrorMsg(data.githubResourcesError);
       } else if ((data.resources || []).length === 0) {
         setErrorMsg(
-          `No repos loaded for ${org}. Approve org access on GitHub, then click Load org repos again.`,
+          `No repos loaded for ${org}. Re-authorize GitHub and grant Organization access, then Load repos again.`,
         );
       } else {
+        const privateCount = (data.resources || []).filter(
+          (r: SelectableResource) => r.private,
+        ).length;
         setSuccessMsg(
-          `Loaded ${data.resources.length} repositories from ${org}.`,
+          privateCount > 0
+            ? `Loaded ${data.resources.length} repositories from ${org} (${privateCount} private).`
+            : `Loaded ${data.resources.length} repositories from ${org}.`,
         );
       }
     } catch {
@@ -353,6 +395,9 @@ export function ConnectionDrawer({
     setGithubWorkOrg("");
     setGithubOrgSuggestions([]);
     setGithubUsername(null);
+    setGithubAccessGate(null);
+    setGithubHasPrivateRepos(false);
+    setGithubOAuthAppUrl(null);
     setDiscovered(null);
     setResources([]);
     setCheckedTargets([]);
@@ -422,6 +467,18 @@ export function ConnectionDrawer({
             setResources(data.resources);
             setCheckedTargets(
               data.resources.map((x: SelectableResource) => x.target),
+            );
+          }
+          setGithubHasPrivateRepos(Boolean(data.githubHasPrivateRepos));
+          if (
+            data.githubAccessGate &&
+            typeof data.githubAccessGate === "object"
+          ) {
+            setGithubAccessGate(data.githubAccessGate as GitHubOrgAccessGate);
+          }
+          if (data.githubOAuthAppUrls?.userApplicationSettingsUrl) {
+            setGithubOAuthAppUrl(
+              String(data.githubOAuthAppUrls.userApplicationSettingsUrl),
             );
           }
           if (data.githubResourcesError) {
@@ -1133,39 +1190,75 @@ export function ConnectionDrawer({
                         </p>
                       </div>
                     ) : null}
+                    {openProvider === "github" &&
+                    (githubAccessGate?.status === "needs_org_approval" ||
+                      githubAccessGate?.status === "needs_sso" ||
+                      (Boolean(errorMsg) &&
+                        isConnected &&
+                        resources.length > 0 &&
+                        !githubHasPrivateRepos)) ? (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                          <div className="space-y-2">
+                            <p className="font-semibold">
+                              Private repos for{" "}
+                              {githubAccessGate?.org ||
+                                githubWorkOrg.trim() ||
+                                "this organization"}{" "}
+                              need Organization access
+                            </p>
+                            <p className="leading-relaxed text-amber-900/90">
+                              {githubAccessGate?.message ||
+                                errorMsg ||
+                                "GitHub is connected to your personal account, but this org still blocks TeamCheatSheet from private repos. Re-authorize to open GitHub’s permission screen and grant (or request) Organization access."}
+                            </p>
+                            <div className="flex flex-wrap gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => startGithubOAuth()}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
+                              >
+                                Authorize on GitHub
+                                <ExternalLink className="h-3 w-3" />
+                              </button>
+                              {githubOAuthAppUrl ||
+                              githubAccessGate?.actionUrl ? (
+                                <a
+                                  href={
+                                    githubAccessGate?.actionUrl ||
+                                    githubOAuthAppUrl ||
+                                    "#"
+                                  }
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-surface px-3 py-1.5 text-[11px] font-medium text-amber-950 hover:bg-amber-100/60"
+                                >
+                                  {githubAccessGate?.actionLabel ||
+                                    "Open GitHub org access settings"}
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                     {openProvider === "github" ? (
                       <button
                         type="button"
                         disabled={
-                          !isConnected &&
                           !githubWorkOrg
                             .trim()
                             .replace(/^@/, "")
                             .replace(/\/.*$/, "")
                         }
-                        onClick={() => {
-                          const org = githubWorkOrg
-                            .trim()
-                            .replace(/^@/, "")
-                            .replace(/\/.*$/, "");
-                          // First-time connect must pick an org; reconnect may proceed anyway.
-                          if (!org && !isConnected) {
-                            setErrorMsg(
-                              "Enter a GitHub organization or username before connecting.",
-                            );
-                            return;
-                          }
-                          const params = new URLSearchParams({
-                            returnTo: returnToPath,
-                          });
-                          if (org) params.set("githubOrg", org);
-                          window.location.assign(
-                            `/api/connectors/github/oauth?${params.toString()}`,
-                          );
-                        }}
+                        onClick={() => startGithubOAuth()}
                         className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {isConnected ? "Reconnect" : "2. Connect GitHub"}
+                        {isConnected
+                          ? "Re-authorize on GitHub"
+                          : "2. Connect GitHub"}
                       </button>
                     ) : (
                       <a

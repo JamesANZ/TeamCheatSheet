@@ -58,8 +58,16 @@ export async function POST(req: Request) {
   });
 
   const authorizedCards = getAuthorizedCardsForUser(user.email, user.id);
-  const usedIds = new Set(contextPacket.cardsUsed.map((c) => c.id));
-  const cardsToQueryLive = authorizedCards.filter((c) => usedIds.has(c.id));
+  // Always live-query the cards the user selected in Ask — not only cards that
+  // happened to match a concept embedding. Otherwise "what's in the website repo?"
+  // returns Sources: None even when the active card lists that repo.
+  const selectedIds = (body.selectedCardIds || []).filter(Boolean);
+  const cardsToQueryLive =
+    selectedIds.length > 0
+      ? authorizedCards.filter((c) => selectedIds.includes(c.id))
+      : authorizedCards.filter((c) =>
+          contextPacket.cardsUsed.some((u) => u.id === c.id),
+        );
 
   if (cardsToQueryLive.length > 0 && latestQuestion) {
     const live = await runScopedCardConnectorsForQuestion({
@@ -154,9 +162,10 @@ STYLE & REASONING RULES:
    - Card recipients DO NOT need to set up connectors themselves: everything connected by the card creator runs automatically here.
    - When live GitHub findings include file inventories (for example Solidity .sol counts or paths), treat those as verified and answer with the concrete numbers/paths.
    - When a live lookup status is unavailable, quote the concrete blocker from the live findings (for example OAuth App org restrictions) instead of inventing a vague "live lookup unavailable" phrase.
+   - When the LIVE CREATOR-CONNECTED LOOKUPS section has verified GitHub findings for a repo the user asked about, answer from that inventory. Do not claim you lack access.
    - When a fact is confirmed by card notes, skills, bookmarks, or live repo/Slack/Notion/Drive lookups, state it directly.
    - When the exact question is not answered verbatim, make a smart, grounded deduction from the card owner's domain rules and skills, clearly labeling what is verified vs. inferred.
-4. End with a short **"Sources & Skills Used"** footer listing the Skill Card owner, any Skills/System Prompts applied, and live sources checked.
+4. End with a short **"Sources & Skills Used"** footer listing the Skill Card owner, any Skills/System Prompts applied, and live sources checked. Never write "Sources & Skills Used: None" when AUTHORIZED CARDS or LIVE LOOKUPS above are non-empty.
 
 === AUTHORIZED CARDS IN CONTEXT ===
 ${cardsBlock}

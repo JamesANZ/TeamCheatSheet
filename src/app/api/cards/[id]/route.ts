@@ -5,9 +5,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
-  getCardAccessForUser,
+  ensureGraphHydrated,
   getCardCreatorConnectionsSummary,
   getCardDetailsBundle,
+  resolveCardAccessForUser,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
 import { CapabilityCard } from "@/lib/types";
@@ -28,7 +29,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const access = getCardAccessForUser(id, user.email, user.id);
+  const access = await resolveCardAccessForUser(id, user.email, user.id);
 
   if (!access.card) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
@@ -64,7 +65,11 @@ export async function GET(
     );
   }
 
-  const bundle = getCardDetailsBundle(access.card.id);
+  let bundle = getCardDetailsBundle(access.card.id);
+  if (!bundle) {
+    await ensureGraphHydrated(true);
+    bundle = getCardDetailsBundle(access.card.id);
+  }
   if (!bundle) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
@@ -122,8 +127,13 @@ export async function PATCH(
   };
 
   try {
+    // Ensure this instance has the card before patching (post-create race).
+    const access = await resolveCardAccessForUser(id, user.email, user.id);
+    if (!access.card) {
+      return NextResponse.json({ error: "Card not found" }, { status: 404 });
+    }
     const updated = await updateCapabilityCard({
-      cardId: id,
+      cardId: access.card.id,
       editor: user,
       changeSummary: body.changeSummary || "Edited card details",
       patch: body.patch,

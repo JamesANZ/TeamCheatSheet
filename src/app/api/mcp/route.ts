@@ -707,9 +707,9 @@ export async function POST(req: Request) {
         userId: mcpUser.id,
       });
 
-      const usedIds = new Set(packet.cardsUsed.map((c) => c.id));
+      // Live-query all authorized cards so repo questions work even without a concept hit.
       const live = await runScopedCardConnectorsForQuestion({
-        cards: activeCards.filter((c) => usedIds.has(c.id)),
+        cards: activeCards,
         question,
       });
 

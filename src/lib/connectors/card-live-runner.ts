@@ -16,7 +16,11 @@ import {
   fetchSlackChannelMessages,
   listSlackChannels,
 } from "@/lib/connectors/messaging-and-docs";
-import { getUserByEmail, getUserById } from "@/lib/neo4j/graph-repository";
+import {
+  ensureGraphHydrated,
+  getUserByEmail,
+  getUserById,
+} from "@/lib/neo4j/graph-repository";
 import { CapabilityCard, GraphContextPacket } from "@/lib/types";
 
 export async function runScopedCardConnectorsForQuestion(options: {
@@ -37,78 +41,99 @@ export async function runScopedCardConnectorsForQuestion(options: {
     return { liveGitHubFindings, liveConnectorFindings };
   }
 
+  // Owner tokens live in Neo4j-backed user records — hydrate before lookup so a
+  // warm instance without the creator still finds their GitHub connection.
+  await ensureGraphHydrated(true);
+
   for (const card of options.cards.slice(0, 4)) {
-    const owner = getUserById(card.ownerId) || getUserByEmail(card.ownerEmail);
-    if (!owner) continue;
+    const owner =
+      getUserById(card.ownerId) || getUserByEmail(card.ownerEmail) || null;
 
-    for (const conn of card.toolConnectors || []) {
-      const allowedResources = (conn.resources || [])
-        .map((r) => r.trim())
+    const githubConnectors = (card.toolConnectors || []).filter(
+      (c) => c.toolKey === "github",
+    );
+    const hasGithubScope =
+      githubConnectors.some((c) => (c.resources || []).some((r) => r.trim())) ||
+      (card.bookmarks || []).some(
+        (b) =>
+          (!b.toolKey || b.toolKey === "github") &&
+          Boolean(b.target?.includes("/")),
+      );
+
+    // Public GitHub repos can be read without the creator token. Never skip the
+    // whole card just because the owner record is missing on this instance.
+    if (hasGithubScope) {
+      const creatorGhToken =
+        owner?.connections?.github?.accessToken || owner?.githubToken;
+      const allowedResources = [
+        ...githubConnectors.flatMap((c) => c.resources || []),
+        ...(card.bookmarks || [])
+          .filter((b) => !b.toolKey || b.toolKey === "github")
+          .map((b) => b.target),
+      ]
+        .map((r) => String(r || "").trim())
         .filter(Boolean);
-      if (allowedResources.length === 0) continue;
 
-      // 1. Scoped GitHub Repositories (using Card Creator's connection)
-      if (conn.toolKey === "github") {
-        const creatorGhToken =
-          owner.connections?.github?.accessToken || owner.githubToken;
-        let repos = resolveScopedGitHubRepos({
-          resources: allowedResources,
-          bookmarks: card.bookmarks || [],
-        });
+      let repos = resolveScopedGitHubRepos({
+        resources: allowedResources,
+        bookmarks: card.bookmarks || [],
+        question: options.question,
+      });
 
-        // Org-only connector with no owner/repo bookmarks: discover a few org repos live.
-        if (repos.length === 0 && creatorGhToken) {
-          const orgOnly = allowedResources.filter((r) => !r.includes("/"));
-          for (const org of orgOnly.slice(0, 2)) {
-            try {
-              const discovered = await discoverGitHubRepositories({
-                userToken: creatorGhToken,
-                ownerOrOrgQuery: org,
-              });
-              for (const r of discovered.repos.slice(0, 3)) {
-                if (
-                  !repos.some(
-                    (existing) =>
-                      existing.toLowerCase() === r.fullName.toLowerCase(),
-                  )
-                ) {
-                  repos.push(r.fullName);
-                }
+      // Org-only connector with no owner/repo bookmarks: discover a few org repos live.
+      if (repos.length === 0 && creatorGhToken) {
+        const orgOnly = allowedResources.filter((r) => !r.includes("/"));
+        for (const org of orgOnly.slice(0, 2)) {
+          try {
+            const discovered = await discoverGitHubRepositories({
+              userToken: creatorGhToken,
+              ownerOrOrgQuery: org,
+            });
+            for (const r of discovered.repos.slice(0, 3)) {
+              if (
+                !repos.some(
+                  (existing) =>
+                    existing.toLowerCase() === r.fullName.toLowerCase(),
+                )
+              ) {
+                repos.push(r.fullName);
               }
-            } catch {
-              // Non-fatal discovery failure
             }
+          } catch {
+            // Non-fatal discovery failure
           }
-          repos = repos.slice(0, 5);
         }
+        repos = resolveScopedGitHubRepos({
+          resources: repos,
+          bookmarks: [],
+          question: options.question,
+        }).slice(0, 5);
+      }
 
-        if (repos.length === 0) {
-          liveConnectorFindings.push({
-            cardTitle: card.title,
-            toolKey: "github",
-            target: allowedResources.join(", ") || "github",
-            status: creatorGhToken ? "unavailable" : "no_connection",
-            summary: creatorGhToken
-              ? `GitHub connector is scoped to "${allowedResources.join(", ")}" but no owner/repo targets were found. Add repo bookmarks like org/contracts so live lookups can run.`
-              : "Card creator has not connected GitHub, so live repository reads are unavailable.",
-          });
-          continue;
-        }
-
+      if (repos.length === 0) {
+        liveConnectorFindings.push({
+          cardTitle: card.title,
+          toolKey: "github",
+          target: allowedResources.join(", ") || "github",
+          status: creatorGhToken ? "unavailable" : "no_connection",
+          summary: creatorGhToken
+            ? `GitHub connector is scoped to "${allowedResources.join(", ")}" but no owner/repo targets were found. Add repo bookmarks like org/website so live lookups can run.`
+            : "Card creator has not connected GitHub, and no public owner/repo targets were listed on the card.",
+        });
+      } else {
         const ghChecks = await checkRecipientRepoPermissions({
           repos,
           userToken: creatorGhToken,
         });
 
         for (const check of ghChecks) {
-          const status = check.accessible
-            ? "verified"
-            : creatorGhToken
-              ? "forbidden_or_not_found"
-              : "no_token";
           const summary = check.accessible
             ? `${check.description || "Accessible repository"}${
-                typeof check.solFileCount === "number"
+                typeof check.fileCount === "number"
+                  ? ` | Files in tree: ${check.fileCount}`
+                  : ""
+              }${
+                typeof check.solFileCount === "number" && check.solFileCount > 0
                   ? ` | Solidity files: ${check.solFileCount}`
                   : ""
               }${check.readmeSnippet ? ` | ${check.readmeSnippet.slice(0, 900)}` : ""}`
@@ -116,7 +141,11 @@ export async function runScopedCardConnectorsForQuestion(options: {
 
           liveGitHubFindings.push({
             repo: check.repo,
-            status,
+            status: check.accessible
+              ? "verified"
+              : creatorGhToken
+                ? "forbidden_or_not_found"
+                : "no_token",
             summary,
             url: check.htmlUrl,
           });
@@ -134,6 +163,18 @@ export async function runScopedCardConnectorsForQuestion(options: {
           });
         }
       }
+    }
+
+    if (!owner) continue;
+
+    for (const conn of card.toolConnectors || []) {
+      const allowedResources = (conn.resources || [])
+        .map((r) => r.trim())
+        .filter(Boolean);
+      if (allowedResources.length === 0) continue;
+
+      // GitHub handled above (including public, owner-missing cases).
+      if (conn.toolKey === "github") continue;
 
       // 2. Scoped Slack Channels (strictly limited to card's listed channels)
       if (conn.toolKey === "slack") {

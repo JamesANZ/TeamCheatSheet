@@ -9,11 +9,7 @@ import { useState } from "react";
 import { Loader2, Shield, Users } from "lucide-react";
 import { planConnectorsForSignup } from "@/lib/catalog/role-connectors";
 import { TOOL_CONNECTOR_CATALOG } from "@/lib/catalog/templates-and-tools";
-import {
-  CapabilityCard,
-  ConnectionProviderKey,
-  ToolKey,
-} from "@/lib/types";
+import { CapabilityCard, ConnectionProviderKey, ToolKey } from "@/lib/types";
 
 interface CardContributorPanelProps {
   card: CapabilityCard;
@@ -36,8 +32,9 @@ export function CardContributorPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [pendingProvider, setPendingProvider] =
-    useState<ConnectionProviderKey | null>(null);
+  // Track by toolKey — never by provider. provider can be null for Linear/Jira
+  // etc., and `null === null` would keep this modal stuck open forever.
+  const [pendingToolKey, setPendingToolKey] = useState<ToolKey | null>(null);
 
   const asks = card.toolConnectors
     .map((connector) => {
@@ -49,15 +46,21 @@ export function CardContributorPanel({
     })
     .filter((ask): ask is NonNullable<typeof ask> => Boolean(ask));
 
-  const pendingAsk = asks.find((ask) => ask.provider === pendingProvider);
+  const pendingAsk =
+    pendingToolKey == null
+      ? undefined
+      : asks.find((ask) => ask.toolKey === pendingToolKey);
 
   const connect = (provider: ConnectionProviderKey, scopes: string[]) => {
     if (provider === "github") {
       const params = new URLSearchParams({
         returnTo: `/cards/${card.id}`,
         scopes: scopes.join(" "),
+        force: "1",
       });
-      window.location.assign(`/api/connectors/github/oauth?${params.toString()}`);
+      window.location.assign(
+        `/api/connectors/github/oauth?${params.toString()}`,
+      );
       return;
     }
     if (provider === "google_drive") {
@@ -67,7 +70,7 @@ export function CardContributorPanel({
       return;
     }
     onOpenProvider(provider);
-    setPendingProvider(null);
+    setPendingToolKey(null);
     setAccepted(false);
   };
 
@@ -130,16 +133,18 @@ export function CardContributorPanel({
                   <ul className="mt-1 space-y-1 text-[11px] text-ink-secondary">
                     {ask.permissions.map((perm) => (
                       <li key={perm.scope}>
-                        <span className="font-semibold text-ink">{perm.label}.</span>{" "}
+                        <span className="font-semibold text-ink">
+                          {perm.label}.
+                        </span>{" "}
                         {perm.detail}
                       </li>
                     ))}
                   </ul>
-                  {ask.provider && (
+                  {ask.provider ? (
                     <button
                       type="button"
                       onClick={() => {
-                        setPendingProvider(ask.provider);
+                        setPendingToolKey(ask.toolKey);
                         setAccepted(false);
                       }}
                       className="mt-2 inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white"
@@ -147,6 +152,11 @@ export function CardContributorPanel({
                       <Shield className="h-3 w-3" />
                       Connect with these permissions
                     </button>
+                  ) : (
+                    <p className="mt-2 text-[11px] text-ink-muted">
+                      No login needed — name the board or space on the card
+                      instead.
+                    </p>
                   )}
                 </div>
               );
@@ -189,7 +199,9 @@ export function CardContributorPanel({
               ))}
             </select>
           )}
-          {error && <p className="text-xs font-medium text-rose-700">{error}</p>}
+          {error && (
+            <p className="text-xs font-medium text-rose-700">{error}</p>
+          )}
           <button
             type="button"
             disabled={busy || !title.trim() || !content.trim()}
@@ -231,7 +243,10 @@ export function CardContributorPanel({
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPendingProvider(null)}
+                onClick={() => {
+                  setPendingToolKey(null);
+                  setAccepted(false);
+                }}
                 className="rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-semibold"
               >
                 Cancel

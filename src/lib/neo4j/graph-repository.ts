@@ -193,11 +193,11 @@ type GraphCollectionKey =
 async function syncGraphRecordToNeo4j(
   collection: GraphCollectionKey,
   item: { id: string },
-): Promise<void> {
+): Promise<boolean> {
   const recordKey = `${collection}:${item.id}`;
   const rawJson = JSON.stringify(item);
   const updatedAt = new Date().toISOString();
-  await withNeo4jSession(async (session) => {
+  const result = await withNeo4jSession(async (session) => {
     await session.run(
       `
       MERGE (gr:GraphRecord {recordKey: $recordKey})
@@ -214,7 +214,9 @@ async function syncGraphRecordToNeo4j(
         updatedAt,
       },
     );
+    return true;
   });
+  return result === true;
 }
 
 async function deleteGraphRecordFromNeo4j(
@@ -610,8 +612,8 @@ async function syncTeamToNeo4j(team: Team): Promise<void> {
   });
 }
 
-async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
-  await withNeo4jSession(async (session) => {
+async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
+  const result = await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
         `
@@ -847,8 +849,11 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<void> {
         );
       }
     });
+    return true;
   });
-  await syncGraphRecordToNeo4j("cards", card);
+  // GraphRecord is what other serverless instances hydrate from — require it.
+  const recorded = await syncGraphRecordToNeo4j("cards", card);
+  return result === true && recorded;
 }
 
 async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
@@ -2714,38 +2719,60 @@ export function getCardAccessForUser(
     state.users.find((u) => u.email.toLowerCase() === normEmail);
   const sharesOrg = Boolean(
     user &&
-      card.orgId &&
-      (user.activeOrgId === card.orgId ||
-        state.organizations.some(
-          (org) =>
-            org.id === card.orgId &&
-            org.members.some(
-              (m) =>
-                m.userId === user.id ||
-                m.email.toLowerCase() === user.email.toLowerCase(),
-            ),
-        )),
+    card.orgId &&
+    (user.activeOrgId === card.orgId ||
+      state.organizations.some(
+        (org) =>
+          org.id === card.orgId &&
+          org.members.some(
+            (m) =>
+              m.userId === user.id ||
+              m.email.toLowerCase() === user.email.toLowerCase(),
+          ),
+      )),
   );
   const onCardTeam = Boolean(
     user &&
-      card.teamId &&
-      state.teams.some(
-        (team) =>
-          team.id === card.teamId && team.memberUserIds.includes(user.id),
-      ),
+    card.teamId &&
+    state.teams.some(
+      (team) => team.id === card.teamId && team.memberUserIds.includes(user.id),
+    ),
   );
   const peer = Boolean(
     user &&
-      peerMayUseCard({
-        sharesOrg,
-        onCardTeam,
-        userDepartment: user.department,
-        cardDepartment: card.department,
-      }),
+    peerMayUseCard({
+      sharesOrg,
+      onCardTeam,
+      userDepartment: user.department,
+      cardDepartment: card.department,
+    }),
   );
 
   const allowed = isOwner || invitation?.status === "accepted" || peer;
   return { card, allowed, isOwner, canContribute: allowed, invitation };
+}
+
+/**
+ * @notice Card lookup that force-rehydrates from Neo4j when the local serverless
+ * instance has not yet seen a just-created card (common right after publish).
+ */
+export async function resolveCardAccessForUser(
+  cardId: string,
+  userEmail: string,
+  userId?: string,
+): Promise<ReturnType<typeof getCardAccessForUser>> {
+  let access = getCardAccessForUser(cardId, userEmail, userId);
+  if (access.card) return access;
+
+  await ensureGraphHydrated(true);
+  access = getCardAccessForUser(cardId, userEmail, userId);
+  if (access.card) return access;
+
+  // Brief retry for create → redirect races where GraphRecord write is still
+  // committing on another instance.
+  await new Promise((r) => setTimeout(r, 400));
+  await ensureGraphHydrated(true);
+  return getCardAccessForUser(cardId, userEmail, userId);
 }
 
 export function getWorkspaceOverviewForUser(
@@ -3036,7 +3063,19 @@ export async function createCapabilityCard(input: {
   });
 
   saveGraphState(state);
-  await syncCardToNeo4j(card);
+  // Durable write must land in Neo4j GraphRecord; otherwise another serverless
+  // instance 404s the card right after redirect. Retry once on soft failure.
+  let synced = await syncCardToNeo4j(card);
+  if (!synced) {
+    await new Promise((r) => setTimeout(r, 300));
+    synced = await syncCardToNeo4j(card);
+  }
+  if (!synced && process.env.NEO4J_URI) {
+    console.error(
+      "[createCapabilityCard] Neo4j GraphRecord sync failed; card may 404 on other instances:",
+      card.id,
+    );
+  }
 
   return card;
 }
@@ -3197,7 +3236,7 @@ export async function appendContributorContext(input: {
   content: string;
   toolKey?: ToolKey;
 }): Promise<CapabilityCard> {
-  const access = getCardAccessForUser(
+  const access = await resolveCardAccessForUser(
     input.cardId,
     input.contributor.email,
     input.contributor.id,
@@ -3796,7 +3835,10 @@ export async function assembleGraphContextForQuestion(input: {
   }
 
   const touchedCardIds = new Set(matchedConcepts.map((m) => m.cardId));
-  if (touchedCardIds.size === 0) {
+  // Explicitly selected cards always stay in context, even with no concept hit.
+  if (input.selectedCardIds && input.selectedCardIds.length > 0) {
+    for (const id of input.selectedCardIds) touchedCardIds.add(id);
+  } else if (touchedCardIds.size === 0) {
     for (const c of activeCards.slice(0, 3)) {
       touchedCardIds.add(c.id);
     }

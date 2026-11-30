@@ -93,7 +93,11 @@ export function ContextualConnectorAsks({
     return connections.find((c) => c.provider === ask.provider) || null;
   };
 
-  const rememberTool = (toolKey: ToolKey, resources: string[], notes: string) => {
+  const rememberTool = (
+    toolKey: ToolKey,
+    resources: string[],
+    notes: string,
+  ) => {
     const nextPref = toolPreference(toolKey, resources, notes);
     const without = preferredTools.filter((t) => t.toolKey !== toolKey);
     onPreferredToolsChange([...without, nextPref]);
@@ -114,7 +118,9 @@ export function ContextualConnectorAsks({
         returnTo: returnToPath,
         scopes: ask.oauthScopes.join(" "),
       });
-      window.location.assign(`/api/connectors/github/oauth?${params.toString()}`);
+      window.location.assign(
+        `/api/connectors/github/oauth?${params.toString()}`,
+      );
       return;
     }
     if (ask.provider === "google_drive") {
@@ -145,7 +151,9 @@ export function ContextualConnectorAsks({
         return;
       }
       const labels: string[] = Array.isArray(data.resources)
-        ? data.resources.map((r: { label?: string }) => r.label || "").filter(Boolean)
+        ? data.resources
+            .map((r: { label?: string }) => r.label || "")
+            .filter(Boolean)
         : [];
       setResourcesByTool((prev) => ({ ...prev, [ask.toolKey]: labels }));
       rememberTool(ask.toolKey, labels, ask.why);
@@ -191,9 +199,8 @@ export function ContextualConnectorAsks({
             ? ` — “${whatYouDo.trim().slice(0, 160)}”`
             : ""}{" "}
           decides which accounts we ask for. Each connect step lists the
-          permissions before anything is granted. After a source is connected
-          we read it and ask a few questions so the card is more than a raw
-          dump.
+          permissions before anything is granted. After a source is connected we
+          read it and ask a few questions so the card is more than a raw dump.
         </p>
       </div>
 
@@ -313,7 +320,10 @@ export function ContextualConnectorAsks({
                       [ask.toolKey]: next,
                     }));
                     rememberTool(ask.toolKey, next, ask.why);
-                    setManualResource((prev) => ({ ...prev, [ask.toolKey]: "" }));
+                    setManualResource((prev) => ({
+                      ...prev,
+                      [ask.toolKey]: "",
+                    }));
                   }}
                   className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800"
                 >
@@ -395,7 +405,8 @@ export function ContextualConnectorAsks({
           <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Shield className="h-4 w-4 text-brand-600" />
-              Permissions for {TOOL_CONNECTOR_CATALOG[permissionAsk.toolKey].name}
+              Permissions for{" "}
+              {TOOL_CONNECTOR_CATALOG[permissionAsk.toolKey].name}
             </div>
             <p className="mt-1 text-xs text-slate-500">
               Nothing is granted until you confirm. The provider consent screen
@@ -407,7 +418,9 @@ export function ContextualConnectorAsks({
                   key={perm.scope}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 >
-                  <div className="font-semibold text-slate-900">{perm.label}</div>
+                  <div className="font-semibold text-slate-900">
+                    {perm.label}
+                  </div>
                   <p className="mt-0.5 text-slate-600">{perm.detail}</p>
                 </li>
               ))}

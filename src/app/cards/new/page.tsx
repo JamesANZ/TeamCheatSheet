@@ -103,6 +103,9 @@ function CreateCardStudioContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromProfile = searchParams.get("fromProfile") === "1";
+  const returnedFromGithubOAuth =
+    searchParams.get("ghReviewOrgAccess") === "1" ||
+    searchParams.get("ghAutoRetrieve") === "1";
 
   const [department, setDepartment] = useState<Department>("Engineering");
   const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
@@ -163,6 +166,12 @@ function CreateCardStudioContent() {
     () => getContextGuideForRole(department),
     [department],
   );
+
+  useEffect(() => {
+    if (!returnedFromGithubOAuth) return;
+    setLeftTab("connectors");
+    setOpenDrawerProvider("github");
+  }, [returnedFromGithubOAuth]);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -796,6 +805,10 @@ function CreateCardStudioContent() {
 
               <GitHubAutoRetriever
                 returnToPath="/cards/new"
+                autoRunOnMount={searchParams.get("ghAutoRetrieve") === "1"}
+                reviewOrgAccessOnMount={
+                  searchParams.get("ghReviewOrgAccess") === "1"
+                }
                 selectedRepos={
                   selectedConnectors.find((c) => c.toolKey === "github")
                     ?.resources || []

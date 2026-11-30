@@ -19,7 +19,7 @@ function resolveScopedGitHubRepos(options) {
     .filter(Boolean);
   const bookmarkRepos = (options.bookmarks || [])
     .filter((b) => !b.toolKey || b.toolKey === "github")
-    .map((b) => normalizeGitHubTarget(b.target))
+    .map((b) => normalizeGitHubTarget(b.target || b.label))
     .filter((t) => t.includes("/"));
 
   const directRepos = resources.filter((r) => r.includes("/"));
@@ -27,7 +27,7 @@ function resolveScopedGitHubRepos(options) {
     resources.filter((r) => !r.includes("/")).map((r) => r.toLowerCase()),
   );
 
-  const out = [...directRepos];
+  const out = [];
   const pushUnique = (repo) => {
     if (!repo.includes("/")) return;
     if (!out.some((r) => r.toLowerCase() === repo.toLowerCase())) {
@@ -35,16 +35,40 @@ function resolveScopedGitHubRepos(options) {
     }
   };
 
+  for (const repo of directRepos) pushUnique(repo);
+
   if (orgNames.size > 0) {
     for (const bm of bookmarkRepos) {
       const org = bm.split("/")[0]?.toLowerCase();
       if (org && orgNames.has(org)) pushUnique(bm);
     }
-  } else if (directRepos.length === 0) {
+  } else {
     for (const bm of bookmarkRepos) pushUnique(bm);
   }
 
-  return out.slice(0, 5);
+  const question = (options.question || "").toLowerCase();
+  if (!question || out.length <= 1) {
+    return out.slice(0, 5);
+  }
+
+  const tokens = question
+    .split(/[^a-z0-9._-]+/i)
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.length >= 3 && t !== "repo" && t !== "github");
+
+  const scored = out.map((repo) => {
+    const lower = repo.toLowerCase();
+    const name = lower.split("/")[1] || lower;
+    let score = 0;
+    for (const token of tokens) {
+      if (name === token) score += 5;
+      else if (name.includes(token) || token.includes(name)) score += 3;
+      else if (lower.includes(token)) score += 1;
+    }
+    return { repo, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map((s) => s.repo).slice(0, 5);
 }
 
 test("resolveScopedGitHubRepos expands org-only connector resources via bookmarks", () => {
@@ -83,6 +107,15 @@ test("resolveScopedGitHubRepos keeps explicit owner/repo resources", () => {
   assert.deepEqual(repos, ["APlusFinance/contracts"]);
 });
 
+test("resolveScopedGitHubRepos ranks question matches first", () => {
+  const repos = resolveScopedGitHubRepos({
+    resources: ["APlusFinance/benji", "APlusFinance/website"],
+    bookmarks: [],
+    question: "What is in the website repo?",
+  });
+  assert.equal(repos[0], "APlusFinance/website");
+});
+
 test("source github-targets.ts stays aligned with mirrored resolver", () => {
   const require = createRequire(import.meta.url);
   const fs = require("fs");
@@ -93,4 +126,5 @@ test("source github-targets.ts stays aligned with mirrored resolver", () => {
   );
   assert.match(source, /export function resolveScopedGitHubRepos/);
   assert.match(source, /orgNames\.size > 0/);
+  assert.match(source, /question/);
 });

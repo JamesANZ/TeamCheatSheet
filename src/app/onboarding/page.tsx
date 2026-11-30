@@ -1554,8 +1554,8 @@ function OnboardingContent() {
               Anything else you want on the card?
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              The list above is based on your signup. Add another workplace
-              tool only if teammates should check it too.
+              The list above is based on your signup. Add another workplace tool
+              only if teammates should check it too.
             </p>
           </div>
 

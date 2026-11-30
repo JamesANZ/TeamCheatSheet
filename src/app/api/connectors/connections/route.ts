@@ -4,7 +4,12 @@
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
-import { verifyGitHubToken } from "@/lib/connectors/github";
+import {
+  getGitHubOAuthAppUrls,
+  probeGitHubOrgAccess,
+  verifyGitHubToken,
+  type GitHubOrgAccessGate,
+} from "@/lib/connectors/github";
 import {
   listGoogleDriveFiles,
   refreshGoogleAccessTokenIfNeeded,
@@ -25,6 +30,7 @@ export interface SelectableConnectorResource {
   label: string;
   target: string;
   hint?: string;
+  private?: boolean;
 }
 
 async function listResourcesForProvider(
@@ -57,12 +63,19 @@ async function listResourcesForProvider(
             r.full_name.toLowerCase().includes(query.trim().toLowerCase()),
           )
         : repos;
-      return filtered.slice(0, 30).map((r) => ({
-        id: String(r.id),
-        label: r.full_name,
-        target: r.full_name,
-        hint: r.description || (r.private ? "Private repo" : "Public repo"),
-      }));
+      return filtered.slice(0, 30).map((r) => {
+        const isPrivate = Boolean(r.private);
+        const visibility = isPrivate ? "Private repo" : "Public repo";
+        return {
+          id: String(r.id),
+          label: r.full_name,
+          target: r.full_name,
+          private: isPrivate,
+          hint: r.description?.trim()
+            ? `${visibility} · ${r.description.trim()}`
+            : visibility,
+        };
+      });
     };
 
     // Owner can be an org or a personal username — try both equally.
@@ -174,6 +187,8 @@ export async function GET(req: Request) {
 
   let resources: SelectableConnectorResource[] = [];
   let githubResourcesError: string | null = null;
+  let githubAccessGate: GitHubOrgAccessGate | null = null;
+  let githubHasPrivateRepos = false;
 
   if (provider && listResources) {
     try {
@@ -187,8 +202,23 @@ export async function GET(req: Request) {
             q,
             githubOrg,
           );
+          githubHasPrivateRepos = resources.some((r) => r.private === true);
+          githubAccessGate = await probeGitHubOrgAccess({
+            userToken: tok,
+            orgOrRepos: githubOrg ? [githubOrg] : [],
+          });
           if (githubOrg && resources.length === 0) {
-            githubResourcesError = `No accessible repos found for "${githubOrg}". For private org repos, approve TeamCheatSheet under GitHub Organization access, then reload.`;
+            githubResourcesError = `No accessible repos found for "${githubOrg}". Re-authorize GitHub and grant Organization access for this org, then reload.`;
+          } else if (
+            githubOrg &&
+            resources.length > 0 &&
+            !githubHasPrivateRepos &&
+            (githubAccessGate.status === "needs_org_approval" ||
+              githubAccessGate.status === "needs_sso")
+          ) {
+            githubResourcesError =
+              githubAccessGate.message ||
+              `Only public repos are visible for "${githubOrg}". Re-authorize GitHub and approve Organization access to unlock private repos.`;
           }
         }
       } else if (provider === "slack" && c.slack?.accessToken) {
@@ -223,6 +253,9 @@ export async function GET(req: Request) {
     resources,
     githubOrg: githubOrg || null,
     githubResourcesError,
+    githubAccessGate,
+    githubHasPrivateRepos,
+    githubOAuthAppUrls: getGitHubOAuthAppUrls(githubOrg || undefined),
   });
 }
 

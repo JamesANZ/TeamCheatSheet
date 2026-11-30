@@ -6,6 +6,8 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import { GITHUB_OAUTH_SCOPE_ALLOWLIST } from "@/lib/catalog/role-connectors";
+import { revokeGitHubOAuthUserGrant } from "@/lib/connectors/github";
+import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
 
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
@@ -20,6 +22,12 @@ export async function GET(req: Request) {
     .trim()
     .replace(/^@/, "")
     .replace(/\/.*$/, "");
+  // force=1 (default when already connected): revoke the existing grant so GitHub
+  // shows the full consent + Organization access UI instead of a silent redirect.
+  const forceConsent =
+    url.searchParams.get("force") === "1" ||
+    url.searchParams.get("prompt") === "consent" ||
+    Boolean(user.githubToken || user.connections?.github?.accessToken);
 
   // Persist the work org the user selected in-app so callback/probe can target it.
   if (githubOrg) {
@@ -36,6 +44,22 @@ export async function GET(req: Request) {
     const fallback = new URL(returnTo, url.origin);
     fallback.searchParams.set("ghError", "oauth_not_configured");
     return NextResponse.redirect(fallback);
+  }
+
+  if (forceConsent) {
+    const existingToken =
+      user.githubToken || user.connections?.github?.accessToken || "";
+    if (existingToken) {
+      await revokeGitHubOAuthUserGrant(existingToken);
+      // Clear the stored token so a failed consent mid-flow does not leave a
+      // revoked token looking "connected".
+      await upsertWorkUser({
+        id: user.id,
+        email: user.email,
+        githubToken: "",
+        preferredGithubWorkOrg: githubOrg || user.preferredGithubWorkOrg || "",
+      }).catch(() => null);
+    }
   }
 
   const nonce = crypto.randomBytes(12).toString("hex");
@@ -60,6 +84,10 @@ export async function GET(req: Request) {
       : ["read:user", "read:org", "repo", "user:email"];
   ghAuthUrl.searchParams.set("scope", scopeList.join(" "));
   ghAuthUrl.searchParams.set("state", statePayload);
+  // Surface the account picker when reconnecting so the right GitHub user is used.
+  if (forceConsent) {
+    ghAuthUrl.searchParams.set("prompt", "select_account");
+  }
 
   const res = NextResponse.redirect(ghAuthUrl.toString());
   res.cookies.set("tcs_gh_oauth_nonce", nonce, {

@@ -39,6 +39,55 @@ export function getGitHubOAuthAppUrls(org?: string): {
 }
 
 /**
+ * @notice Revokes the user's OAuth app grant so the next authorize redirect shows
+ * the full consent screen (scopes + Organization access) instead of silently
+ * reissuing a token. GitHub skips consent when the same scopes are already granted.
+ */
+export async function revokeGitHubOAuthUserGrant(
+  accessToken?: string,
+): Promise<{ revoked: boolean; error?: string }> {
+  const clientId = process.env.GITHUB_ID?.trim();
+  const clientSecret = process.env.GITHUB_SECRET?.trim();
+  const token = accessToken?.trim();
+  if (!clientId || !clientSecret || !token) {
+    return { revoked: false, error: "missing_credentials_or_token" };
+  }
+
+  try {
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const res = await fetch(
+      `https://api.github.com/applications/${encodeURIComponent(clientId)}/grant`,
+      {
+        method: "DELETE",
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Basic ${basic}`,
+          "Content-Type": "application/json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "TeamCheatSheet-Skill-Cards",
+        },
+        body: JSON.stringify({ access_token: token }),
+        cache: "no-store",
+      },
+    );
+    // 204 = revoked; 404 = already gone — both are fine for re-consent.
+    if (res.status === 204 || res.status === 404) {
+      return { revoked: true };
+    }
+    const body = await res.text().catch(() => "");
+    return {
+      revoked: false,
+      error: `github_revoke_${res.status}${body ? `: ${body.slice(0, 180)}` : ""}`,
+    };
+  } catch (err) {
+    return {
+      revoked: false,
+      error: err instanceof Error ? err.message : "revoke_failed",
+    };
+  }
+}
+
+/**
  * @notice Detects when GitHub account OAuth succeeded but org third-party restrictions still block private repos.
  */
 export async function probeGitHubOrgAccess(options: {

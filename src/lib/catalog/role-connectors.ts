@@ -78,7 +78,8 @@ const PERMISSIONS: Partial<Record<ToolKey, ConnectorPermission[]>> = {
     {
       scope: "channels:read",
       label: "Channel list",
-      detail: "List public channels so you can pick the ones teammates should check.",
+      detail:
+        "List public channels so you can pick the ones teammates should check.",
     },
     {
       scope: "channels:history",
@@ -184,26 +185,42 @@ interface TextSignal {
 }
 
 const TEXT_SIGNALS: TextSignal[] = [
-  { toolKey: "github", pattern: /\b(github|repo|repos|repository|codebase|service|api|pull request)\b/i },
-  { toolKey: "notion", pattern: /\b(notion|wiki|playbook|spec|specs|handbook)\b/i },
-  { toolKey: "google_drive", pattern: /\b(google drive|gdrive|drive folder|google doc|deck|contract template)\b/i },
+  {
+    toolKey: "github",
+    pattern:
+      /\b(github|repo|repos|repository|codebase|service|api|pull request)\b/i,
+  },
+  {
+    toolKey: "notion",
+    pattern: /\b(notion|wiki|playbook|spec|specs|handbook)\b/i,
+  },
+  {
+    toolKey: "google_drive",
+    pattern:
+      /\b(google drive|gdrive|drive folder|google doc|deck|contract template)\b/i,
+  },
   { toolKey: "sharepoint", pattern: /\b(sharepoint|onedrive)\b/i },
   { toolKey: "slack", pattern: /\b(slack|channel)\b/i },
   { toolKey: "hubspot", pattern: /\b(hubspot|pipeline|crm|deal desk)\b/i },
   { toolKey: "salesforce", pattern: /\bsalesforce\b/i },
   { toolKey: "linear_jira", pattern: /\b(linear|jira|sprint|ticket)\b/i },
   { toolKey: "confluence", pattern: /\bconfluence\b/i },
-  { toolKey: "accounting_erp", pattern: /\b(netsuite|quickbooks|ramp|ledger|invoice)\b/i },
+  {
+    toolKey: "accounting_erp",
+    pattern: /\b(netsuite|quickbooks|ramp|ledger|invoice)\b/i,
+  },
 ];
 
 function permissionsFor(toolKey: ToolKey): ConnectorPermission[] {
-  return PERMISSIONS[toolKey] || [
-    {
-      scope: "none",
-      label: "No account access",
-      detail: `Name the ${TOOL_CONNECTOR_CATALOG[toolKey]?.name || "source"} teammates should check. No login is requested.`,
-    },
-  ];
+  return (
+    PERMISSIONS[toolKey] || [
+      {
+        scope: "none",
+        label: "No account access",
+        detail: `Name the ${TOOL_CONNECTOR_CATALOG[toolKey]?.name || "source"} teammates should check. No login is requested.`,
+      },
+    ]
+  );
 }
 
 function scopesFor(toolKey: ToolKey): string[] {
@@ -221,8 +238,7 @@ export function planConnectorsForSignup(input: {
   whatYouDo?: string;
 }): RoleConnectorAsk[] {
   const template = resolveTemplateForDepartment(input.department || "Custom");
-  const base =
-    ROLE_PRIMARY[template.department] || ROLE_PRIMARY.Custom;
+  const base = ROLE_PRIMARY[template.department] || ROLE_PRIMARY.Custom;
   const text = [input.jobTitle, input.whatYouDo, input.department]
     .filter(Boolean)
     .join("\n");
@@ -267,7 +283,10 @@ export function followUpsAfterSource(input: {
   resources: string[];
 }): string[] {
   const template = resolveTemplateForDepartment(input.department || "Custom");
-  const names = input.resources.map((r) => r.trim()).filter(Boolean).slice(0, 6);
+  const names = input.resources
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .slice(0, 6);
   const listed = names.length > 0 ? names.join(", ") : "";
   const focus = input.whatYouDo?.trim();
 
@@ -330,8 +349,12 @@ export function peerMayUseCard(input: {
 }): boolean {
   if (!input.sharesOrg) return false;
   if (input.onCardTeam) return true;
-  const userFn = resolveTemplateForDepartment(input.userDepartment || "").department;
-  const cardFn = resolveTemplateForDepartment(input.cardDepartment || "").department;
+  const userFn = resolveTemplateForDepartment(
+    input.userDepartment || "",
+  ).department;
+  const cardFn = resolveTemplateForDepartment(
+    input.cardDepartment || "",
+  ).department;
   return userFn === cardFn && userFn !== "Custom";
 }
 

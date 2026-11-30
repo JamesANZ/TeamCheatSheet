@@ -123,7 +123,7 @@ function CardDetailContent({ id }: { id: string }) {
     URL.revokeObjectURL(url);
   };
 
-  const loadCard = async () => {
+  const loadCard = async (attempt = 0) => {
     dispatchCardView({ type: "load" });
     const res = await fetch(`/api/cards/${id}`);
     if (res.status === 401) {
@@ -135,6 +135,13 @@ function CardDetailContent({ id }: { id: string }) {
     if (res.status === 403 && data.pendingInviteToken) {
       router.replace(`/invite/${data.pendingInviteToken}`);
       return;
+    }
+
+    // Freshly published cards can 404 for ~1s on a different serverless
+    // instance before Neo4j hydration catches up — retry briefly.
+    if (res.status === 404 && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      return loadCard(attempt + 1);
     }
 
     if (!res.ok) {
@@ -237,28 +244,43 @@ function CardDetailContent({ id }: { id: string }) {
           {forbiddenStub ? forbiddenStub.title : "Private Skill Card"}
         </h1>
         <p className="mt-1.5 text-xs text-ink-secondary">{errorMsg}</p>
-        {forbiddenStub && (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            disabled={requestSent}
-            onClick={async () => {
-              await fetch("/api/access-requests", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  cardId: forbiddenStub.id,
-                  requestType: "card_invite",
-                }),
-              });
-              dispatchCardView({ type: "request-sent" });
-            }}
-            className="mt-4 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-brand-700"
+            onClick={() => void loadCard(0)}
+            className="rounded-full border border-black/[0.08] bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
           >
-            {requestSent
-              ? "Access Requested"
-              : `Request Card from ${forbiddenStub.ownerName}`}
+            Try again
           </button>
-        )}
+          <Link
+            href="/"
+            className="rounded-full border border-black/[0.08] bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+          >
+            Back to cards
+          </Link>
+          {forbiddenStub && (
+            <button
+              type="button"
+              disabled={requestSent}
+              onClick={async () => {
+                await fetch("/api/access-requests", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    cardId: forbiddenStub.id,
+                    requestType: "card_invite",
+                  }),
+                });
+                dispatchCardView({ type: "request-sent" });
+              }}
+              className="rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:bg-brand-700"
+            >
+              {requestSent
+                ? "Access Requested"
+                : `Request Card from ${forbiddenStub.ownerName}`}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -1023,36 +1045,36 @@ function CardDetailContent({ id }: { id: string }) {
           onSelectScopedResources={
             isOwner
               ? async ({ toolKey, providerName, resources }) => {
-            const existingIdx = card.toolConnectors.findIndex(
-              (c) => c.toolKey === toolKey,
-            );
-            const nextConnectors = [...card.toolConnectors];
-            if (existingIdx >= 0) {
-              nextConnectors[existingIdx] = {
-                ...nextConnectors[existingIdx],
-                resources,
-              };
-            } else {
-              nextConnectors.push({
-                id: `conn-${Date.now()}`,
-                toolKey,
-                name: providerName,
-                requirement: "optional",
-                resources,
-                whyNeeded: `Live access configured by ${card.ownerName}`,
-                accessContactEmail: card.ownerEmail,
-              });
-            }
-            await fetch(`/api/cards/${card.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                changeSummary: `Updated scoped ${providerName} connection`,
-                patch: { toolConnectors: nextConnectors },
-              }),
-            });
-            await loadCard();
-          }
+                  const existingIdx = card.toolConnectors.findIndex(
+                    (c) => c.toolKey === toolKey,
+                  );
+                  const nextConnectors = [...card.toolConnectors];
+                  if (existingIdx >= 0) {
+                    nextConnectors[existingIdx] = {
+                      ...nextConnectors[existingIdx],
+                      resources,
+                    };
+                  } else {
+                    nextConnectors.push({
+                      id: `conn-${Date.now()}`,
+                      toolKey,
+                      name: providerName,
+                      requirement: "optional",
+                      resources,
+                      whyNeeded: `Live access configured by ${card.ownerName}`,
+                      accessContactEmail: card.ownerEmail,
+                    });
+                  }
+                  await fetch(`/api/cards/${card.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      changeSummary: `Updated scoped ${providerName} connection`,
+                      patch: { toolConnectors: nextConnectors },
+                    }),
+                  });
+                  await loadCard();
+                }
               : undefined
           }
         />
