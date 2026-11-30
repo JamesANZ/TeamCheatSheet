@@ -18,6 +18,7 @@ import {
   CardSystemPrompt,
   CardToolConnector,
   CardVersion,
+  CardVisibility,
   ConnectionProviderKey,
   Department,
   DomainJoinPolicy,
@@ -2691,6 +2692,84 @@ export async function removeOrgMember(input: {
 // Cards, Invitations & Access Control
 // ============================================================================
 
+export function isPublishedPublicCard(card: CapabilityCard): boolean {
+  return card.visibility === "public" && card.status === "published";
+}
+
+/**
+ * @notice Public-safe card payload for anonymous or link-based viewers (no secrets).
+ */
+export function toPublicCardView(card: CapabilityCard): CapabilityCard {
+  return {
+    ...card,
+    ownerEmail: card.ownerEmail,
+    contributors: (card.contributors || []).map((c) => ({
+      userId: c.userId,
+      name: c.name,
+      email: c.email,
+      department: c.department,
+      toolKey: c.toolKey,
+      addedAt: c.addedAt,
+    })),
+  };
+}
+
+/**
+ * @notice Loads a published public card by id/slug without requiring a session.
+ */
+export function getPublicCardById(cardId: string): CapabilityCard | null {
+  const state = loadGraphState();
+  const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
+  if (!card || !isPublishedPublicCard(card)) return null;
+  return toPublicCardView(card);
+}
+
+export async function resolvePublicCardById(
+  cardId: string,
+): Promise<CapabilityCard | null> {
+  let card = getPublicCardById(cardId);
+  if (card) return card;
+
+  await ensureGraphHydrated(true);
+  card = getPublicCardById(cardId);
+  if (card) return card;
+
+  await new Promise((r) => setTimeout(r, 400));
+  await ensureGraphHydrated(true);
+  return getPublicCardById(cardId);
+}
+
+/**
+ * @notice Recent published public cards for light signed-in discovery.
+ */
+export function listRecentPublicCards(options?: {
+  excludeOwnerId?: string;
+  excludeOwnerEmails?: string[];
+  limit?: number;
+}): CapabilityCard[] {
+  const state = loadGraphState();
+  const limit = options?.limit ?? 12;
+  const excludeEmails = new Set(
+    (options?.excludeOwnerEmails || []).map((e) => e.trim().toLowerCase()),
+  );
+
+  return state.cards
+    .filter((c) => {
+      if (!isPublishedPublicCard(c)) return false;
+      if (options?.excludeOwnerId && c.ownerId === options.excludeOwnerId) {
+        return false;
+      }
+      if (excludeEmails.has(c.ownerEmail.toLowerCase())) return false;
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    )
+    .slice(0, limit)
+    .map(toPublicCardView);
+}
+
 export function getCardAccessForUser(
   cardId: string,
   userEmail: string,
@@ -2706,7 +2785,18 @@ export function getCardAccessForUser(
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
   if (!card) return { allowed: false, isOwner: false, canContribute: false };
 
-  const normEmail = userEmail.trim().toLowerCase();
+  const isPublic = isPublishedPublicCard(card);
+  const normEmail = (userEmail || "").trim().toLowerCase();
+
+  if (!normEmail && !userId) {
+    return {
+      card,
+      allowed: isPublic,
+      isOwner: false,
+      canContribute: false,
+    };
+  }
+
   const isOwner =
     (Boolean(userId) && card.ownerId === userId) ||
     card.ownerEmail.toLowerCase() === normEmail;
@@ -2752,8 +2842,11 @@ export function getCardAccessForUser(
     }),
   );
 
-  const allowed = isOwner || invitation?.status === "accepted" || peer;
-  return { card, allowed, isOwner, canContribute: allowed, invitation };
+  const allowed =
+    isOwner || invitation?.status === "accepted" || peer || isPublic;
+  // Public viewers can read but only authorized teammates contribute.
+  const canContribute = isOwner || invitation?.status === "accepted" || peer;
+  return { card, allowed, isOwner, canContribute, invitation };
 }
 
 /**
@@ -2873,6 +2966,13 @@ export function getWorkspaceOverviewForUser(
         }))
     : [];
 
+  const ownedPublicCards = ownedCards.filter(isPublishedPublicCard);
+  const recentPublicCards = listRecentPublicCards({
+    excludeOwnerId: user?.id,
+    excludeOwnerEmails: Array.from(candidateEmails),
+    limit: 12,
+  });
+
   const pendingSuggestionCount = state.suggestions.filter(
     (s) => s.status === "pending" && ownedCards.some((o) => o.id === s.cardId),
   ).length;
@@ -2895,6 +2995,8 @@ export function getWorkspaceOverviewForUser(
     sharedCards,
     pendingInvitations,
     discoverableStubs,
+    ownedPublicCards,
+    recentPublicCards,
     pendingSuggestionCount,
     openAccessRequests,
   };
@@ -2917,7 +3019,7 @@ export async function createCapabilityCard(input: {
   tagline: string;
   summary: string;
   outOfScope: string;
-  visibility: "private" | "org_stub_requestable";
+  visibility: CardVisibility;
   concepts: Array<Omit<CardConcept, "id" | "embedding">>;
   rules: Array<Omit<CardRule, "id">>;
   exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
@@ -2931,7 +3033,11 @@ export async function createCapabilityCard(input: {
   const now = new Date().toISOString();
   const id = `card-${crypto.randomUUID().slice(0, 8)}`;
 
-  const resolvedOrgId = input.orgId || input.owner.activeOrgId;
+  // Public showcase cards may omit org scope; workplace cards inherit active org.
+  const resolvedOrgId =
+    input.visibility === "public"
+      ? input.orgId
+      : input.orgId || input.owner.activeOrgId;
   const resolvedTeam = input.teamId
     ? state.teams.find((t) => t.id === input.teamId)
     : undefined;

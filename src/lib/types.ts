@@ -320,8 +320,10 @@ export interface ExampleQuestion {
 }
 
 /**
- * @notice Complete AI Capability Card packaging team context, rules, and tool connectors.
+ * @notice Card sharing mode: invite-only, org-discoverable stub, or open public link.
  */
+export type CardVisibility = "private" | "org_stub_requestable" | "public";
+
 /**
  * @notice Teammate who connected a relevant source and added context to a shared card.
  */
@@ -350,7 +352,7 @@ export interface CapabilityCard {
   ownerEmail: string;
   ownerRole: string;
   contributors?: CardContributor[];
-  visibility: "private" | "org_stub_requestable";
+  visibility: CardVisibility;
   status: "draft" | "published";
   version: number;
   concepts: CardConcept[];

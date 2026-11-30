@@ -30,8 +30,9 @@ Plain-English copy focused on sharing the tools and context people need to work 
 ### The Solution
 
 1. **Capture in plain English:** Chat with TeamCheatSheet for a few minutes to explain how your team works and pick which tools coworkers should connect.
-2. **Share privately:** Invite specific colleagues. Company repo and folder permissions are always respected.
-3. **Use anywhere:** Teammates follow a quick checklist for Claude, ChatGPT, Copilot, or built-in chat and get grounded answers right away.
+2. **Share privately by default:** Invite specific colleagues. Company repo and folder permissions are always respected.
+3. **Optionally publish a public Skill Card:** Share a cool personal setup (public GitHub links, bookmarks, skills) with anyone via a link — no invite required. Live private-tool access stays invite-gated.
+4. **Use anywhere:** Teammates follow a quick checklist for Claude, ChatGPT, Copilot, or built-in chat and get grounded answers right away.
 
 ---
 
@@ -47,5 +48,5 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ## 5. Copy Guardrails
 
-- **Use:** _tools to connect, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default._
+- **Use:** _tools to connect, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default, public Skill Cards for shareable setups._
 - **Avoid:** _GraphRAG, ontology, knowledge fabric, vector embeddings, context orchestration, agentic mesh._

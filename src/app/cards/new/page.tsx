@@ -26,6 +26,10 @@ import {
   Trash2,
   Loader2,
   Users,
+  AlertTriangle,
+  Globe,
+  Lock,
+  Building2,
 } from "lucide-react";
 import {
   DEPARTMENT_TEMPLATES,
@@ -43,6 +47,7 @@ import {
   CardBookmark,
   CardSkill,
   CardSystemPrompt,
+  CardVisibility,
   ConnectionProviderKey,
   Department,
   PublicConnectionStatus,
@@ -67,7 +72,34 @@ interface DraftBookmark {
   target: string;
   toolKey?: ToolKey;
   note: string;
+  isPrivate?: boolean;
 }
+
+const VISIBILITY_OPTIONS: Array<{
+  value: CardVisibility;
+  label: string;
+  description: string;
+  icon: typeof Lock;
+}> = [
+  {
+    value: "private",
+    label: "Private",
+    description: "Invite-only. Only people you share with can open it.",
+    icon: Lock,
+  },
+  {
+    value: "org_stub_requestable",
+    label: "Org discoverable",
+    description: "Teammates can find a stub and request access.",
+    icon: Building2,
+  },
+  {
+    value: "public",
+    label: "Public",
+    description: "Anyone with the link can view (no login required).",
+    icon: Globe,
+  },
+];
 
 interface DraftCard {
   title: string;
@@ -75,7 +107,7 @@ interface DraftCard {
   tagline: string;
   summary: string;
   outOfScope: string;
-  visibility: "private" | "org_stub_requestable";
+  visibility: CardVisibility;
   toolConnectors: DraftConnector[];
   bookmarks: DraftBookmark[];
   rules: Array<{
@@ -123,6 +155,7 @@ function CreateCardStudioContent() {
   const [customToolInput, setCustomToolInput] = useState("");
 
   const [bookmarks, setBookmarks] = useState<DraftBookmark[]>([]);
+  const [privateRepoTargets, setPrivateRepoTargets] = useState<string[]>([]);
   const [bmLabel, setBmLabel] = useState("");
   const [bmTarget, setBmTarget] = useState("");
   const [bmNote, setBmNote] = useState("");
@@ -420,8 +453,14 @@ function CreateCardStudioContent() {
       }
       setDraft({
         ...data.draft,
-        bookmarks: data.draft.bookmarks || bookmarks,
-        visibility: "org_stub_requestable",
+        bookmarks: (data.draft.bookmarks || bookmarks).map(
+          (b: DraftBookmark) => ({
+            ...b,
+            isPrivate:
+              b.isPrivate || privateRepoTargets.includes(b.target) || undefined,
+          }),
+        ),
+        visibility: data.draft.visibility || "org_stub_requestable",
       });
     } catch (err) {
       dispatchStudio({
@@ -445,7 +484,9 @@ function CreateCardStudioContent() {
           ...draft,
           orgId: activeOrgId || undefined,
           teamId: selectedTeamId || undefined,
-          bookmarks: draft.bookmarks as Array<Omit<CardBookmark, "id">>,
+          bookmarks: draft.bookmarks.map(
+            ({ isPrivate: _isPrivate, ...b }) => b,
+          ) as Array<Omit<CardBookmark, "id">>,
           skills,
           systemPrompts,
           referenceDocs: docs,
@@ -818,7 +859,9 @@ function CreateCardStudioContent() {
                     ?.notes || ""
                 }
                 domainContext={`${department} | ${transcriptText.slice(0, 400)}`}
-                onUpdateTool={(nextRepos, nextNotes) => {
+                onUpdateTool={(nextRepos, nextNotes, meta) => {
+                  const privateSet = new Set(meta?.privateRepos || []);
+                  setPrivateRepoTargets(Array.from(privateSet));
                   setSelectedConnectors((prev) => {
                     const existing = prev.find((c) => c.toolKey === "github");
                     if (existing) {
@@ -856,6 +899,7 @@ function CreateCardStudioContent() {
                         note:
                           nextNotes ||
                           `Repository retrieved from work GitHub org for this Skill Card.`,
+                        isPrivate: privateSet.has(fullName) || undefined,
                       })),
                     ];
                   });
@@ -1047,6 +1091,61 @@ function CreateCardStudioContent() {
                   }
                   className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-600"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-900">
+                  Visibility
+                </div>
+                <div className="grid gap-1.5">
+                  {VISIBILITY_OPTIONS.map((opt) => {
+                    const Icon = opt.icon;
+                    const selected = draft.visibility === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setDraft({ ...draft, visibility: opt.value })
+                        }
+                        className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
+                          selected
+                            ? "border-brand-400 bg-brand-50 ring-1 ring-brand-200"
+                            : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                        }`}
+                      >
+                        <Icon
+                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                            selected ? "text-brand-600" : "text-slate-400"
+                          }`}
+                        />
+                        <div>
+                          <div className="text-xs font-bold text-slate-900">
+                            {opt.label}
+                          </div>
+                          <div className="text-[11px] leading-snug text-slate-500">
+                            {opt.description}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {draft.visibility === "public" &&
+                  (draft.bookmarks.some((b) => b.isPrivate) ||
+                    draft.bookmarks.some((b) =>
+                      privateRepoTargets.includes(b.target),
+                    )) && (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <span>
+                        This card lists private GitHub repos. Public viewers
+                        will see the names/links as metadata only — they will
+                        not get live private-repo access. Prefer public repos or
+                        URLs for showcase cards.
+                      </span>
+                    </div>
+                  )}
               </div>
 
               {/* 1. Connectors */}

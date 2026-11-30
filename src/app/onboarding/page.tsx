@@ -63,7 +63,7 @@ interface DraftCardPreview {
   tagline: string;
   summary: string;
   outOfScope: string;
-  visibility: "private" | "org_stub_requestable";
+  visibility: "private" | "org_stub_requestable" | "public";
   concepts: Array<{
     name: string;
     summary: string;

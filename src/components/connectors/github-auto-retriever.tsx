@@ -22,6 +22,10 @@ import type {
 } from "@/lib/connectors/github";
 import { githubRetrieveReducer } from "@/lib/state/machines";
 
+export type GitHubRepoUpdateMeta = {
+  privateRepos?: string[];
+};
+
 interface GitHubAutoRetrieverProps {
   returnToPath: string;
   selectedRepos: string[];
@@ -29,7 +33,11 @@ interface GitHubAutoRetrieverProps {
   domainContext?: string;
   autoRunOnMount?: boolean;
   reviewOrgAccessOnMount?: boolean;
-  onUpdateTool: (nextRepos: string[], nextWhatLivesHere: string) => void;
+  onUpdateTool: (
+    nextRepos: string[],
+    nextWhatLivesHere: string,
+    meta?: GitHubRepoUpdateMeta,
+  ) => void;
   onAutoPopulateProfileSections?: (bundle: AutoPopulatedGitHubBundle) => void;
 }
 
@@ -118,6 +126,21 @@ export function GitHubAutoRetriever({
       language?: string | null;
     }>
   >([]);
+
+  const buildRepoMeta = useCallback(
+    (
+      repos: string[],
+      source: Array<{
+        fullName: string;
+        private?: boolean;
+      }> = discoveredBookmarks,
+    ): GitHubRepoUpdateMeta => ({
+      privateRepos: repos.filter((fullName) =>
+        source.some((b) => b.fullName === fullName && b.private),
+      ),
+    }),
+    [discoveredBookmarks],
+  );
 
   const orgChoices = useMemo(() => {
     const set = new Set<string>();
@@ -246,7 +269,15 @@ export function GitHubAutoRetriever({
             ? recommendedFullNames
             : bundle.repoBookmarks.map((b) => b.fullName);
 
-        onUpdateTool(chosen, bundle.whatLivesHereSummary);
+        const withPrivate = bundle.repoBookmarks.map((b) => ({
+          ...b,
+          private: reposMeta.get(b.fullName)?.private,
+        }));
+        onUpdateTool(chosen, bundle.whatLivesHereSummary, {
+          privateRepos: chosen.filter((fullName) =>
+            withPrivate.some((b) => b.fullName === fullName && b.private),
+          ),
+        });
         onAutoPopulateProfileSections?.(bundle);
         dispatchRetrieve({
           type: "succeed",
@@ -380,7 +411,7 @@ export function GitHubAutoRetriever({
     const next = cleanExisting.includes(fullName)
       ? cleanExisting.filter((r) => r !== fullName)
       : [...cleanExisting, fullName];
-    onUpdateTool(next, whatLivesHere);
+    onUpdateTool(next, whatLivesHere, buildRepoMeta(next));
   };
 
   return (
@@ -688,7 +719,7 @@ export function GitHubAutoRetriever({
                 .split(",")
                 .map((s) => s.trim())
                 .filter(Boolean);
-              onUpdateTool(list, whatLivesHere);
+              onUpdateTool(list, whatLivesHere, buildRepoMeta(list));
             }}
             placeholder="e.g. APlusFinance/contracts, APlusFinance/app"
             className="mt-1 w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs"
@@ -701,7 +732,13 @@ export function GitHubAutoRetriever({
           <input
             type="text"
             value={whatLivesHere}
-            onChange={(e) => onUpdateTool(selectedRepos, e.target.value)}
+            onChange={(e) =>
+              onUpdateTool(
+                selectedRepos,
+                e.target.value,
+                buildRepoMeta(selectedRepos),
+              )
+            }
             placeholder="Auto-filled from GitHub or describe what lives here"
             className="mt-1 w-full rounded-lg border border-black/[0.12] bg-surface px-3 py-1.5 text-xs"
           />

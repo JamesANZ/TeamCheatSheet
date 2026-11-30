@@ -25,6 +25,9 @@ import {
   Sparkles,
   Download,
   Plus,
+  Globe,
+  Lock as LockIcon,
+  Link2,
 } from "lucide-react";
 import { ConnectionDrawer } from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
@@ -40,6 +43,7 @@ import {
   CardSkill,
   CardSystemPrompt,
   CardVersion,
+  CardVisibility,
   ConnectionProviderKey,
   UpdateSuggestion,
   WorkAIPlatform,
@@ -59,6 +63,7 @@ interface CardBundleResponse {
   versions: CardVersion[];
   suggestions: UpdateSuggestion[];
   accessRequests: AccessRequestItem[];
+  isPublicView?: boolean;
 }
 
 function CardDetailContent({ id }: { id: string }) {
@@ -104,6 +109,7 @@ function CardDetailContent({ id }: { id: string }) {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
 
@@ -127,7 +133,9 @@ function CardDetailContent({ id }: { id: string }) {
     dispatchCardView({ type: "load" });
     const res = await fetch(`/api/cards/${id}`);
     if (res.status === 401) {
-      router.replace("/login");
+      router.replace(
+        `/login?callbackUrl=${encodeURIComponent(`/cards/${id}`)}`,
+      );
       return;
     }
     const data = await res.json();
@@ -158,22 +166,20 @@ function CardDetailContent({ id }: { id: string }) {
       setSelectedPlatform(data.myInvitation.selectedPlatform);
     }
 
-    fetch("/api/mcp")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((m) => {
-        if (m) setMcpData(m);
-      })
-      .catch(() => {});
+    if (authStatus === "authenticated") {
+      fetch("/api/mcp")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => {
+          if (m) setMcpData(m);
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") {
-      router.replace("/login");
-      return;
-    }
-    if (authStatus === "authenticated") {
-      loadCard();
-    }
+    if (authStatus === "loading") return;
+    // Public cards load for anonymous viewers; private cards 401 → login.
+    void loadCard();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authStatus, id]);
 
@@ -181,6 +187,26 @@ function CardDetailContent({ id }: { id: string }) {
     navigator.clipboard.writeText(val);
     setCopiedId(key);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleVisibilityChange = async (visibility: CardVisibility) => {
+    if (!bundle?.isOwner) return;
+    setVisibilitySaving(true);
+    try {
+      const res = await fetch(`/api/cards/${bundle.card.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          changeSummary: `Set visibility to ${visibility}`,
+          patch: { visibility },
+        }),
+      });
+      if (res.ok) {
+        await loadCard();
+      }
+    } finally {
+      setVisibilitySaving(false);
+    }
   };
 
   const handleSendInvite = async (e: React.FormEvent) => {
@@ -285,10 +311,24 @@ function CardDetailContent({ id }: { id: string }) {
     );
   }
 
-  const { card, isOwner, canContribute, invitations, versions, suggestions } =
-    bundle;
+  const {
+    card,
+    isOwner,
+    canContribute,
+    invitations,
+    versions,
+    suggestions,
+    isPublicView,
+  } = bundle;
   const pendingSuggestions = suggestions.filter((s) => s.status === "pending");
   const bookmarks = card.bookmarks || [];
+  const isAnonymousPublic = Boolean(
+    isPublicView && authStatus !== "authenticated",
+  );
+  const cardPublicUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/cards/${card.id}`
+      : `/cards/${card.id}`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
@@ -297,11 +337,22 @@ function CardDetailContent({ id }: { id: string }) {
         <div className="p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
                   {card.teamName || card.department}
                 </span>
+                {card.visibility === "public" ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+                    <Globe className="h-3 w-3" />
+                    Public
+                  </span>
+                ) : card.visibility === "private" ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-black/[0.08] bg-surface-subtle px-2 py-0.5 font-semibold text-ink-muted">
+                    <LockIcon className="h-3 w-3" />
+                    Private
+                  </span>
+                ) : null}
                 <span className="text-ink-muted">
                   Maintained by{" "}
                   <strong className="font-semibold text-ink">
@@ -319,6 +370,22 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isOwner && card.visibility === "public" && (
+                <button
+                  type="button"
+                  onClick={() => copyValue("public-link", cardPublicUrl)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  {copiedId === "public-link" ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5" />
+                  )}
+                  {copiedId === "public-link"
+                    ? "Link copied"
+                    : "Copy public link"}
+                </button>
+              )}
               {isOwner && (
                 <button
                   type="button"
@@ -326,16 +393,27 @@ function CardDetailContent({ id }: { id: string }) {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.12] bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-brand-600" />
-                  Share with Teammate
+                  Share
                 </button>
               )}
-              <Link
-                href={`/ask?cardId=${card.id}`}
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
-              >
-                Ask with Card
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {!isAnonymousPublic && (
+                <Link
+                  href={`/ask?cardId=${card.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
+                >
+                  Ask with Card
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+              {isAnonymousPublic && (
+                <Link
+                  href={`/signup?callbackUrl=${encodeURIComponent(`/cards/${card.id}`)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
+                >
+                  Create your own card
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -363,27 +441,33 @@ function CardDetailContent({ id }: { id: string }) {
               }`}
             >
               <Users className="h-3.5 w-3.5" />
-              Shared With (
-              {invitations.filter((i) => i.status !== "revoked").length})
+              Sharing
+              {card.visibility !== "public" && (
+                <span>
+                  ({invitations.filter((i) => i.status !== "revoked").length})
+                </span>
+              )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setActiveTab("updates")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === "updates"
-                ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
-                : "text-ink-secondary hover:text-ink"
-            }`}
-          >
-            <History className="h-3.5 w-3.5" />
-            History (v{card.version})
-            {isOwner && pendingSuggestions.length > 0 && (
-              <span className="rounded-full bg-clay-500 px-1.5 text-[10px] font-bold text-white">
-                {pendingSuggestions.length}
-              </span>
-            )}
-          </button>
+          {!isAnonymousPublic && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("updates")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === "updates"
+                  ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
+                  : "text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              History (v{card.version})
+              {isOwner && pendingSuggestions.length > 0 && (
+                <span className="rounded-full bg-clay-500 px-1.5 text-[10px] font-bold text-white">
+                  {pendingSuggestions.length}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -497,7 +581,7 @@ function CardDetailContent({ id }: { id: string }) {
                 )}
               </div>
 
-              {mcpData && (
+              {mcpData && !isAnonymousPublic && (
                 <div className="mt-4">
                   <McpQuickConnect
                     cleanMcpUrl={
@@ -780,7 +864,7 @@ function CardDetailContent({ id }: { id: string }) {
             </section>
           </div>
 
-          {canContribute && (
+          {canContribute && !isAnonymousPublic && (
             <CardContributorPanel
               card={card}
               isOwner={isOwner}
@@ -793,19 +877,30 @@ function CardDetailContent({ id }: { id: string }) {
           {card.exampleQuestions.length > 0 && (
             <section className="float-card overflow-hidden">
               <div className="border-b border-black/[0.04] px-5 py-2.5 text-xs font-semibold text-ink">
-                Try Asking With This Skill Card
+                {isAnonymousPublic
+                  ? "Example Questions"
+                  : "Try Asking With This Skill Card"}
               </div>
               <div className="grid gap-2.5 p-5 sm:grid-cols-2">
-                {card.exampleQuestions.map((eq) => (
-                  <Link
-                    key={eq.id}
-                    href={`/ask?cardId=${card.id}&q=${encodeURIComponent(eq.question)}`}
-                    className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
-                  >
-                    <span>“{eq.question}”</span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600" />
-                  </Link>
-                ))}
+                {card.exampleQuestions.map((eq) =>
+                  isAnonymousPublic ? (
+                    <div
+                      key={eq.id}
+                      className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink"
+                    >
+                      “{eq.question}”
+                    </div>
+                  ) : (
+                    <Link
+                      key={eq.id}
+                      href={`/ask?cardId=${card.id}&q=${encodeURIComponent(eq.question)}`}
+                      className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
+                    >
+                      <span>“{eq.question}”</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                    </Link>
+                  ),
+                )}
               </div>
             </section>
           )}
@@ -814,38 +909,102 @@ function CardDetailContent({ id }: { id: string }) {
 
       {activeTab === "sharing" && isOwner && (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="float-card p-6 lg:col-span-5">
-            <h2 className="text-sm font-bold text-ink">
-              Send Skill Card to a Teammate
-            </h2>
-            <p className="mt-1 text-xs text-ink-muted">
-              Creates a private link for their work email.
-            </p>
+          <div className="float-card space-y-5 p-6 lg:col-span-5">
+            <div>
+              <h2 className="text-sm font-bold text-ink">Visibility</h2>
+              <p className="mt-1 text-xs text-ink-muted">
+                Public cards open with a link — no invite required. Workplace
+                cards can stay private or org-discoverable.
+              </p>
+              <div className="mt-3 grid gap-1.5">
+                {(
+                  [
+                    {
+                      value: "private" as const,
+                      label: "Private",
+                      hint: "Invite only",
+                    },
+                    {
+                      value: "org_stub_requestable" as const,
+                      label: "Org discoverable",
+                      hint: "Teammates can request access",
+                    },
+                    {
+                      value: "public" as const,
+                      label: "Public",
+                      hint: "Anyone with the link",
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={visibilitySaving}
+                    onClick={() => void handleVisibilityChange(opt.value)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      card.visibility === opt.value
+                        ? "border-brand-400 bg-brand-50 ring-1 ring-brand-200"
+                        : "border-black/[0.08] bg-surface hover:bg-surface-subtle"
+                    }`}
+                  >
+                    <span className="font-semibold text-ink">{opt.label}</span>
+                    <span className="text-ink-muted">{opt.hint}</span>
+                  </button>
+                ))}
+              </div>
+              {card.visibility === "public" && (
+                <button
+                  type="button"
+                  onClick={() => copyValue("public-link-share", cardPublicUrl)}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  {copiedId === "public-link-share" ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5" />
+                  )}
+                  {copiedId === "public-link-share"
+                    ? "Public link copied"
+                    : "Copy public link"}
+                </button>
+              )}
+            </div>
 
-            <form onSubmit={handleSendInvite} className="mt-4 space-y-3">
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="teammate@company.com"
-                className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="Name (optional)"
-                className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={inviting}
-                className="w-full rounded-full bg-brand-600 py-2.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-              >
-                {inviting ? "Creating Link..." : "Create Share Link"}
-              </button>
-            </form>
+            <div>
+              <h2 className="text-sm font-bold text-ink">
+                Send Skill Card to a Teammate
+              </h2>
+              <p className="mt-1 text-xs text-ink-muted">
+                {card.visibility === "public"
+                  ? "Optional email invite for teammates who should also get setup checklists."
+                  : "Creates a private link for their work email."}
+              </p>
+
+              <form onSubmit={handleSendInvite} className="mt-4 space-y-3">
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="teammate@company.com"
+                  className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="Name (optional)"
+                  className="w-full rounded-lg border border-black/[0.12] px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={inviting}
+                  className="w-full rounded-full bg-brand-600 py-2.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {inviting ? "Creating Link..." : "Create Share Link"}
+                </button>
+              </form>
+            </div>
           </div>
 
           <div className="float-card p-6 lg:col-span-7">

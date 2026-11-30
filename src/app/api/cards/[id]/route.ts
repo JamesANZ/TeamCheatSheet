@@ -1,6 +1,7 @@
 /**
  * @title Single Capability Card API
  * @notice Enforces graph-level read permissions and handles versioned owner edits.
+ *          Published public cards are readable without a session (sanitized payload).
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
@@ -9,26 +10,42 @@ import {
   getCardCreatorConnectionsSummary,
   getCardDetailsBundle,
   resolveCardAccessForUser,
+  resolvePublicCardById,
+  toPublicCardView,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
-import { CapabilityCard } from "@/lib/types";
+import { CapabilityCard, CardVisibility } from "@/lib/types";
 
 /**
- * @notice Loads a single Capability Card if the signed-in user is the owner or an accepted invitee.
- * @param _req Incoming request.
- * @param context Route params containing card `id` or `slug`.
- * @return Authorized card bundle or 403/404 response.
+ * @notice Loads a single Capability Card if the signed-in user is authorized,
+ *         or if the card is published as public (anonymous allowed).
  */
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await context.params;
   const user = await getCurrentWorkUser();
+
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const publicCard = await resolvePublicCardById(id);
+    if (!publicCard) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json({
+      card: toPublicCardView(publicCard),
+      creatorConnections: {},
+      isOwner: false,
+      canContribute: false,
+      myInvitation: null,
+      invitations: [],
+      versions: [],
+      suggestions: [],
+      accessRequests: [],
+      isPublicView: true,
+    });
   }
 
-  const { id } = await context.params;
   const access = await resolveCardAccessForUser(id, user.email, user.id);
 
   if (!access.card) {
@@ -74,24 +91,33 @@ export async function GET(
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
 
+  const isPublicOnlyViewer =
+    access.card.visibility === "public" &&
+    !access.isOwner &&
+    !access.canContribute;
+
   return NextResponse.json({
-    card: bundle.card,
-    creatorConnections: getCardCreatorConnectionsSummary(bundle.card),
+    card: isPublicOnlyViewer ? toPublicCardView(bundle.card) : bundle.card,
+    creatorConnections:
+      access.isOwner || access.canContribute
+        ? getCardCreatorConnectionsSummary(bundle.card)
+        : {},
     isOwner: access.isOwner,
     canContribute: access.canContribute,
     myInvitation: access.invitation || null,
     invitations: access.isOwner ? bundle.invitations : [],
-    versions: bundle.versions,
+    versions: access.isOwner || access.canContribute ? bundle.versions : [],
     suggestions: access.isOwner ? bundle.suggestions : [],
     accessRequests: access.isOwner ? bundle.accessRequests : [],
+    isPublicView:
+      access.card.visibility === "public" &&
+      !access.isOwner &&
+      !(access.invitation?.status === "accepted"),
   });
 }
 
 /**
  * @notice Applies owner edits to a Capability Card and records a new version snapshot.
- * @param req Incoming JSON request with `changeSummary` and `patch`.
- * @param context Route params containing card `id`.
- * @return Updated `CapabilityCard` JSON response.
  */
 export async function PATCH(
   req: Request,
@@ -126,8 +152,19 @@ export async function PATCH(
     >;
   };
 
+  if (
+    body.patch.visibility !== undefined &&
+    !(
+      ["private", "org_stub_requestable", "public"] as CardVisibility[]
+    ).includes(body.patch.visibility)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid visibility value." },
+      { status: 400 },
+    );
+  }
+
   try {
-    // Ensure this instance has the card before patching (post-create race).
     const access = await resolveCardAccessForUser(id, user.email, user.id);
     if (!access.card) {
       return NextResponse.json({ error: "Card not found" }, { status: 404 });

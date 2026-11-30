@@ -16,6 +16,7 @@ import {
   CardSkill,
   CardSystemPrompt,
   CardToolConnector,
+  CardVisibility,
   Department,
   ExampleQuestion,
   ReferenceDoc,
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
     tagline: string;
     summary: string;
     outOfScope: string;
-    visibility?: "private" | "org_stub_requestable";
+    visibility?: CardVisibility;
     concepts: Array<Omit<CardConcept, "id" | "embedding">>;
     rules: Array<Omit<CardRule, "id">>;
     exampleQuestions: Array<Omit<ExampleQuestion, "id">>;
@@ -66,9 +67,22 @@ export async function POST(req: Request) {
     );
   }
 
+  const visibility: CardVisibility = body.visibility || "private";
+  if (
+    !(
+      ["private", "org_stub_requestable", "public"] as CardVisibility[]
+    ).includes(visibility)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid visibility value." },
+      { status: 400 },
+    );
+  }
+
   const created = await createCapabilityCard({
     owner: user,
-    orgId: body.orgId || user.activeOrgId,
+    orgId:
+      visibility === "public" ? body.orgId : body.orgId || user.activeOrgId,
     teamId: body.teamId,
     title: body.title.trim(),
     department: body.department || user.department || "Operations",
@@ -77,7 +91,7 @@ export async function POST(req: Request) {
     outOfScope:
       body.outOfScope?.trim() ||
       `Contact ${user.name} (${user.email}) directly for formal sign-offs or policy exceptions.`,
-    visibility: body.visibility || "private",
+    visibility,
     concepts: body.concepts || [],
     rules: body.rules || [],
     exampleQuestions: body.exampleQuestions || [],

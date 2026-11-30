@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Building2,
   FileText,
+  Globe,
 } from "lucide-react";
 import { getDepartmentBadgeClasses } from "@/lib/catalog/templates-and-tools";
 import {
@@ -53,6 +54,8 @@ interface OverviewResponse {
     tagline: string;
     ownerName: string;
   }>;
+  ownedPublicCards?: CapabilityCard[];
+  recentPublicCards?: CapabilityCard[];
 }
 
 export default function HomePage() {
@@ -279,6 +282,12 @@ export default function HomePage() {
                     >
                       {card.teamName || card.department}
                     </span>
+                    {card.visibility === "public" && (
+                      <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                        <Globe className="h-2.5 w-2.5" />
+                        Public
+                      </span>
+                    )}
                     <Link
                       href={`/cards/${card.id}`}
                       className="text-xs font-semibold text-ink hover:underline"
@@ -374,6 +383,75 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {/* Public Skill Cards */}
+      {((data.recentPublicCards && data.recentPublicCards.length > 0) ||
+        (data.ownedPublicCards && data.ownedPublicCards.length > 0)) && (
+        <section className="float-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-black/[0.04] px-5 py-3">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <Globe className="h-3.5 w-3.5 text-emerald-600" />
+              Public cards
+            </span>
+            <span className="font-mono text-[11px] text-ink-muted">
+              {(data.ownedPublicCards?.length || 0) +
+                (data.recentPublicCards?.length || 0)}
+            </span>
+          </div>
+          <div className="divide-y divide-black/[0.04]">
+            {(data.ownedPublicCards || []).map((card) => (
+              <Link
+                key={`owned-public-${card.id}`}
+                href={`/cards/${card.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-surface-subtle/50"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                      Yours · Public
+                    </span>
+                    <span className="text-sm font-semibold text-ink">
+                      {card.title}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-1 text-xs text-ink-secondary">
+                    {card.tagline || card.summary}
+                  </p>
+                </div>
+                <span className="text-xs text-ink-muted">
+                  Copy link from card
+                </span>
+              </Link>
+            ))}
+            {(data.recentPublicCards || []).map((card) => (
+              <Link
+                key={`recent-public-${card.id}`}
+                href={`/cards/${card.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-surface-subtle/50"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${getDepartmentBadgeClasses(
+                        card.teamName || card.department,
+                      )}`}
+                    >
+                      {card.teamName || card.department}
+                    </span>
+                    <span className="text-sm font-semibold text-ink">
+                      {card.title}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-1 text-xs text-ink-secondary">
+                    {card.tagline || card.summary}
+                  </p>
+                </div>
+                <span className="text-xs text-ink-muted">{card.ownerName}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Requestable Org Cards */}
       {data.discoverableStubs.length > 0 && (

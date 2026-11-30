@@ -27,8 +27,9 @@ Companies give employees **Claude Enterprise, ChatGPT, and Microsoft Copilot**, 
 ## 2. How TeamCheatSheet Solves It
 
 1. **Teach once in plain English:** Anyone in Engineering, Legal, Marketing, Business Development, Finance, or Operations chats with the AI interviewer and selects which workplace tool connectors teammates should turn on.
-2. **Share privately:** Cards are private by default. Only invited, signed-in coworkers can open them.
-3. **Plug into any work AI:** Recipients follow a short checklist to connect recommended tools in **Claude Enterprise, ChatGPT, Microsoft Copilot**, or TeamCheatSheet's built-in Q&A chat.
+2. **Share privately by default:** Workplace cards stay private or org-discoverable. Only invited or authorized coworkers open them.
+3. **Optionally publish public Skill Cards:** Showcase a personal setup with public GitHub/other links via a shareable URL — viewable without login. Live private-tool access remains invite-gated.
+4. **Plug into any work AI:** Recipients follow a short checklist to connect recommended tools in **Claude Enterprise, ChatGPT, Microsoft Copilot**, or TeamCheatSheet's built-in Q&A chat.
 
 ```mermaid
 flowchart LR
@@ -60,10 +61,11 @@ flowchart LR
 1. **Conversational Card Creator:** Pick a department template (Engineering, Legal, Marketing, BD, Finance, Executive, Operations, or Custom), chat in plain English, upload optional notes, and review the generated card before publishing.
 2. **Tool Connector Guide & Discovery:** Recommend Required or Optional connectors (GitHub, Google Drive, SharePoint, Slack, Teams, Notion, Confluence, HubSpot, Salesforce, Linear/Jira, NetSuite/Ramp) and run live GitHub repo discovery while creating a card.
 3. **Readable Card Pages:** Every card clearly lists what it covers, who maintains it, required vs. optional tools, and clickable example questions.
-4. **Private Sharing & Safe Permissions:** Verified sign-in via NextAuth, instant access revocation, and zero permission bypass. Every user queries live tools with their own credentials.
-5. **Guided Setup Checklist:** Tailored steps for Claude Enterprise, ChatGPT, Microsoft Copilot, or built-in chat, including a one-click access request when a recipient lacks repo or folder permissions.
-6. **Cross-Team Card Combining:** Turn on multiple cards together (for example Engineering + Legal + BD). Neo4j retrieves only the connected concepts and rules needed for each question, keeping context windows small and accurate.
-7. **Maintainer Review Inbox & Version History:** Recurring uncovered questions become suggested improvements that owners can approve or dismiss, tracked with full version history.
+4. **Private Sharing & Safe Permissions:** Verified sign-in via NextAuth, instant access revocation, and zero permission bypass. Every user queries live tools with their own credentials. Public Skill Cards are an explicit opt-in for link-based viewing of public metadata only.
+5. **Public Skill Cards:** Creators can publish a card as public, copy a share link, and list public repos/bookmarks for anyone to browse.
+6. **Guided Setup Checklist:** Tailored steps for Claude Enterprise, ChatGPT, Microsoft Copilot, or built-in chat, including a one-click access request when a recipient lacks repo or folder permissions.
+7. **Cross-Team Card Combining:** Turn on multiple cards together (for example Engineering + Legal + BD). Neo4j retrieves only the connected concepts and rules needed for each question, keeping context windows small and accurate.
+8. **Maintainer Review Inbox & Version History:** Recurring uncovered questions become suggested improvements that owners can approve or dismiss, tracked with full version history.
 
 ---
 
@@ -71,7 +73,8 @@ flowchart LR
 
 - **What if a creator connects zero external tools?** Cards built purely from the AI interview and pasted notes still work end to end.
 - **What if a recipient lacks GitHub or folder access?** They still get answers from the approved knowledge inside the card, plus a direct button to request tool access from the owner.
-- **How does external AI sync work?** Claude and ChatGPT connect via a user-scoped MCP URL (`/api/mcp?token=...`), while Projects, Custom GPTs, and Copilot Agents can also use the generated setup pack.
+- **What if someone publishes a public card that lists private repos?** Viewers see names/links as metadata only — they do not get live private-repo access. Prefer public repos or URLs for showcase cards.
+- **How does external AI sync work?** Claude and ChatGPT connect via a user-scoped MCP URL (`/api/mcp?token=...`), while Projects, Custom GPTs, and Copilot Agents can also use the generated setup pack. Anonymous public viewers get view-only pages (Ask/MCP stay signed-in).
 
 ---
 
