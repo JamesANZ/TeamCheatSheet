@@ -6,6 +6,7 @@
 
 import {
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -375,7 +376,89 @@ function CreateCardStudioContent() {
     [],
   );
 
-  const { messages, sendMessage, status: chatStatus } = useChat({ transport });
+  const applyGitHubSuggestions = useCallback(
+    (
+      repos: Array<{
+        fullName: string;
+        description?: string;
+        private?: boolean;
+      }>,
+    ) => {
+      if (!repos.length) return;
+      const names = repos.map((r) => r.fullName).filter(Boolean);
+      setSelectedConnectors((prev) => {
+        const existing = prev.find((c) => c.toolKey === "github");
+        if (existing) {
+          const merged = Array.from(
+            new Set([...(existing.resources || []), ...names]),
+          );
+          return prev.map((c) =>
+            c.toolKey === "github"
+              ? {
+                  ...c,
+                  resources: merged,
+                  whyNeeded:
+                    c.whyNeeded ||
+                    "Live GitHub repos the interviewer pulled for this card.",
+                }
+              : c,
+          );
+        }
+        return [
+          ...prev,
+          {
+            toolKey: "github" as ToolKey,
+            name: "GitHub",
+            requirement: "optional" as const,
+            resources: names,
+            whyNeeded:
+              "Live GitHub repos the interviewer pulled for this card.",
+          },
+        ];
+      });
+      setBookmarks((prev) => {
+        const next = [...prev];
+        for (const repo of repos) {
+          if (next.some((b) => b.target === repo.fullName)) continue;
+          next.push({
+            label: repo.fullName.split("/").pop() || repo.fullName,
+            target: repo.fullName,
+            toolKey: "github",
+            note:
+              repo.description?.trim() ||
+              `Included from connected GitHub${
+                repo.private ? " (private)" : ""
+              }.`,
+            isPrivate: repo.private,
+          });
+        }
+        return next;
+      });
+      setLeftTab("connectors");
+    },
+    [],
+  );
+
+  const {
+    messages,
+    sendMessage,
+    status: chatStatus,
+  } = useChat({
+    transport,
+    onData: (dataPart) => {
+      if (dataPart.type !== "data-github-suggestions") return;
+      const payload = dataPart.data as {
+        repos?: Array<{
+          fullName: string;
+          description?: string;
+          private?: boolean;
+        }>;
+      };
+      if (Array.isArray(payload?.repos) && payload.repos.length > 0) {
+        applyGitHubSuggestions(payload.repos);
+      }
+    },
+  });
 
   const transcriptText = useMemo(() => {
     return messages
