@@ -377,7 +377,7 @@ test("E2E: Google & GitHub NextAuth providers, AI ZIP skill/prompt import, and z
     "password123",
   );
 
-  // Sam accepts invite in 1 click -> immediately activated!
+  // Sam accepts invite in 1 click — status is the only lifecycle bit.
   const acceptRes = await fetch(
     `${baseUrl}/api/invitations/${invitation.token}`,
     {
@@ -392,7 +392,7 @@ test("E2E: Google & GitHub NextAuth providers, AI ZIP skill/prompt import, and z
   assert.equal(acceptRes.status, 200);
   const acceptJson = await acceptRes.json();
   assert.equal(acceptJson.invitation.status, "accepted");
-  assert.equal(acceptJson.invitation.activated, true);
+  assert.equal(acceptJson.invitation.activated, undefined);
 
   // Sam fetches invite details -> gets personalMcpToken + creator's skills & prompts with zero setup!
   const invGet = await (

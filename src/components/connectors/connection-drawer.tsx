@@ -4,7 +4,7 @@
  */
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -28,6 +28,7 @@ import {
   ToolKey,
 } from "@/lib/types";
 import type { GitHubOrgAccessGate } from "@/lib/connectors/github";
+import { connectionDrawerReducer } from "@/lib/state/machines";
 
 interface SelectableResource {
   id: string;
@@ -285,10 +286,18 @@ export function ConnectionDrawer({
   const [githubOAuthAppUrl, setGithubOAuthAppUrl] = useState<string | null>(
     null,
   );
-  const [loadingOrgRepos, setLoadingOrgRepos] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [work, dispatchWork] = useReducer(connectionDrawerReducer, {
+    status: "idle",
+    error: null,
+    notice: null,
+  });
+  const busy = work.status === "busy";
+  const loadingOrgRepos =
+    work.status === "busy" && work.task === "listing-repos";
+  const loadingResources =
+    work.status === "busy" && work.task === "listing-resources";
+  const errorMsg = work.status === "idle" ? work.error : null;
+  const successMsg = work.status === "idle" ? work.notice : null;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const startGithubOAuth = (orgRaw?: string) => {
@@ -297,7 +306,10 @@ export function ConnectionDrawer({
       .replace(/^@/, "")
       .replace(/\/.*$/, "");
     if (!org) {
-      setErrorMsg("Enter a GitHub organization or username before connecting.");
+      dispatchWork({
+        type: "fail",
+        message: "Enter a GitHub organization or username before connecting.",
+      });
       return;
     }
     const params = new URLSearchParams({
@@ -312,7 +324,6 @@ export function ConnectionDrawer({
   // Work tool selectable resources
   const [resources, setResources] = useState<SelectableResource[]>([]);
   const [checkedTargets, setCheckedTargets] = useState<string[]>([]);
-  const [loadingResources, setLoadingResources] = useState(false);
 
   // AI discovered items
   const [discovered, setDiscovered] = useState<DiscoveredBundle | null>(null);
@@ -322,12 +333,13 @@ export function ConnectionDrawer({
   const loadGithubOrgRepos = async (orgRaw: string) => {
     const org = orgRaw.trim().replace(/^@/, "").replace(/\/.*$/, "");
     if (!org) {
-      setErrorMsg("Enter a GitHub organization or username first.");
+      dispatchWork({
+        type: "fail",
+        message: "Enter a GitHub organization or username first.",
+      });
       return;
     }
-    setLoadingOrgRepos(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "begin", task: "listing-repos" });
     try {
       // Persist preferred work org for later reconnects / live lookups.
       await fetch("/api/connectors/github", {
@@ -369,32 +381,35 @@ export function ConnectionDrawer({
         onStatusUpdated?.(data.connections);
       }
       if (data.githubResourcesError) {
-        setErrorMsg(data.githubResourcesError);
+        dispatchWork({ type: "fail", message: data.githubResourcesError });
       } else if ((data.resources || []).length === 0) {
-        setErrorMsg(
-          `No repos loaded for ${org}. Click Connect GitHub if the connection dropped, then Load repos again.`,
-        );
+        dispatchWork({
+          type: "fail",
+          message: `No repos loaded for ${org}. Click Connect GitHub if the connection dropped, then Load repos again.`,
+        });
       } else {
         const privateCount = (data.resources || []).filter(
           (r: SelectableResource) => r.private,
         ).length;
-        setSuccessMsg(
-          privateCount > 0
-            ? `Loaded ${data.resources.length} repositories from ${org} (${privateCount} private).`
-            : `Loaded ${data.resources.length} repositories from ${org}.`,
-        );
+        dispatchWork({
+          type: "succeed",
+          notice:
+            privateCount > 0
+              ? `Loaded ${data.resources.length} repositories from ${org} (${privateCount} private).`
+              : `Loaded ${data.resources.length} repositories from ${org}.`,
+        });
       }
     } catch {
-      setErrorMsg("Could not load repositories for that organization.");
-    } finally {
-      setLoadingOrgRepos(false);
+      dispatchWork({
+        type: "fail",
+        message: "Could not load repositories for that organization.",
+      });
     }
   };
 
   useEffect(() => {
     if (!openProvider) return;
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "clear" });
     setTokenInput("");
     setGithubWorkOrg("");
     setGithubOrgSuggestions([]);
@@ -407,7 +422,9 @@ export function ConnectionDrawer({
     setCheckedTargets([]);
 
     const meta = PROVIDER_META[openProvider];
-    setLoadingResources(meta.category === "work");
+    if (meta.category === "work") {
+      dispatchWork({ type: "begin", task: "listing-resources" });
+    }
 
     const boot = async () => {
       try {
@@ -486,8 +503,10 @@ export function ConnectionDrawer({
             );
           }
           if (data.githubResourcesError) {
-            setErrorMsg(data.githubResourcesError);
+            dispatchWork({ type: "fail", message: data.githubResourcesError });
+            return;
           }
+          dispatchWork({ type: "succeed", notice: null });
         } else {
           const res = await fetch(
             `/api/connectors/connections?provider=${openProvider}&listResources=${meta.category === "work" ? "1" : "0"}`,
@@ -506,11 +525,14 @@ export function ConnectionDrawer({
                 .map((x: SelectableResource) => x.target),
             );
           }
+          if (meta.category === "work") {
+            dispatchWork({ type: "succeed", notice: null });
+          }
         }
       } catch {
-        // Non-fatal boot
-      } finally {
-        setLoadingResources(false);
+        if (meta.category === "work") {
+          dispatchWork({ type: "succeed", notice: null });
+        }
       }
     };
     void boot();
@@ -540,9 +562,7 @@ export function ConnectionDrawer({
 
   const handleConnectWorkTool = async () => {
     if (!tokenInput.trim()) return;
-    setBusy(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "begin", task: "connecting" });
     try {
       const res = await fetch("/api/connectors/connections", {
         method: "POST",
@@ -555,7 +575,10 @@ export function ConnectionDrawer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || "Connection failed.");
+        dispatchWork({
+          type: "fail",
+          message: json.error || "Connection failed.",
+        });
         return;
       }
       setTokenInput("");
@@ -569,17 +592,20 @@ export function ConnectionDrawer({
           json.resources.slice(0, 3).map((r: SelectableResource) => r.target),
         );
       }
-      setSuccessMsg(`${meta.name} connected. Choose which items to include.`);
+      dispatchWork({
+        type: "succeed",
+        notice: `${meta.name} connected. Choose which items to include.`,
+      });
     } catch {
-      setErrorMsg("Network error while connecting.");
-    } finally {
-      setBusy(false);
+      dispatchWork({
+        type: "fail",
+        message: "Network error while connecting.",
+      });
     }
   };
 
   const handleDisconnect = async () => {
-    setBusy(true);
-    setErrorMsg(null);
+    dispatchWork({ type: "begin", task: "disconnecting" });
     try {
       const res = await fetch("/api/connectors/connections", {
         method: "POST",
@@ -596,9 +622,15 @@ export function ConnectionDrawer({
       }
       setResources([]);
       setCheckedTargets([]);
-      setSuccessMsg(`Disconnected ${meta.name}.`);
-    } finally {
-      setBusy(false);
+      dispatchWork({
+        type: "succeed",
+        notice: `Disconnected ${meta.name}.`,
+      });
+    } catch {
+      dispatchWork({
+        type: "fail",
+        message: `Could not disconnect ${meta.name}.`,
+      });
     }
   };
 
@@ -606,14 +638,11 @@ export function ConnectionDrawer({
     setDiscovered(bundle);
     setSelectedSkillIdxs(bundle.skills.map((_, idx) => idx));
     setSelectedPromptIdxs(bundle.systemPrompts.map((_, idx) => idx));
-    setSuccessMsg(bundle.summaryMessage);
   };
 
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    setBusy(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "begin", task: "uploading" });
 
     try {
       const formData = new FormData();
@@ -629,24 +658,31 @@ export function ConnectionDrawer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || "Could not parse uploaded files.");
+        dispatchWork({
+          type: "fail",
+          message: json.error || "Could not parse uploaded files.",
+        });
         return;
       }
       applyDiscoveredBundle(json.bundle);
       await refreshStatuses();
+      dispatchWork({
+        type: "succeed",
+        notice: json.bundle.summaryMessage,
+      });
     } catch {
-      setErrorMsg("Failed to upload and parse files.");
+      dispatchWork({
+        type: "fail",
+        message: "Failed to upload and parse files.",
+      });
     } finally {
-      setBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
   const handleSyncAIApi = async () => {
     if (!tokenInput.trim()) return;
-    setBusy(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "begin", task: "verifying-key" });
 
     try {
       const res = await fetch("/api/connectors/ai-import", {
@@ -660,24 +696,30 @@ export function ConnectionDrawer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || "API key verification failed.");
+        dispatchWork({
+          type: "fail",
+          message: json.error || "API key verification failed.",
+        });
         return;
       }
       setTokenInput("");
       applyDiscoveredBundle(json.bundle);
       await refreshStatuses();
+      dispatchWork({
+        type: "succeed",
+        notice: json.bundle.summaryMessage,
+      });
     } catch {
-      setErrorMsg("Network error verifying API key.");
-    } finally {
-      setBusy(false);
+      dispatchWork({
+        type: "fail",
+        message: "Network error verifying API key.",
+      });
     }
   };
 
   const handleExtractPastedText = async () => {
     if (!pasteInput.trim()) return;
-    setBusy(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    dispatchWork({ type: "begin", task: "extracting" });
 
     try {
       const res = await fetch("/api/connectors/ai-import", {
@@ -691,15 +733,23 @@ export function ConnectionDrawer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || "Extraction failed.");
+        dispatchWork({
+          type: "fail",
+          message: json.error || "Extraction failed.",
+        });
         return;
       }
       applyDiscoveredBundle(json.bundle);
       await refreshStatuses();
+      dispatchWork({
+        type: "succeed",
+        notice: json.bundle.summaryMessage,
+      });
     } catch {
-      setErrorMsg("Network error extracting skills and prompts.");
-    } finally {
-      setBusy(false);
+      dispatchWork({
+        type: "fail",
+        message: "Network error extracting skills and prompts.",
+      });
     }
   };
 
@@ -1122,7 +1172,7 @@ export function ConnectionDrawer({
                             value={githubWorkOrg}
                             onChange={(e) => {
                               setGithubWorkOrg(e.target.value);
-                              setErrorMsg(null);
+                              dispatchWork({ type: "clear" });
                             }}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
@@ -1159,7 +1209,7 @@ export function ConnectionDrawer({
                                   type="button"
                                   onClick={() => {
                                     setGithubWorkOrg(org);
-                                    setErrorMsg(null);
+                                    dispatchWork({ type: "clear" });
                                     void loadGithubOrgRepos(org);
                                   }}
                                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${
@@ -1179,7 +1229,7 @@ export function ConnectionDrawer({
                               type="button"
                               onClick={() => {
                                 setGithubWorkOrg(githubUsername);
-                                setErrorMsg(null);
+                                dispatchWork({ type: "clear" });
                                 void loadGithubOrgRepos(githubUsername);
                               }}
                               className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-brand-800 ring-1 ring-black/[0.08]"

@@ -20,6 +20,7 @@ import {
   listSlackChannels,
 } from "@/lib/connectors/messaging-and-docs";
 import {
+  getGithubAccessToken,
   getUserConnectionsStatus,
   updateUserConnection,
   upsertWorkUser,
@@ -297,7 +298,7 @@ export async function GET(req: Request) {
     try {
       const c = user.connections || {};
       if (provider === "github") {
-        const tok = c.github?.accessToken || user.githubToken;
+        const tok = getGithubAccessToken(user);
         if (tok) {
           const listed = await listResourcesForProvider(
             "github",

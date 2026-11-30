@@ -207,6 +207,25 @@ describe("github retrieve and voice", () => {
     }
   });
 
+  it("clears banners and allows succeed while idle", () => {
+    const failed = githubRetrieveReducer(
+      { status: "idle", error: null, notice: null },
+      { type: "fail", message: "boom" },
+    );
+    assert.deepEqual(githubRetrieveReducer(failed, { type: "clear" }), {
+      status: "idle",
+      error: null,
+      notice: null,
+    });
+    assert.deepEqual(
+      githubRetrieveReducer(
+        { status: "idle", error: null, notice: null },
+        { type: "succeed", notice: "Imported 2 skills" },
+      ),
+      { status: "idle", error: null, notice: "Imported 2 skills" },
+    );
+  });
+
   it("does not end a transcription over a new listening session", () => {
     const listening = voiceCaptureReducer(
       { phase: "idle", hint: null },

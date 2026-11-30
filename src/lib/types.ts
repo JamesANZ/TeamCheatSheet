@@ -154,6 +154,10 @@ export interface WorkUser {
   onboardingCompleted?: boolean;
   activeOrgId?: string;
   image?: string;
+  /**
+   * @deprecated Prefer `connections.github.accessToken` via `getGithubAccessToken`.
+   * Kept as a write-through mirror for JWT cold rematerialization.
+   */
   githubToken?: string;
   githubUsername?: string;
   githubOrgs?: string[];
@@ -384,7 +388,6 @@ export interface CardInvitation {
   selectedPlatform: WorkAIPlatform;
   completedConnectorIds: string[];
   missingAccessConnectorIds: string[];
-  activated: boolean;
   createdAt: string;
   acceptedAt?: string;
   revokedAt?: string;

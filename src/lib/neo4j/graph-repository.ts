@@ -874,10 +874,10 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
             i.selectedPlatform = $selectedPlatform,
             i.completedConnectorIds = $completedConnectorIds,
             i.missingAccessConnectorIds = $missingAccessConnectorIds,
-            i.activated = $activated,
             i.createdAt = $createdAt,
             i.acceptedAt = $acceptedAt,
             i.revokedAt = $revokedAt
+        REMOVE i.activated
         MERGE (i)-[:FOR_CARD]->(c)
         WITH i, c
         OPTIONAL MATCH (u:User {email: toLower($invitedEmail)})
@@ -898,7 +898,6 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
           selectedPlatform: inv.selectedPlatform,
           completedConnectorIds: inv.completedConnectorIds,
           missingAccessConnectorIds: inv.missingAccessConnectorIds,
-          activated: inv.activated,
           createdAt: inv.createdAt,
           acceptedAt: inv.acceptedAt ?? "",
           revokedAt: inv.revokedAt ?? "",
@@ -981,22 +980,14 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 
 /**
  * @notice Canonical GitHub token: `connections.github.accessToken`.
- * Falls back to legacy top-level `githubToken` and heals the nested copy when missing.
+ * Falls back to legacy top-level `githubToken` until all rows are migrated.
  */
 export function getGithubAccessToken(user: WorkUser): string {
-  const nested = user.connections?.github?.accessToken?.trim();
-  if (nested) return nested;
-  const legacy = user.githubToken?.trim();
-  if (!legacy) return "";
-  user.connections = user.connections || {};
-  user.connections.github = {
-    accessToken: legacy,
-    username: user.githubUsername || user.connections.github?.username,
-    orgs: user.githubOrgs || user.connections.github?.orgs,
-    connectedAt:
-      user.connections.github?.connectedAt || new Date().toISOString(),
-  };
-  return legacy;
+  return (
+    user.connections?.github?.accessToken?.trim() ||
+    user.githubToken?.trim() ||
+    ""
+  );
 }
 
 export function isGithubConnected(user: WorkUser): boolean {
@@ -1013,28 +1004,25 @@ export function getUserConnectionsStatus(
   return [
     {
       provider: "claude",
-      connected: Boolean(
-        c.claude?.apiKey || (c.claude?.importedSkillsCount ?? 0) > 0,
-      ),
+      // Live connector only — file imports are not a connection.
+      connected: Boolean(c.claude?.apiKey),
       accountLabel: c.claude?.workspaceLabel || null,
       connectedAt: c.claude?.connectedAt || null,
       summary: c.claude?.apiKey
         ? `API connected${c.claude.importedSkillsCount ? ` (${c.claude.importedSkillsCount} skills)` : ""}`
         : c.claude?.importedSkillsCount
-          ? `${c.claude.importedSkillsCount} items imported`
+          ? `${c.claude.importedSkillsCount} items imported (not API-linked)`
           : null,
     },
     {
       provider: "chatgpt",
-      connected: Boolean(
-        c.chatgpt?.apiKey || (c.chatgpt?.importedItemsCount ?? 0) > 0,
-      ),
+      connected: Boolean(c.chatgpt?.apiKey),
       accountLabel: c.chatgpt?.workspaceLabel || null,
       connectedAt: c.chatgpt?.connectedAt || null,
       summary: c.chatgpt?.apiKey
         ? `API connected${c.chatgpt.importedItemsCount ? ` (${c.chatgpt.importedItemsCount} items)` : ""}`
         : c.chatgpt?.importedItemsCount
-          ? `${c.chatgpt.importedItemsCount} items imported`
+          ? `${c.chatgpt.importedItemsCount} items imported (not API-linked)`
           : null,
     },
     {
@@ -1079,12 +1067,10 @@ export function getUserConnectionsStatus(
 }
 
 export function toPublicUserProfile(user: WorkUser) {
-  const ghConnected = Boolean(
-    user.connections?.github?.accessToken || user.githubToken,
-  );
+  const ghConnected = isGithubConnected(user);
   const ghUsername =
     user.connections?.github?.username || user.githubUsername || null;
-  const ghOrgs = user.githubOrgs || user.connections?.github?.orgs || [];
+  const ghOrgs = user.connections?.github?.orgs || user.githubOrgs || [];
 
   return {
     id: user.id,
@@ -1330,16 +1316,18 @@ export async function upsertWorkUser(input: {
     user.connections = user.connections || {};
 
     if (input.githubToken !== undefined) {
-      user.githubToken = input.githubToken;
       if (input.githubToken) {
+        // Canonical store is connections.github; mirror top-level for JWT rematerialize.
         user.connections.github = {
           accessToken: input.githubToken,
           username: input.githubUsername || user.githubUsername,
           orgs: cleanGhOrgs ?? user.githubOrgs ?? user.connections.github?.orgs,
           connectedAt: now,
         };
+        user.githubToken = input.githubToken;
       } else {
         delete user.connections.github;
+        user.githubToken = "";
         user.githubOrgs = [];
         // Empty token means disconnect — drop the stale @username label too.
         if (input.githubUsername === undefined || !input.githubUsername) {
@@ -1398,8 +1386,10 @@ export async function updateUserConnection<K extends ConnectionProviderKey>(
   if (value === null) {
     delete user.connections[provider];
     if (provider === "github") {
+      // Keep legacy mirror cleared alongside the canonical nested token.
       user.githubToken = "";
       user.githubUsername = "";
+      user.githubOrgs = [];
     }
   } else {
     user.connections[provider] = value;
@@ -1407,6 +1397,7 @@ export async function updateUserConnection<K extends ConnectionProviderKey>(
       const ghVal = value as NonNullable<UserStoredConnections["github"]>;
       user.githubToken = ghVal.accessToken;
       user.githubUsername = ghVal.username || user.githubUsername;
+      if (ghVal.orgs) user.githubOrgs = ghVal.orgs;
     }
   }
 
@@ -1954,16 +1945,15 @@ export async function joinOrganizationByDomain(input: {
   let githubOrgMatches = false;
   if (orgGithubOrg) {
     const cachedOrgs = (
-      input.user.githubOrgs ||
       input.user.connections?.github?.orgs ||
+      input.user.githubOrgs ||
       []
     ).map((o) => o.trim().toLowerCase());
 
     if (cachedOrgs.includes(orgGithubOrg)) {
       githubOrgMatches = true;
     } else {
-      const ghToken =
-        input.user.connections?.github?.accessToken || input.user.githubToken;
+      const ghToken = getGithubAccessToken(input.user);
       if (ghToken) {
         const liveOrgs = await listUserGitHubOrgs(ghToken);
         if (liveOrgs.some((o) => o.toLowerCase() === orgGithubOrg)) {
@@ -3507,7 +3497,6 @@ export async function createCardInvitation(input: {
     selectedPlatform: "claude_enterprise",
     completedConnectorIds: [],
     missingAccessConnectorIds: [],
-    activated: false,
     createdAt: new Date().toISOString(),
   };
 
@@ -3538,7 +3527,6 @@ export async function updateInvitationProgress(input: {
   selectedPlatform?: WorkAIPlatform;
   completedConnectorIds?: string[];
   missingAccessConnectorIds?: string[];
-  activated?: boolean;
 }): Promise<CardInvitation> {
   const state = loadGraphState();
   const inv = state.invitations.find(
@@ -3573,9 +3561,6 @@ export async function updateInvitationProgress(input: {
   if (input.missingAccessConnectorIds) {
     inv.missingAccessConnectorIds = input.missingAccessConnectorIds;
   }
-  if (input.activated !== undefined) {
-    inv.activated = input.activated;
-  }
 
   saveGraphState(state);
   await syncInvitationToNeo4j(inv);
@@ -3600,7 +3585,6 @@ export async function revokeCardInvitation(input: {
   }
 
   inv.status = transitionInvitation(inv.status, "revoke");
-  inv.activated = false;
   inv.revokedAt = new Date().toISOString();
   saveGraphState(state);
   await syncGraphRecordToNeo4j("invitations", inv);
@@ -4114,7 +4098,7 @@ export function hasCreatorLiveConnectionForTool(
 ): boolean {
   const c = owner.connections || {};
   if (toolKey === "github") {
-    return Boolean(c.github?.accessToken || owner.githubToken);
+    return isGithubConnected(owner);
   }
   if (toolKey === "google_drive") {
     return Boolean(c.google_drive?.accessToken);
@@ -4126,14 +4110,10 @@ export function hasCreatorLiveConnectionForTool(
     return Boolean(c.notion?.accessToken);
   }
   if (toolKey === "claude_ai") {
-    return Boolean(
-      c.claude?.apiKey || (c.claude?.importedSkillsCount ?? 0) > 0,
-    );
+    return Boolean(c.claude?.apiKey);
   }
   if (toolKey === "chatgpt_ai") {
-    return Boolean(
-      c.chatgpt?.apiKey || (c.chatgpt?.importedItemsCount ?? 0) > 0,
-    );
+    return Boolean(c.chatgpt?.apiKey);
   }
   return false;
 }

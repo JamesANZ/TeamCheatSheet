@@ -162,8 +162,7 @@ export async function POST(req: Request) {
   const candidates = extractRepoCandidates(corpus);
 
   const ghToken = getGithubAccessToken(user);
-  const ghUsername =
-    user.connections?.github?.username || user.githubUsername;
+  const ghUsername = user.connections?.github?.username || user.githubUsername;
   const preferredOrg = user.preferredGithubWorkOrg || "";
 
   let liveGitHubBlock = "GitHub is not connected yet.";

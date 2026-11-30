@@ -57,7 +57,6 @@ export async function GET(
       selectedPlatform: invitation.selectedPlatform,
       completedConnectorIds: invitation.completedConnectorIds,
       missingAccessConnectorIds: invitation.missingAccessConnectorIds,
-      activated: invitation.activated,
     },
     signedInEmail: user?.email || null,
     emailMatches,
@@ -112,7 +111,6 @@ export async function PATCH(
     selectedPlatform?: WorkAIPlatform;
     completedConnectorIds?: string[];
     missingAccessConnectorIds?: string[];
-    activated?: boolean;
   };
 
   try {
@@ -120,8 +118,10 @@ export async function PATCH(
       tokenOrId: token,
       userEmail: user.email,
       verifiedEmails: user.verifiedEmails,
-      ...body,
-      activated: body.accept ? true : body.activated,
+      accept: body.accept,
+      selectedPlatform: body.selectedPlatform,
+      completedConnectorIds: body.completedConnectorIds,
+      missingAccessConnectorIds: body.missingAccessConnectorIds,
     });
     return NextResponse.json({ invitation: updated });
   } catch (err) {

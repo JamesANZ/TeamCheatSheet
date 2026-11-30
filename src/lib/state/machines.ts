@@ -369,11 +369,13 @@ export type NoticeTask<Task extends string> =
 export type NoticeTaskEvent<Task extends string> =
   | { type: "begin"; task: Task }
   | { type: "succeed"; notice: string | null }
-  | { type: "fail"; message: string };
+  | { type: "fail"; message: string }
+  | { type: "clear" };
 
 /**
- * @notice GitHub connect then retrieve. Beginning a task replaces the previous one,
- * so connecting and retrieving are never both active.
+ * @notice One async task with a single error/notice banner.
+ * Beginning a task replaces the previous one, so two tasks are never both active.
+ * `succeed` may also set a notice while idle (e.g. after confirming an import).
  */
 export function noticeTaskReducer<Task extends string>(
   state: NoticeTask<Task>,
@@ -383,10 +385,11 @@ export function noticeTaskReducer<Task extends string>(
     case "begin":
       return { status: "busy", task: event.task };
     case "succeed":
-      if (state.status !== "busy") return state;
       return { status: "idle", error: null, notice: event.notice };
     case "fail":
       return { status: "idle", error: event.message, notice: null };
+    case "clear":
+      return { status: "idle", error: null, notice: null };
     default:
       return state;
   }
@@ -396,6 +399,20 @@ export const githubRetrieveReducer = (
   state: NoticeTask<GithubRetrieveTask>,
   event: NoticeTaskEvent<GithubRetrieveTask>,
 ): NoticeTask<GithubRetrieveTask> => noticeTaskReducer(state, event);
+
+export type ConnectionDrawerTask =
+  | "connecting"
+  | "disconnecting"
+  | "listing-repos"
+  | "listing-resources"
+  | "uploading"
+  | "verifying-key"
+  | "extracting";
+
+export const connectionDrawerReducer = (
+  state: NoticeTask<ConnectionDrawerTask>,
+  event: NoticeTaskEvent<ConnectionDrawerTask>,
+): NoticeTask<ConnectionDrawerTask> => noticeTaskReducer(state, event);
 
 export type VoicePhase = "idle" | "listening" | "transcribing";
 

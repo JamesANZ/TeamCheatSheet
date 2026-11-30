@@ -40,7 +40,6 @@ interface InvitePageData {
     invitedName?: string;
     invitedByName: string;
     status: "pending" | "accepted" | "revoked";
-    activated: boolean;
   };
   signedInEmail: string | null;
   emailMatches: boolean;
@@ -109,7 +108,7 @@ export default function ZeroSetupInvitePage({
       const res = await fetch(`/api/invitations/${token}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accept: true, activated: true }),
+        body: JSON.stringify({ accept: true }),
       });
       if (res.ok) {
         await loadInvite();

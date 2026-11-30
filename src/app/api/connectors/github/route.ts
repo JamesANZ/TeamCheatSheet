@@ -196,9 +196,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       githubConnected: isGithubConnected(updated),
       githubUsername:
-        updated.connections?.github?.username ||
-        updated.githubUsername ||
-        null,
+        updated.connections?.github?.username || updated.githubUsername || null,
       preferredGithubWorkOrg: updated.preferredGithubWorkOrg || org,
     });
   }
