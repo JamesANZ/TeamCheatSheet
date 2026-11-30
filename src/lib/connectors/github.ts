@@ -123,6 +123,15 @@ export async function probeGitHubOrgAccess(options: {
   for (const org of orgs) {
     const urls = getGitHubOAuthAppUrls(org);
     try {
+      // Personal usernames are not orgs — skip the org-restriction probe.
+      const orgMeta = await fetch(
+        `https://api.github.com/orgs/${encodeURIComponent(org)}`,
+        { headers, cache: "no-store" },
+      );
+      if (orgMeta.status === 404) {
+        continue;
+      }
+
       const privateRes = await fetch(
         `https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=private&per_page=5&sort=updated`,
         { headers, cache: "no-store" },

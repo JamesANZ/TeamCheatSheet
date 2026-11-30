@@ -1192,11 +1192,7 @@ export function ConnectionDrawer({
                     ) : null}
                     {openProvider === "github" &&
                     (githubAccessGate?.status === "needs_org_approval" ||
-                      githubAccessGate?.status === "needs_sso" ||
-                      (Boolean(errorMsg) &&
-                        isConnected &&
-                        resources.length > 0 &&
-                        !githubHasPrivateRepos)) ? (
+                      githubAccessGate?.status === "needs_sso") ? (
                       <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
@@ -1210,8 +1206,7 @@ export function ConnectionDrawer({
                             </p>
                             <p className="leading-relaxed text-amber-900/90">
                               {githubAccessGate?.message ||
-                                errorMsg ||
-                                "GitHub is connected to your personal account, but this org still blocks TeamCheatSheet from private repos. Re-authorize to open GitHub’s permission screen and grant (or request) Organization access."}
+                                "This organization still blocks TeamCheatSheet from private repos. Re-authorize and grant (or request) Organization access."}
                             </p>
                             <div className="flex flex-wrap gap-2 pt-0.5">
                               <button

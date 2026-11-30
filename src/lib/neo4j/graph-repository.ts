@@ -1316,6 +1316,10 @@ export async function upsertWorkUser(input: {
       } else {
         delete user.connections.github;
         user.githubOrgs = [];
+        // Empty token means disconnect — drop the stale @username label too.
+        if (input.githubUsername === undefined || !input.githubUsername) {
+          user.githubUsername = "";
+        }
       }
     }
     if (input.githubUsername !== undefined) {

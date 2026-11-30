@@ -51,12 +51,12 @@ export async function GET(req: Request) {
       user.githubToken || user.connections?.github?.accessToken || "";
     if (existingToken) {
       await revokeGitHubOAuthUserGrant(existingToken);
-      // Clear the stored token so a failed consent mid-flow does not leave a
-      // revoked token looking "connected".
+      // Clear token + username so a cancelled consent cannot look "still connected".
       await upsertWorkUser({
         id: user.id,
         email: user.email,
         githubToken: "",
+        githubUsername: "",
         preferredGithubWorkOrg: githubOrg || user.preferredGithubWorkOrg || "",
       }).catch(() => null);
     }

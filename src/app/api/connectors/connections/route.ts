@@ -38,12 +38,17 @@ async function listResourcesForProvider(
   token: string,
   query?: string,
   githubOrg?: string,
-): Promise<SelectableConnectorResource[]> {
+): Promise<{
+  resources: SelectableConnectorResource[];
+  ownerKind?: "org" | "user" | "self" | "unknown";
+  listError?: string;
+}> {
   if (provider === "github") {
     const headers: Record<string, string> = {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "TeamCheatSheet-Skill-Cards",
     };
     const owner = (githubOrg || "")
       .trim()
@@ -78,95 +83,182 @@ async function listResourcesForProvider(
       });
     };
 
-    // Owner can be an org or a personal username — try both equally.
-    if (owner) {
-      const orgRes = await fetch(
-        `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
+    const fetchAuthUserRepos = async () => {
+      const res = await fetch(
+        "https://api.github.com/user/repos?sort=updated&per_page=30&affiliation=owner,collaborator,organization_member",
         { headers, cache: "no-store" },
       );
-      if (orgRes.ok) {
-        return mapRepos(
-          (await orgRes.json()) as Array<{
+      if (!res.ok) {
+        return {
+          resources: [] as SelectableConnectorResource[],
+          status: res.status,
+        };
+      }
+      return {
+        resources: mapRepos(
+          (await res.json()) as Array<{
             id: number;
             full_name: string;
             description?: string | null;
             private?: boolean;
           }>,
-        );
-      }
+        ),
+        status: 200,
+      };
+    };
 
-      const userRes = await fetch(
-        `https://api.github.com/users/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
+    // No owner filter: list everything the connected account can see.
+    if (!owner) {
+      const listed = await fetchAuthUserRepos();
+      return {
+        resources: listed.resources,
+        ownerKind: "self",
+        listError:
+          listed.status === 401 || listed.status === 403
+            ? "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again."
+            : undefined,
+      };
+    }
+
+    // Resolve whether this handle is the signed-in user, an org, or another user.
+    const meRes = await fetch("https://api.github.com/user", {
+      headers,
+      cache: "no-store",
+    });
+    if (meRes.status === 401 || meRes.status === 403) {
+      return {
+        resources: [],
+        ownerKind: "unknown",
+        listError:
+          "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again.",
+      };
+    }
+    const me = meRes.ok
+      ? ((await meRes.json()) as { login?: string })
+      : { login: undefined };
+    const myLogin = String(me.login || "")
+      .trim()
+      .toLowerCase();
+
+    // Personal account (self): /user/repos returns private + public; /users/{login}/repos often misses private.
+    if (myLogin && myLogin === owner.toLowerCase()) {
+      const listed = await fetchAuthUserRepos();
+      const mine = listed.resources.filter((r) =>
+        r.target.toLowerCase().startsWith(`${myLogin}/`),
+      );
+      return {
+        resources: mine.length > 0 ? mine : listed.resources,
+        ownerKind: "self",
+        listError:
+          listed.status === 401 || listed.status === 403
+            ? "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again."
+            : undefined,
+      };
+    }
+
+    const orgMeta = await fetch(
+      `https://api.github.com/orgs/${encodeURIComponent(owner)}`,
+      { headers, cache: "no-store" },
+    );
+    if (orgMeta.ok) {
+      const orgRes = await fetch(
+        `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
         { headers, cache: "no-store" },
       );
-      if (userRes.ok) {
-        return mapRepos(
+      if (orgRes.ok) {
+        return {
+          resources: mapRepos(
+            (await orgRes.json()) as Array<{
+              id: number;
+              full_name: string;
+              description?: string | null;
+              private?: boolean;
+            }>,
+          ),
+          ownerKind: "org",
+        };
+      }
+      return {
+        resources: [],
+        ownerKind: "org",
+        listError:
+          orgRes.status === 403
+            ? `GitHub blocked repo listing for organization "${owner}". An org owner may need to approve TeamCheatSheet under Organization access.`
+            : `Could not list repos for organization "${owner}" (GitHub ${orgRes.status}).`,
+      };
+    }
+
+    const userRes = await fetch(
+      `https://api.github.com/users/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=owner`,
+      { headers, cache: "no-store" },
+    );
+    if (userRes.ok) {
+      return {
+        resources: mapRepos(
           (await userRes.json()) as Array<{
             id: number;
             full_name: string;
             description?: string | null;
             private?: boolean;
           }>,
-        );
-      }
-      return [];
+        ),
+        ownerKind: "user",
+      };
     }
 
-    const res = await fetch(
-      "https://api.github.com/user/repos?sort=updated&per_page=30&affiliation=owner,collaborator,organization_member",
-      { headers, cache: "no-store" },
-    );
-    if (!res.ok) return [];
-    return mapRepos(
-      (await res.json()) as Array<{
-        id: number;
-        full_name: string;
-        description?: string | null;
-        private?: boolean;
-      }>,
-    );
+    return {
+      resources: [],
+      ownerKind: "unknown",
+      listError: `No GitHub user or organization named "${owner}" was found, or the token cannot list its repos.`,
+    };
   }
 
   if (provider === "slack") {
     const res = await listSlackChannels(token);
-    if (!res.valid) return [];
+    if (!res.valid) return { resources: [] };
     const filtered = query?.trim()
       ? res.channels.filter((c) =>
           c.name.toLowerCase().includes(query.trim().toLowerCase()),
         )
       : res.channels;
-    return filtered.slice(0, 25).map((c) => ({
-      id: c.id,
-      label: c.name.startsWith("#") ? c.name : `#${c.name}`,
-      target: c.name.startsWith("#") ? c.name : `#${c.name}`,
-      hint: "Slack channel",
-    }));
+    return {
+      resources: filtered.slice(0, 25).map((c) => ({
+        id: c.id,
+        label: c.name.startsWith("#") ? c.name : `#${c.name}`,
+        target: c.name.startsWith("#") ? c.name : `#${c.name}`,
+        hint: "Slack channel",
+      })),
+    };
   }
 
   if (provider === "notion") {
     const res = await fetchNotionWorkspaceDocs(token, query);
-    if (res.error) return [];
-    return res.bookmarks.slice(0, 20).map((b, idx) => ({
-      id: `${idx}-${b.target}`,
-      label: b.label,
-      target: b.label,
-      hint: b.note || b.target || "Notion page",
-    }));
+    if (res.error) return { resources: [] };
+    return {
+      resources: res.bookmarks.slice(0, 20).map((b, idx) => ({
+        id: `${idx}-${b.target}`,
+        label: b.label,
+        target: b.label,
+        hint: b.note || b.target || "Notion page",
+      })),
+    };
   }
 
   if (provider === "google_drive") {
     const files = await listGoogleDriveFiles(token, query);
-    return files.map((f) => ({
-      id: f.id,
-      label: f.name,
-      target: f.name,
-      hint: f.mimeType.includes("folder")
-        ? "Shared Folder"
-        : "Google Drive Doc",
-    }));
+    return {
+      resources: files.map((f) => ({
+        id: f.id,
+        label: f.name,
+        target: f.name,
+        hint: f.mimeType.includes("folder")
+          ? "Shared Folder"
+          : "Google Drive Doc",
+      })),
+    };
   }
 
-  return [];
+  return { resources: [] };
 }
 
 export async function GET(req: Request) {
@@ -196,46 +288,69 @@ export async function GET(req: Request) {
       if (provider === "github") {
         const tok = c.github?.accessToken || user.githubToken;
         if (tok) {
-          resources = await listResourcesForProvider(
+          const listed = await listResourcesForProvider(
             "github",
             tok,
             q,
             githubOrg,
           );
+          resources = listed.resources;
           githubHasPrivateRepos = resources.some((r) => r.private === true);
-          githubAccessGate = await probeGitHubOrgAccess({
-            userToken: tok,
-            orgOrRepos: githubOrg ? [githubOrg] : [],
-          });
-          if (githubOrg && resources.length === 0) {
-            githubResourcesError = `No accessible repos found for "${githubOrg}". Re-authorize GitHub and grant Organization access for this org, then reload.`;
+
+          // Only probe org third-party restrictions for real organizations.
+          if (listed.ownerKind === "org" && githubOrg) {
+            githubAccessGate = await probeGitHubOrgAccess({
+              userToken: tok,
+              orgOrRepos: [githubOrg],
+            });
+          } else {
+            githubAccessGate = {
+              status: "ok",
+              message:
+                listed.ownerKind === "self" || listed.ownerKind === "user"
+                  ? "Personal GitHub account ready for repository reads."
+                  : "GitHub connected.",
+            };
+          }
+
+          if (resources.length === 0) {
+            githubResourcesError =
+              listed.listError ||
+              (listed.ownerKind === "org"
+                ? `No accessible repos found for organization "${githubOrg}". If this org restricts third-party apps, approve TeamCheatSheet under Organization access, then Load repos again.`
+                : githubOrg
+                  ? `No repos found for "${githubOrg}". Re-authorize GitHub if the connection expired, then Load repos again.`
+                  : "No repos found for this GitHub account.");
           } else if (
-            githubOrg &&
-            resources.length > 0 &&
+            listed.ownerKind === "org" &&
             !githubHasPrivateRepos &&
             (githubAccessGate.status === "needs_org_approval" ||
               githubAccessGate.status === "needs_sso")
           ) {
             githubResourcesError =
               githubAccessGate.message ||
-              `Only public repos are visible for "${githubOrg}". Re-authorize GitHub and approve Organization access to unlock private repos.`;
+              `Only public repos are visible for "${githubOrg}". Approve Organization access to unlock private repos.`;
           }
+        } else {
+          githubResourcesError =
+            "GitHub is not connected. Click Re-authorize on GitHub, then Load repos.";
+          githubAccessGate = {
+            status: "no_token",
+            message: "Connect GitHub before repository reads can run.",
+          };
         }
       } else if (provider === "slack" && c.slack?.accessToken) {
-        resources = await listResourcesForProvider(
-          "slack",
-          c.slack.accessToken,
-          q,
-        );
+        resources = (
+          await listResourcesForProvider("slack", c.slack.accessToken, q)
+        ).resources;
       } else if (provider === "notion" && c.notion?.accessToken) {
-        resources = await listResourcesForProvider(
-          "notion",
-          c.notion.accessToken,
-          q,
-        );
+        resources = (
+          await listResourcesForProvider("notion", c.notion.accessToken, q)
+        ).resources;
       } else if (provider === "google_drive" && c.google_drive?.accessToken) {
         const fresh = await refreshGoogleAccessTokenIfNeeded(c.google_drive);
-        resources = await listResourcesForProvider("google_drive", fresh, q);
+        resources = (await listResourcesForProvider("google_drive", fresh, q))
+          .resources;
       }
     } catch {
       resources = [];
