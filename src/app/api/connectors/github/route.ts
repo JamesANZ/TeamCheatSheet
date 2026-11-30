@@ -12,7 +12,11 @@ import {
   probeGitHubOrgAccess,
   verifyGitHubToken,
 } from "@/lib/connectors/github";
-import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
+import {
+  getGithubAccessToken,
+  isGithubConnected,
+  upsertWorkUser,
+} from "@/lib/neo4j/graph-repository";
 
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
@@ -26,25 +30,28 @@ export async function GET(req: Request) {
     process.env.GITHUB_ID && process.env.GITHUB_SECRET,
   );
   const oauthAppUrls = getGitHubOAuthAppUrls();
+  const userToken = getGithubAccessToken(user);
+  const githubUsername =
+    user.connections?.github?.username || user.githubUsername || null;
 
   if (mode === "discover") {
     const query = searchParams.get("query") || "";
     const context = searchParams.get("context") || "";
     const [discovery, orgs, accessGate] = await Promise.all([
       discoverGitHubRepositories({
-        userToken: user.githubToken,
+        userToken,
         ownerOrOrgQuery: query,
         domainContext: context,
       }),
-      listUserGitHubOrgs(user.githubToken),
+      listUserGitHubOrgs(userToken),
       probeGitHubOrgAccess({
-        userToken: user.githubToken,
+        userToken,
         orgOrRepos: query ? [query] : [],
       }),
     ]);
     return NextResponse.json({
-      githubConnected: Boolean(user.githubToken),
-      githubUsername: user.githubUsername || null,
+      githubConnected: isGithubConnected(user),
+      githubUsername,
       oauthConfigured,
       oauthAppUrls,
       orgs,
@@ -62,16 +69,16 @@ export async function GET(req: Request) {
     const [checks, accessGate] = await Promise.all([
       checkRecipientRepoPermissions({
         repos,
-        userToken: user.githubToken,
+        userToken,
       }),
       probeGitHubOrgAccess({
-        userToken: user.githubToken,
+        userToken,
         orgOrRepos: repos,
       }),
     ]);
     return NextResponse.json({
-      githubConnected: Boolean(user.githubToken),
-      githubUsername: user.githubUsername || null,
+      githubConnected: isGithubConnected(user),
+      githubUsername,
       oauthConfigured,
       oauthAppUrls,
       checks,
@@ -84,9 +91,9 @@ export async function GET(req: Request) {
     .map((s) => s.trim())
     .filter(Boolean);
   const [orgs, accessGate] = await Promise.all([
-    listUserGitHubOrgs(user.githubToken),
+    listUserGitHubOrgs(userToken),
     probeGitHubOrgAccess({
-      userToken: user.githubToken,
+      userToken,
       orgOrRepos: probeTargets,
     }),
   ]);
@@ -101,10 +108,9 @@ export async function GET(req: Request) {
     suggestedWorkOrgs.add(org);
   };
   pushOrg(user.preferredGithubWorkOrg);
-  pushOrg(user.githubUsername);
+  pushOrg(githubUsername || undefined);
   for (const org of orgs) pushOrg(org);
-  for (const org of user.githubOrgs || []) pushOrg(org);
-  for (const org of user.connections?.github?.orgs || []) {
+  for (const org of user.connections?.github?.orgs || user.githubOrgs || []) {
     pushOrg(org);
   }
   try {
@@ -132,8 +138,8 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
-    githubConnected: Boolean(user.githubToken),
-    githubUsername: user.githubUsername || null,
+    githubConnected: isGithubConnected(user),
+    githubUsername,
     preferredGithubWorkOrg: user.preferredGithubWorkOrg || null,
     oauthConfigured,
     oauthAppUrls,
@@ -188,8 +194,11 @@ export async function POST(req: Request) {
       preferredGithubWorkOrg: org,
     });
     return NextResponse.json({
-      githubConnected: Boolean(updated.githubToken),
-      githubUsername: updated.githubUsername || null,
+      githubConnected: isGithubConnected(updated),
+      githubUsername:
+        updated.connections?.github?.username ||
+        updated.githubUsername ||
+        null,
       preferredGithubWorkOrg: updated.preferredGithubWorkOrg || org,
     });
   }

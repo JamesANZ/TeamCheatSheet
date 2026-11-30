@@ -11,6 +11,7 @@ import {
 import {
   createOrganization,
   discoverOrganizationsForUser,
+  getGithubAccessToken,
   joinOrganizationByCodeOrInvite,
   joinOrganizationByDomain,
   listOrganizationsForUser,
@@ -27,7 +28,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const ghToken = user.connections?.github?.accessToken || user.githubToken;
+  const ghToken = getGithubAccessToken(user);
   if (ghToken && !user.githubOrgs) {
     const [orgs, emailInfo] = await Promise.all([
       listUserGitHubOrgs(ghToken),

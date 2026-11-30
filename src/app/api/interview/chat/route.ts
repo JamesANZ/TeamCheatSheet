@@ -15,6 +15,7 @@ import {
   checkRecipientRepoPermissions,
   normalizeGitHubTarget,
 } from "@/lib/connectors/github";
+import { getGithubAccessToken } from "@/lib/neo4j/graph-repository";
 import { Department } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -160,9 +161,9 @@ export async function POST(req: Request) {
   const corpus = `${allMessageText(body.messages)}\n${latest}`;
   const candidates = extractRepoCandidates(corpus);
 
-  const ghToken =
-    user.connections?.github?.accessToken || user.githubToken || "";
-  const ghUsername = user.githubUsername || user.connections?.github?.username;
+  const ghToken = getGithubAccessToken(user);
+  const ghUsername =
+    user.connections?.github?.username || user.githubUsername;
   const preferredOrg = user.preferredGithubWorkOrg || "";
 
   let liveGitHubBlock = "GitHub is not connected yet.";

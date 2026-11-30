@@ -104,7 +104,7 @@ function normalizeState(
 /**
  * @notice Loads workspace state from memory cache, disk mirror, or a clean empty workspace.
  */
-function loadGraphState(): PersistedGraphState {
+export function loadGraphState(): PersistedGraphState {
   if (global.__teamCheatSheetGraphCacheV2) {
     global.__teamCheatSheetGraphCacheV2 = normalizeState(
       global.__teamCheatSheetGraphCacheV2,
@@ -979,11 +979,35 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 // Users, Registration, Authentication & Personal Profile
 // ============================================================================
 
+/**
+ * @notice Canonical GitHub token: `connections.github.accessToken`.
+ * Falls back to legacy top-level `githubToken` and heals the nested copy when missing.
+ */
+export function getGithubAccessToken(user: WorkUser): string {
+  const nested = user.connections?.github?.accessToken?.trim();
+  if (nested) return nested;
+  const legacy = user.githubToken?.trim();
+  if (!legacy) return "";
+  user.connections = user.connections || {};
+  user.connections.github = {
+    accessToken: legacy,
+    username: user.githubUsername || user.connections.github?.username,
+    orgs: user.githubOrgs || user.connections.github?.orgs,
+    connectedAt:
+      user.connections.github?.connectedAt || new Date().toISOString(),
+  };
+  return legacy;
+}
+
+export function isGithubConnected(user: WorkUser): boolean {
+  return Boolean(getGithubAccessToken(user));
+}
+
 export function getUserConnectionsStatus(
   user: WorkUser,
 ): PublicConnectionStatus[] {
   const c = user.connections || {};
-  const ghConnected = Boolean(c.github?.accessToken || user.githubToken);
+  const ghConnected = isGithubConnected(user);
   const ghAccount = c.github?.username || user.githubUsername || null;
 
   return [
@@ -3754,6 +3778,7 @@ export async function assembleGraphContextForQuestion(input: {
   userId?: string;
   selectedCardIds?: string[];
 }): Promise<GraphContextPacket> {
+  await ensureGraphHydrated(true);
   const state = loadGraphState();
   const overview = getWorkspaceOverviewForUser(input.userEmail, input.userId);
   const allAuthorized = [

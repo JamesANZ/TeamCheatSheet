@@ -18,8 +18,13 @@ import { runScopedCardConnectorsForQuestion } from "@/lib/connectors/card-live-r
 import {
   assembleGraphContextForQuestion,
   createCardSuggestion,
+  ensureGraphHydrated,
   getAuthorizedCardsForUser,
+  getCardAccessForUser,
+  isPublishedPublicCard,
+  loadGraphState,
 } from "@/lib/neo4j/graph-repository";
+import { CapabilityCard } from "@/lib/types";
 
 export const maxDuration = 60;
 
@@ -38,6 +43,90 @@ function extractLatestUserText(messages: UIMessage[]): string {
   return "";
 }
 
+function resolveCardsForAsk(options: {
+  userEmail: string;
+  userId: string;
+  selectedIds: string[];
+}): CapabilityCard[] {
+  const authorized = getAuthorizedCardsForUser(
+    options.userEmail,
+    options.userId,
+  );
+  if (options.selectedIds.length === 0) return authorized;
+
+  const byId = new Map(authorized.map((c) => [c.id, c]));
+  const state = loadGraphState();
+  const out: CapabilityCard[] = [];
+
+  for (const id of options.selectedIds) {
+    const fromAuth = byId.get(id);
+    if (fromAuth) {
+      out.push(fromAuth);
+      continue;
+    }
+    // Org-filter or hydration race can drop an owned card from the overview while
+    // Ask still has it selected. Fall back to the raw card record when the
+    // requester is the owner (or it is public).
+    const access = getCardAccessForUser(id, options.userEmail, options.userId);
+    if (access.card && (access.allowed || access.isOwner)) {
+      out.push(access.card);
+      continue;
+    }
+    const raw = state.cards.find((c) => c.id === id || c.slug === id);
+    if (!raw) continue;
+    const isOwner =
+      raw.ownerId === options.userId ||
+      raw.ownerEmail.toLowerCase() === options.userEmail.toLowerCase();
+    if (isOwner || isPublishedPublicCard(raw)) out.push(raw);
+  }
+  return out;
+}
+
+function formatCardDump(card: CapabilityCard): string {
+  const bookmarks = (card.bookmarks || [])
+    .map(
+      (b) =>
+        `  - Bookmark [${b.toolKey || "link"}] ${b.label}: ${b.target}${b.note ? ` (${b.note})` : ""}`,
+    )
+    .join("\n");
+  const connectors = (card.toolConnectors || [])
+    .map(
+      (c) =>
+        `  - Connector ${c.name} (${c.toolKey}, ${c.requirement}): resources=[${(c.resources || []).join(", ")}] — ${c.whyNeeded}`,
+    )
+    .join("\n");
+  const skills = (card.skills || [])
+    .map(
+      (s) =>
+        `  - Skill "${s.name}": ${s.description}\n    Instructions: ${s.instructions.slice(0, 1200)}`,
+    )
+    .join("\n");
+  const prompts = (card.systemPrompts || [])
+    .map((p) => `  - System Prompt "${p.title}": ${p.promptText.slice(0, 800)}`)
+    .join("\n");
+  const rules = (card.rules || [])
+    .map((r) => `  - Rule "${r.title}": ${r.instruction}`)
+    .join("\n");
+  const docs = (card.referenceDocs || [])
+    .map((d) => `  - Doc "${d.title}": ${d.content.slice(0, 600)}`)
+    .join("\n");
+
+  return [
+    `- [${card.teamName || card.department}] "${card.title}" (id=${card.id}, Maintained by ${card.ownerName}, ${card.ownerEmail})`,
+    `  Tagline: ${card.tagline || "(none)"}`,
+    `  Summary: ${card.summary || "(none)"}`,
+    `  Out of Scope: ${card.outOfScope || "(none)"}`,
+    bookmarks ? `  Bookmarks:\n${bookmarks}` : "  Bookmarks: (none)",
+    connectors
+      ? `  Tool Connectors:\n${connectors}`
+      : "  Tool Connectors: (none)",
+    skills ? `  Attached Skills:\n${skills}` : "  Attached Skills: (none)",
+    prompts ? `  System Prompts:\n${prompts}` : "  System Prompts: (none)",
+    rules ? `  Rules:\n${rules}` : "  Rules: (none)",
+    docs ? `  Reference Docs:\n${docs}` : "  Reference Docs: (none)",
+  ].join("\n");
+}
+
 export async function POST(req: Request) {
   const user = await getCurrentWorkUser();
   if (!user) {
@@ -49,23 +138,31 @@ export async function POST(req: Request) {
     selectedCardIds?: string[];
   };
 
+  // Force hydrate so Ask on a cold serverless instance still sees the selected card
+  // and the card creator's GitHub connection.
+  await ensureGraphHydrated(true);
+
   const latestQuestion = extractLatestUserText(body.messages);
+  const selectedIds = (body.selectedCardIds || []).filter(Boolean);
+  const cardsForAsk = resolveCardsForAsk({
+    userEmail: user.email,
+    userId: user.id,
+    selectedIds,
+  });
+
   const contextPacket = await assembleGraphContextForQuestion({
     question: latestQuestion || "Overview of active capability cards",
     userEmail: user.email,
     userId: user.id,
-    selectedCardIds: body.selectedCardIds,
+    selectedCardIds:
+      selectedIds.length > 0 ? selectedIds : cardsForAsk.map((c) => c.id),
   });
 
-  const authorizedCards = getAuthorizedCardsForUser(user.email, user.id);
-  // Always live-query the cards the user selected in Ask — not only cards that
-  // happened to match a concept embedding. Otherwise "what's in the website repo?"
-  // returns Sources: None even when the active card lists that repo.
-  const selectedIds = (body.selectedCardIds || []).filter(Boolean);
+  // Prefer the explicitly resolved Ask cards for live lookups (handles org-filter races).
   const cardsToQueryLive =
     selectedIds.length > 0
-      ? authorizedCards.filter((c) => selectedIds.includes(c.id))
-      : authorizedCards.filter((c) =>
+      ? cardsForAsk
+      : cardsForAsk.filter((c) =>
           contextPacket.cardsUsed.some((u) => u.id === c.id),
         );
 
@@ -78,15 +175,19 @@ export async function POST(req: Request) {
     contextPacket.liveConnectorFindings = live.liveConnectorFindings;
   }
 
+  // Always dump the full selected cards into the prompt — concept matching alone
+  // is not enough when the answer lives in bookmarks, skills, or the linked repo.
   const cardsBlock =
-    contextPacket.cardsUsed.length > 0
-      ? contextPacket.cardsUsed
-          .map(
-            (c) =>
-              `- [${c.department}] "${c.title}" (Maintained by ${c.ownerName}, ${c.ownerEmail})\n  Summary: ${c.summary}\n  Out of Scope: ${c.outOfScope}`,
-          )
-          .join("\n")
-      : "No authorized Capability Cards matched or active.";
+    cardsToQueryLive.length > 0
+      ? cardsToQueryLive.map(formatCardDump).join("\n\n")
+      : contextPacket.cardsUsed.length > 0
+        ? contextPacket.cardsUsed
+            .map(
+              (c) =>
+                `- [${c.department}] "${c.title}" (Maintained by ${c.ownerName}, ${c.ownerEmail})\n  Summary: ${c.summary}\n  Out of Scope: ${c.outOfScope}`,
+            )
+            .join("\n")
+        : "No authorized Capability Cards matched or active.";
 
   const systemPromptsBlock =
     (contextPacket.matchedSystemPrompts || []).length > 0
@@ -143,6 +244,16 @@ export async function POST(req: Request) {
           .join("\n")
       : "No live tool lookups needed or triggered.";
 
+  const liveGitHubBlock =
+    (contextPacket.liveGitHubFindings || []).length > 0
+      ? (contextPacket.liveGitHubFindings || [])
+          .map(
+            (f) =>
+              `- ${f.repo} [${f.status}]${f.url ? ` ${f.url}` : ""}: ${f.summary}`,
+          )
+          .join("\n")
+      : "No live GitHub findings.";
+
   const stubsBlock =
     contextPacket.discoverableCardStubs.length > 0
       ? contextPacket.discoverableCardStubs
@@ -153,19 +264,30 @@ export async function POST(req: Request) {
           .join("\n")
       : "None.";
 
+  const hasAnyCardContext =
+    cardsToQueryLive.length > 0 || contextPacket.cardsUsed.length > 0;
+  const hasLiveLookups =
+    (contextPacket.liveConnectorFindings || []).length > 0 ||
+    (contextPacket.liveGitHubFindings || []).length > 0;
+
   const instructions = `You are TeamCheatSheet Q&A, answering questions for ${user.name} (${user.role}, ${user.department}) using the authorized Skill Cards, creator-attached AI Skills & System Prompts, and live creator-connected sources below.
 
 STYLE & REASONING RULES:
 1. Lead with a concise, direct, plain-English answer. Never use em-dashes.
 2. Follow every Card Rule / Owner Note AND honor any Creator System Prompts or relevant AI Skills attached to the card.
-3. Combine live creator-connected tool findings AND the card creator's expert context:
+3. The AUTHORIZED CARDS IN CONTEXT section lists Skill Cards the user explicitly activated. Treat them as authorized sources even when concept matching is thin.
+4. Combine live creator-connected tool findings AND the card creator's expert context:
    - Card recipients DO NOT need to set up connectors themselves: everything connected by the card creator runs automatically here.
-   - When live GitHub findings include file inventories (for example Solidity .sol counts or paths), treat those as verified and answer with the concrete numbers/paths.
-   - When a live lookup status is unavailable, quote the concrete blocker from the live findings (for example OAuth App org restrictions) instead of inventing a vague "live lookup unavailable" phrase.
-   - When the LIVE CREATOR-CONNECTED LOOKUPS section has verified GitHub findings for a repo the user asked about, answer from that inventory. Do not claim you lack access.
+   - When live GitHub findings include a README, file inventory, or description for a repo named in the card or question, answer from that content. That IS the Skill Card's provided repo.
+   - When live lookup status is unavailable, quote the concrete blocker from the live findings instead of inventing a vague "live lookup unavailable" phrase.
+   - When LIVE GITHUB FINDINGS has verified results, never claim you cannot see or access the repository.
    - When a fact is confirmed by card notes, skills, bookmarks, or live repo/Slack/Notion/Drive lookups, state it directly.
-   - When the exact question is not answered verbatim, make a smart, grounded deduction from the card owner's domain rules and skills, clearly labeling what is verified vs. inferred.
-4. End with a short **"Sources & Skills Used"** footer listing the Skill Card owner, any Skills/System Prompts applied, and live sources checked. Never write "Sources & Skills Used: None" when AUTHORIZED CARDS or LIVE LOOKUPS above are non-empty.
+   - When the exact question is not answered verbatim, make a smart, grounded deduction from the card owner's domain rules, skills, and live repo content, clearly labeling what is verified vs. inferred.
+5. End with a short **"Sources & Skills Used"** footer listing the Skill Card title + owner, any Skills/System Prompts applied, and live sources checked (repo names). ${
+    hasAnyCardContext || hasLiveLookups
+      ? 'You MUST NOT write "Sources & Skills Used: None" — at least one Skill Card and/or live lookup is in context above.'
+      : 'Only write "Sources & Skills Used: None" when both AUTHORIZED CARDS and LIVE LOOKUPS above are empty.'
+  }
 
 === AUTHORIZED CARDS IN CONTEXT ===
 ${cardsBlock}
@@ -188,6 +310,9 @@ ${docsBlock || "None"}
 === SCOPED CARD CONNECTORS ===
 ${connectorsBlock || "None"}
 
+=== LIVE GITHUB FINDINGS ===
+${liveGitHubBlock}
+
 === LIVE CREATOR-CONNECTED LOOKUPS (GITHUB / SLACK / NOTION / DRIVE) ===
 ${liveFindingsBlock}
 
@@ -201,13 +326,15 @@ ${stubsBlock}`;
     onFinish: async ({ text }) => {
       if (
         latestQuestion.length > 20 &&
-        contextPacket.cardsUsed.length > 0 &&
+        (cardsToQueryLive.length > 0 || contextPacket.cardsUsed.length > 0) &&
         /not explicitly covered|not mentioned in the card|don't have exact details|reach out to|uncertain/i.test(
           text,
         )
       ) {
         try {
-          const primaryCard = contextPacket.cardsUsed[0];
+          const primaryCard =
+            cardsToQueryLive[0] || contextPacket.cardsUsed[0] || null;
+          if (!primaryCard) return;
           const { output } = await generateText({
             model: getFastStructuredModel(),
             output: Output.object({
@@ -220,7 +347,7 @@ ${stubsBlock}`;
               }),
             }),
             prompt: `A coworker (${user.email}) asked "${latestQuestion}" against "${primaryCard.title}", and part of the answer noted missing card context.
-Decide if this is a useful recurring question to suggest to the card owner (${primaryCard.ownerName}). Do not use em-dashes.`,
+Decide if this is a useful recurring question to suggest to the card owner (${"ownerName" in primaryCard ? primaryCard.ownerName : "owner"}). Do not use em-dashes.`,
           });
 
           if (output.shouldSuggest) {

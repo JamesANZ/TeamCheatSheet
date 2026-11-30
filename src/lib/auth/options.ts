@@ -58,7 +58,7 @@ const providers: NextAuthOptions["providers"] = [
         githubToken: user.connections?.github?.accessToken || user.githubToken,
         githubUsername:
           user.connections?.github?.username || user.githubUsername,
-        githubOrgs: user.githubOrgs || user.connections?.github?.orgs,
+        githubOrgs: user.connections?.github?.orgs || user.githubOrgs,
       };
     },
   }),
@@ -203,7 +203,7 @@ export const authOptions: NextAuthOptions = {
         saved.connections?.github?.accessToken || saved.githubToken;
       user.githubUsername =
         saved.connections?.github?.username || saved.githubUsername;
-      user.githubOrgs = saved.githubOrgs || saved.connections?.github?.orgs;
+      user.githubOrgs = saved.connections?.github?.orgs || saved.githubOrgs;
       return true;
     },
     async jwt({ token, user }) {
@@ -278,8 +278,8 @@ export const authOptions: NextAuthOptions = {
           latest.githubUsername ||
           token.githubUsername;
         token.githubOrgs =
-          latest.githubOrgs ||
           latest.connections?.github?.orgs ||
+          latest.githubOrgs ||
           token.githubOrgs;
       }
 
@@ -326,8 +326,8 @@ export const authOptions: NextAuthOptions = {
         token.githubUsername ||
         null;
       session.user.githubOrgs =
-        latest?.githubOrgs ||
         latest?.connections?.github?.orgs ||
+        latest?.githubOrgs ||
         token.githubOrgs ||
         [];
       return session;

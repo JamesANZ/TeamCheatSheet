@@ -14,6 +14,128 @@ export function normalizeGitHubTarget(raw?: string): string {
 }
 
 /**
+ * @notice Turns a card/product title into likely GitHub repo name candidates.
+ * @dev "Medical MCP Skill Card" → medical-mcp (drops Skill/Card fluff, kebab-cases the rest).
+ */
+export function titleToRepoNameCandidates(title: string): string[] {
+  const cleaned = String(title || "")
+    .replace(
+      /\b(skill|skills|card|cards|cheat\s*sheet|cheatsheet|repo|repository|guide|docs?)\b/gi,
+      " ",
+    )
+    .trim();
+  const parts = cleaned
+    .split(/[^A-Za-z0-9]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length === 0) return [];
+
+  const lower = parts.map((p) => p.toLowerCase());
+  const out: string[] = [];
+  const push = (name: string) => {
+    if (name.length >= 2 && !out.includes(name)) out.push(name);
+  };
+  push(lower.join("-"));
+  if (lower.length >= 2) push(lower.slice(0, 2).join("-"));
+  if (lower.length >= 3) push(lower.slice(0, 3).join("-"));
+  for (const p of lower) {
+    if (
+      p.includes("-") ||
+      /mcp|api|sdk|app|web|site|medical|finance|wallet|agent|server|contracts/i.test(
+        p,
+      )
+    ) {
+      push(p);
+    }
+  }
+  return out.slice(0, 6);
+}
+
+/**
+ * @notice Pulls owner/repo and bare repo-name hints from free text (card title, summary, notes).
+ */
+export function extractGitHubRepoHints(text: string): string[] {
+  const found = new Set<string>();
+  const corpus = String(text || "");
+  for (const m of corpus.matchAll(/\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\b/g)) {
+    const raw = normalizeGitHubTarget(m[1]);
+    if (raw.includes("/") && raw.split("/")[1]) found.add(raw);
+  }
+  for (const m of corpus.matchAll(/\b([A-Za-z0-9][A-Za-z0-9._-]{1,64})\b/g)) {
+    const name = m[1];
+    if (
+      /mcp|repo|api|sdk|app|web|site|portal|service|backend|frontend|contracts|medical|finance|wallet|agent|server/i.test(
+        name,
+      ) ||
+      name.includes("-") ||
+      name.includes("_")
+    ) {
+      found.add(name);
+    }
+  }
+  // Adjacent tokens: "Medical MCP" → medical-mcp
+  const words = corpus.match(/\b[A-Za-z][A-Za-z0-9]{1,32}\b/g) || [];
+  for (let i = 0; i < words.length - 1; i++) {
+    const a = words[i];
+    const b = words[i + 1];
+    if (
+      /mcp|medical|finance|wallet|agent|api|sdk|server|contracts|repo/i.test(
+        a,
+      ) ||
+      /mcp|medical|finance|wallet|agent|api|sdk|server|contracts|repo/i.test(b)
+    ) {
+      found.add(`${a}-${b}`.toLowerCase());
+    }
+  }
+  for (const c of titleToRepoNameCandidates(corpus.split("\n")[0] || corpus)) {
+    found.add(c);
+  }
+  return Array.from(found).slice(0, 16);
+}
+
+/**
+ * @notice Expands bare repo names (e.g. medical-mcp) to owner/repo using known repos / preferred owners.
+ */
+export function expandBareGitHubNames(options: {
+  hints: string[];
+  knownFullNames?: string[];
+  preferredOwners?: string[];
+}): string[] {
+  const out: string[] = [];
+  const push = (full: string) => {
+    const n = normalizeGitHubTarget(full);
+    if (!n.includes("/")) return;
+    if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n);
+  };
+
+  const known = (options.knownFullNames || []).map((r) =>
+    normalizeGitHubTarget(r),
+  );
+  const owners = (options.preferredOwners || [])
+    .map((o) => o.trim().replace(/^@/, ""))
+    .filter(Boolean);
+
+  for (const hint of options.hints) {
+    const norm = normalizeGitHubTarget(hint);
+    if (!norm) continue;
+    if (norm.includes("/")) {
+      push(norm);
+      continue;
+    }
+    const needle = norm.toLowerCase();
+    const matches = known.filter((full) => {
+      const name = full.split("/")[1]?.toLowerCase() || "";
+      return name === needle || name.includes(needle) || needle.includes(name);
+    });
+    for (const m of matches.slice(0, 2)) push(m);
+    if (matches.length === 0) {
+      for (const owner of owners.slice(0, 2)) push(`${owner}/${norm}`);
+    }
+  }
+  return out.slice(0, 6);
+}
+
+/**
  * @notice Turns card connector resources + bookmarks into concrete owner/repo targets for live reads.
  * @dev Org-only resources (e.g. "aplusfinance") expand via matching GitHub bookmarks like "aplusfinance/contracts".
  * When `question` is set, repos that match words in the question (e.g. "website repo") are ranked first.
