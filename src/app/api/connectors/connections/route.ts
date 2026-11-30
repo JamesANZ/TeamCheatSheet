@@ -22,8 +22,18 @@ import {
 import {
   getUserConnectionsStatus,
   updateUserConnection,
+  upsertWorkUser,
 } from "@/lib/neo4j/graph-repository";
 import { ConnectionProviderKey } from "@/lib/types";
+
+async function clearDeadGitHubToken(userId: string, email: string) {
+  return upsertWorkUser({
+    id: userId,
+    email,
+    githubToken: "",
+    githubUsername: "",
+  });
+}
 
 export interface SelectableConnectorResource {
   id: string;
@@ -281,6 +291,7 @@ export async function GET(req: Request) {
   let githubResourcesError: string | null = null;
   let githubAccessGate: GitHubOrgAccessGate | null = null;
   let githubHasPrivateRepos = false;
+  let connectionUser = user;
 
   if (provider && listResources) {
     try {
@@ -297,12 +308,38 @@ export async function GET(req: Request) {
           resources = listed.resources;
           githubHasPrivateRepos = resources.some((r) => r.private === true);
 
-          // Only probe org third-party restrictions for real organizations.
-          if (listed.ownerKind === "org" && githubOrg) {
+          const tokenDead = Boolean(
+            listed.listError?.toLowerCase().includes("missing or expired") ||
+            listed.listError?.toLowerCase().includes("re-authorize"),
+          );
+
+          if (tokenDead && resources.length === 0) {
+            connectionUser = await clearDeadGitHubToken(user.id, user.email);
+            githubResourcesError =
+              "GitHub connection expired. Click Connect GitHub to authorize again, then Load repos.";
+            githubAccessGate = {
+              status: "no_token",
+              message: "Connect GitHub before repository reads can run.",
+            };
+          } else if (listed.ownerKind === "org" && githubOrg) {
+            // Only probe org third-party restrictions for real organizations.
             githubAccessGate = await probeGitHubOrgAccess({
               userToken: tok,
               orgOrRepos: [githubOrg],
             });
+            if (resources.length === 0) {
+              githubResourcesError =
+                listed.listError ||
+                `No accessible repos found for organization "${githubOrg}". If this org restricts third-party apps, approve TeamCheatSheet under Organization access, then Load repos again.`;
+            } else if (
+              !githubHasPrivateRepos &&
+              (githubAccessGate.status === "needs_org_approval" ||
+                githubAccessGate.status === "needs_sso")
+            ) {
+              githubResourcesError =
+                githubAccessGate.message ||
+                `Only public repos are visible for "${githubOrg}". Approve Organization access to unlock private repos.`;
+            }
           } else {
             githubAccessGate = {
               status: "ok",
@@ -311,29 +348,17 @@ export async function GET(req: Request) {
                   ? "Personal GitHub account ready for repository reads."
                   : "GitHub connected.",
             };
-          }
-
-          if (resources.length === 0) {
-            githubResourcesError =
-              listed.listError ||
-              (listed.ownerKind === "org"
-                ? `No accessible repos found for organization "${githubOrg}". If this org restricts third-party apps, approve TeamCheatSheet under Organization access, then Load repos again.`
-                : githubOrg
-                  ? `No repos found for "${githubOrg}". Re-authorize GitHub if the connection expired, then Load repos again.`
+            if (resources.length === 0) {
+              githubResourcesError =
+                listed.listError ||
+                (githubOrg
+                  ? `No repos found for "${githubOrg}". Try Load repos again, or Connect GitHub if the connection dropped.`
                   : "No repos found for this GitHub account.");
-          } else if (
-            listed.ownerKind === "org" &&
-            !githubHasPrivateRepos &&
-            (githubAccessGate.status === "needs_org_approval" ||
-              githubAccessGate.status === "needs_sso")
-          ) {
-            githubResourcesError =
-              githubAccessGate.message ||
-              `Only public repos are visible for "${githubOrg}". Approve Organization access to unlock private repos.`;
+            }
           }
         } else {
           githubResourcesError =
-            "GitHub is not connected. Click Re-authorize on GitHub, then Load repos.";
+            "GitHub is not connected. Click Connect GitHub, then Load repos.";
           githubAccessGate = {
             status: "no_token",
             message: "Connect GitHub before repository reads can run.",
@@ -358,7 +383,7 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
-    connections: getUserConnectionsStatus(user),
+    connections: getUserConnectionsStatus(connectionUser),
     oauthAvailable: {
       github: Boolean(process.env.GITHUB_ID && process.env.GITHUB_SECRET),
       google_drive: Boolean(

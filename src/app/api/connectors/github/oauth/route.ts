@@ -6,8 +6,6 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import { GITHUB_OAUTH_SCOPE_ALLOWLIST } from "@/lib/catalog/role-connectors";
-import { revokeGitHubOAuthUserGrant } from "@/lib/connectors/github";
-import { upsertWorkUser } from "@/lib/neo4j/graph-repository";
 
 export async function GET(req: Request) {
   const user = await getCurrentWorkUser();
@@ -22,12 +20,12 @@ export async function GET(req: Request) {
     .trim()
     .replace(/^@/, "")
     .replace(/\/.*$/, "");
-  // force=1 (default when already connected): revoke the existing grant so GitHub
-  // shows the full consent + Organization access UI instead of a silent redirect.
-  const forceConsent =
+  // force=1: show account picker. Do NOT revoke the existing grant first —
+  // revoking then failing the callback (or Neo4j re-hydrating the old token)
+  // left users "Connected" with a dead token and a permanent Load repos error.
+  const forceAccountPicker =
     url.searchParams.get("force") === "1" ||
-    url.searchParams.get("prompt") === "consent" ||
-    Boolean(user.githubToken || user.connections?.github?.accessToken);
+    url.searchParams.get("prompt") === "select_account";
 
   // Persist the work org the user selected in-app so callback/probe can target it.
   if (githubOrg) {
@@ -46,25 +44,14 @@ export async function GET(req: Request) {
     return NextResponse.redirect(fallback);
   }
 
-  if (forceConsent) {
-    const existingToken =
-      user.githubToken || user.connections?.github?.accessToken || "";
-    if (existingToken) {
-      await revokeGitHubOAuthUserGrant(existingToken);
-      // Clear token + username so a cancelled consent cannot look "still connected".
-      await upsertWorkUser({
-        id: user.id,
-        email: user.email,
-        githubToken: "",
-        githubUsername: "",
-        preferredGithubWorkOrg: githubOrg || user.preferredGithubWorkOrg || "",
-      }).catch(() => null);
-    }
-  }
-
   const nonce = crypto.randomBytes(12).toString("hex");
   const statePayload = Buffer.from(
-    JSON.stringify({ nonce, returnTo, githubOrg: githubOrg || undefined }),
+    JSON.stringify({
+      nonce,
+      returnTo,
+      githubOrg: githubOrg || undefined,
+      userId: user.id,
+    }),
     "utf8",
   ).toString("base64url");
 
@@ -73,7 +60,7 @@ export async function GET(req: Request) {
   ghAuthUrl.searchParams.set("client_id", clientId);
   ghAuthUrl.searchParams.set("redirect_uri", callbackUrl);
   // repo + read:org are required for private org repos. GitHub still shows a separate
-  // "Organization access" section on the consent screen; users must grant/request each org.
+  // "Organization access" section on the consent screen when scopes change or on first grant.
   const requestedScopes = (url.searchParams.get("scopes") || "")
     .split(/[\s,]+/)
     .map((scope) => scope.trim())
@@ -84,9 +71,11 @@ export async function GET(req: Request) {
       : ["read:user", "read:org", "repo", "user:email"];
   ghAuthUrl.searchParams.set("scope", scopeList.join(" "));
   ghAuthUrl.searchParams.set("state", statePayload);
-  // Surface the account picker when reconnecting so the right GitHub user is used.
-  if (forceConsent) {
+  if (forceAccountPicker) {
     ghAuthUrl.searchParams.set("prompt", "select_account");
+  }
+  if (user.githubUsername) {
+    ghAuthUrl.searchParams.set("login", user.githubUsername);
   }
 
   const res = NextResponse.redirect(ghAuthUrl.toString());
@@ -95,6 +84,7 @@ export async function GET(req: Request) {
     sameSite: "lax",
     path: "/",
     maxAge: 600,
+    secure: url.protocol === "https:",
   });
   return res;
 }

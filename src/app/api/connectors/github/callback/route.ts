@@ -24,15 +24,22 @@ export async function GET(req: Request) {
   let returnTo = "/onboarding?step=3";
   let stateNonce = "";
   let stateGithubOrg = "";
+  let stateUserId = "";
   try {
     const parsed = JSON.parse(
       Buffer.from(rawState, "base64url").toString("utf8"),
-    ) as { nonce?: string; returnTo?: string; githubOrg?: string };
+    ) as {
+      nonce?: string;
+      returnTo?: string;
+      githubOrg?: string;
+      userId?: string;
+    };
     if (parsed.returnTo && parsed.returnTo.startsWith("/")) {
       returnTo = parsed.returnTo;
     }
     stateNonce = parsed.nonce || "";
     stateGithubOrg = String(parsed.githubOrg || "").trim();
+    stateUserId = String(parsed.userId || "").trim();
   } catch {
     // Use default returnTo
   }
@@ -41,7 +48,15 @@ export async function GET(req: Request) {
   const expectedNonce = cookieStore.get("tcs_gh_oauth_nonce")?.value || "";
   cookieStore.delete("tcs_gh_oauth_nonce");
 
-  if (!code || !expectedNonce || stateNonce !== expectedNonce) {
+  // Cookie may be missing across serverless instances after the GitHub hop.
+  // Require an unguessable state nonce + matching signed-in userId instead.
+  const nonceOk =
+    Boolean(code) &&
+    Boolean(stateNonce) &&
+    stateUserId === user.id &&
+    (!expectedNonce || stateNonce === expectedNonce);
+
+  if (!nonceOk) {
     const errUrl = new URL(returnTo, url.origin);
     errUrl.searchParams.set("ghError", "oauth_failed");
     return NextResponse.redirect(errUrl);

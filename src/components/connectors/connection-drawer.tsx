@@ -303,7 +303,7 @@ export function ConnectionDrawer({
     const params = new URLSearchParams({
       returnTo: returnToPath,
       githubOrg: org,
-      // Revoke the existing grant so GitHub shows the full consent + org access UI.
+      // Account picker only — never revoke the live token before OAuth returns.
       force: "1",
     });
     window.location.assign(`/api/connectors/github/oauth?${params.toString()}`);
@@ -364,11 +364,15 @@ export function ConnectionDrawer({
           String(data.githubOAuthAppUrls.userApplicationSettingsUrl),
         );
       }
+      if (data.connections) {
+        setStatuses(data.connections);
+        onStatusUpdated?.(data.connections);
+      }
       if (data.githubResourcesError) {
         setErrorMsg(data.githubResourcesError);
       } else if ((data.resources || []).length === 0) {
         setErrorMsg(
-          `No repos loaded for ${org}. Re-authorize GitHub and grant Organization access, then Load repos again.`,
+          `No repos loaded for ${org}. Click Connect GitHub if the connection dropped, then Load repos again.`,
         );
       } else {
         const privateCount = (data.resources || []).filter(
@@ -1251,9 +1255,7 @@ export function ConnectionDrawer({
                         onClick={() => startGithubOAuth()}
                         className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {isConnected
-                          ? "Re-authorize on GitHub"
-                          : "2. Connect GitHub"}
+                        {isConnected ? "Reconnect GitHub" : "2. Connect GitHub"}
                       </button>
                     ) : (
                       <a

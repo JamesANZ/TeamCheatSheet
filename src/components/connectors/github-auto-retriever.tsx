@@ -306,7 +306,7 @@ export function GitHubAutoRetriever({
     if (!ghConnected && !ensureWorkOrgSelected()) return;
     const params = new URLSearchParams({
       returnTo: returnToPath,
-      // Revoke existing grant so GitHub shows the full consent + Organization access UI.
+      // Account picker only — never revoke the live token before OAuth returns.
       force: "1",
     });
     if (selectedWorkOrg) params.set("githubOrg", selectedWorkOrg);
