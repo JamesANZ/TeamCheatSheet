@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   getGitHubOAuthAppUrls,
+  listAccessibleGitHubRepos,
   probeGitHubOrgAccess,
   verifyGitHubToken,
   type GitHubOrgAccessGate,
@@ -55,172 +56,52 @@ async function listResourcesForProvider(
   listError?: string;
 }> {
   if (provider === "github") {
-    const headers: Record<string, string> = {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "TeamCheatSheet-Skill-Cards",
-    };
     const owner = (githubOrg || "")
       .trim()
       .replace(/^@/, "")
       .replace(/\/.*$/, "");
-
-    const mapRepos = (
-      repos: Array<{
-        id: number;
-        full_name: string;
-        description?: string | null;
-        private?: boolean;
-      }>,
-    ) => {
-      const filtered = query?.trim()
-        ? repos.filter((r) =>
-            r.full_name.toLowerCase().includes(query.trim().toLowerCase()),
-          )
-        : repos;
-      return filtered.slice(0, 30).map((r) => {
-        const isPrivate = Boolean(r.private);
-        const visibility = isPrivate ? "Private repo" : "Public repo";
-        return {
-          id: String(r.id),
-          label: r.full_name,
-          target: r.full_name,
-          private: isPrivate,
-          hint: r.description?.trim()
-            ? `${visibility} · ${r.description.trim()}`
-            : visibility,
-        };
-      });
-    };
-
-    const fetchAuthUserRepos = async () => {
-      const res = await fetch(
-        "https://api.github.com/user/repos?sort=updated&per_page=30&affiliation=owner,collaborator,organization_member",
-        { headers, cache: "no-store" },
-      );
-      if (!res.ok) {
-        return {
-          resources: [] as SelectableConnectorResource[],
-          status: res.status,
-        };
-      }
+    const listed = await listAccessibleGitHubRepos(token, { owner });
+    const needle = query?.trim().toLowerCase() || "";
+    const matched = needle
+      ? listed.repos.filter((repo) =>
+          repo.fullName.toLowerCase().includes(needle),
+        )
+      : listed.repos;
+    const resources = matched.slice(0, 100).map((repo) => {
+      const visibility = repo.private ? "Private repo" : "Public repo";
       return {
-        resources: mapRepos(
-          (await res.json()) as Array<{
-            id: number;
-            full_name: string;
-            description?: string | null;
-            private?: boolean;
-          }>,
-        ),
-        status: 200,
+        id: String(repo.id || repo.fullName),
+        label: repo.fullName,
+        target: repo.fullName,
+        private: repo.private,
+        hint: repo.description
+          ? `${visibility} · ${repo.description}`
+          : visibility,
       };
-    };
-
-    // No owner filter: list everything the connected account can see.
-    if (!owner) {
-      const listed = await fetchAuthUserRepos();
-      return {
-        resources: listed.resources,
-        ownerKind: "self",
-        listError:
-          listed.status === 401 || listed.status === 403
-            ? "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again."
-            : undefined,
-      };
-    }
-
-    // Resolve whether this handle is the signed-in user, an org, or another user.
-    const meRes = await fetch("https://api.github.com/user", {
-      headers,
-      cache: "no-store",
     });
-    if (meRes.status === 401 || meRes.status === 403) {
-      return {
-        resources: [],
-        ownerKind: "unknown",
-        listError:
-          "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again.",
-      };
-    }
-    const me = meRes.ok
-      ? ((await meRes.json()) as { login?: string })
-      : { login: undefined };
-    const myLogin = String(me.login || "")
-      .trim()
-      .toLowerCase();
 
-    // Personal account (self): /user/repos returns private + public; /users/{login}/repos often misses private.
-    if (myLogin && myLogin === owner.toLowerCase()) {
-      const listed = await fetchAuthUserRepos();
-      const mine = listed.resources.filter((r) =>
-        r.target.toLowerCase().startsWith(`${myLogin}/`),
-      );
+    if (listed.status === 401 || listed.status === 403) {
       return {
-        resources: mine.length > 0 ? mine : listed.resources,
-        ownerKind: "self",
+        resources,
+        ownerKind: listed.ownerKind,
         listError:
-          listed.status === 401 || listed.status === 403
-            ? "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again."
-            : undefined,
-      };
-    }
-
-    const orgMeta = await fetch(
-      `https://api.github.com/orgs/${encodeURIComponent(owner)}`,
-      { headers, cache: "no-store" },
-    );
-    if (orgMeta.ok) {
-      const orgRes = await fetch(
-        `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=all`,
-        { headers, cache: "no-store" },
-      );
-      if (orgRes.ok) {
-        return {
-          resources: mapRepos(
-            (await orgRes.json()) as Array<{
-              id: number;
-              full_name: string;
-              description?: string | null;
-              private?: boolean;
-            }>,
-          ),
-          ownerKind: "org",
-        };
-      }
-      return {
-        resources: [],
-        ownerKind: "org",
-        listError:
-          orgRes.status === 403
+          listed.ownerKind === "org"
             ? `GitHub blocked repo listing for organization "${owner}". An org owner may need to approve TeamCheatSheet under Organization access.`
-            : `Could not list repos for organization "${owner}" (GitHub ${orgRes.status}).`,
+            : "GitHub token is missing or expired. Re-authorize GitHub, then Load repos again.",
       };
     }
 
-    const userRes = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(owner)}/repos?sort=updated&per_page=30&type=owner`,
-      { headers, cache: "no-store" },
-    );
-    if (userRes.ok) {
+    if (resources.length === 0 && owner && listed.ownerKind === "unknown") {
       return {
-        resources: mapRepos(
-          (await userRes.json()) as Array<{
-            id: number;
-            full_name: string;
-            description?: string | null;
-            private?: boolean;
-          }>,
-        ),
-        ownerKind: "user",
+        resources,
+        ownerKind: "unknown",
+        listError: `No GitHub user or organization named "${owner}" was found, or the token cannot list its repos.`,
       };
     }
 
     return {
-      resources: [],
-      ownerKind: "unknown",
-      listError: `No GitHub user or organization named "${owner}" was found, or the token cannot list its repos.`,
+      resources,
+      ownerKind: listed.ownerKind === "unknown" ? "self" : listed.ownerKind,
     };
   }
 

@@ -5,6 +5,7 @@
 import {
   checkRecipientRepoPermissions,
   discoverGitHubRepositories,
+  listAccessibleGitHubRepos,
 } from "@/lib/connectors/github";
 import {
   expandBareGitHubNames,
@@ -32,23 +33,8 @@ import {
 import { CapabilityCard, GraphContextPacket } from "@/lib/types";
 
 async function listCreatorRepoFullNames(token: string): Promise<string[]> {
-  const res = await fetch(
-    "https://api.github.com/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member",
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "TeamCheatSheet-Skill-Cards",
-      },
-      cache: "no-store",
-    },
-  );
-  if (!res.ok) return [];
-  const json = (await res.json()) as Array<{ full_name?: string }>;
-  return (json || [])
-    .map((r) => String(r.full_name || ""))
-    .filter((n) => n.includes("/"));
+  const listed = await listAccessibleGitHubRepos(token);
+  return listed.repos.map((repo) => repo.fullName);
 }
 
 function harvestCardGitHubHints(card: CapabilityCard): string[] {

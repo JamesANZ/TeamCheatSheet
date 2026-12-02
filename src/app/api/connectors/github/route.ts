@@ -8,9 +8,12 @@ import {
   checkRecipientRepoPermissions,
   discoverGitHubRepositories,
   getGitHubOAuthAppUrls,
+  listAccessibleGitHubRepos,
   listUserGitHubOrgs,
   probeGitHubOrgAccess,
+  readGitHubOAuthScopes,
   verifyGitHubToken,
+  type GitHubOrgAccessGate,
 } from "@/lib/connectors/github";
 import {
   getGithubAccessToken,
@@ -57,6 +60,65 @@ export async function GET(req: Request) {
       orgs,
       accessGate,
       ...discovery,
+    });
+  }
+
+  if (mode === "catalog") {
+    if (!userToken) {
+      return NextResponse.json({
+        githubConnected: false,
+        githubUsername,
+        oauthConfigured,
+        oauthAppUrls,
+        repos: [],
+        gates: [],
+        hasRepoScope: false,
+        scopes: [],
+      });
+    }
+
+    const [listed, orgs, scopes] = await Promise.all([
+      listAccessibleGitHubRepos(userToken),
+      listUserGitHubOrgs(userToken),
+      readGitHubOAuthScopes(userToken),
+    ]);
+    const privateOwners = new Set(
+      listed.repos
+        .filter((repo) => repo.private)
+        .map((repo) => repo.fullName.split("/")[0]?.toLowerCase() || ""),
+    );
+    const orgsToProbe = orgs
+      .filter((org) => !privateOwners.has(org.toLowerCase()))
+      .slice(0, 8);
+    const gates: GitHubOrgAccessGate[] = [];
+    await Promise.all(
+      orgsToProbe.map(async (org) => {
+        const gate = await probeGitHubOrgAccess({
+          userToken,
+          orgOrRepos: [org],
+        });
+        if (
+          gate.status === "needs_org_approval" ||
+          gate.status === "needs_sso"
+        ) {
+          gates.push(gate);
+        }
+      }),
+    );
+
+    return NextResponse.json({
+      githubConnected: true,
+      githubUsername,
+      oauthConfigured,
+      oauthAppUrls,
+      repos: listed.repos.map((repo) => ({
+        fullName: repo.fullName,
+        description: repo.description,
+        private: repo.private,
+      })),
+      gates,
+      scopes,
+      hasRepoScope: scopes.length === 0 || scopes.includes("repo"),
     });
   }
 

@@ -344,7 +344,7 @@ export function VoiceTextInterviewer({
   };
 
   return (
-    <div className="flex h-[540px] flex-col justify-between p-5">
+    <div className="flex h-full min-h-[380px] flex-col justify-between p-5">
       {/* Voice + Text Controls Bar */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">

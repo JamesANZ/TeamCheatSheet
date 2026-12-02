@@ -13,8 +13,13 @@ import { getPrimaryChatModel } from "@/lib/ai/models";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   checkRecipientRepoPermissions,
-  normalizeGitHubTarget,
+  listAccessibleGitHubRepos,
+  type ListedGitHubRepo,
 } from "@/lib/connectors/github";
+import {
+  matchReposNamedInText,
+  userWantsReposAttached,
+} from "@/lib/connectors/github-targets";
 import { getGithubAccessToken } from "@/lib/neo4j/graph-repository";
 import { Department } from "@/lib/types";
 
@@ -34,109 +39,47 @@ function extractLatestUserText(messages: UIMessage[]): string {
   return "";
 }
 
-function allMessageText(messages: UIMessage[]): string {
-  return messages
-    .map((m) =>
-      (m.parts || [])
-        .filter((p): p is { type: "text"; text: string } => p.type === "text")
-        .map((p) => p.text)
-        .join(" "),
-    )
-    .join("\n");
-}
-
-function extractRepoCandidates(text: string): string[] {
-  const found = new Set<string>();
-  const ownerRepo = text.matchAll(/\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\b/g);
-  for (const m of ownerRepo) {
-    const raw = normalizeGitHubTarget(m[1]);
-    if (
-      raw.includes("/") &&
-      !raw.toLowerCase().startsWith("http") &&
-      raw.split("/")[1]
-    ) {
-      found.add(raw);
+function mergeRepos(lists: ListedGitHubRepo[][]): ListedGitHubRepo[] {
+  const seen = new Set<string>();
+  const repos: ListedGitHubRepo[] = [];
+  for (const list of lists) {
+    for (const repo of list) {
+      const key = repo.fullName.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      repos.push(repo);
     }
   }
-  const bare = text.matchAll(/\b([A-Za-z0-9][A-Za-z0-9._-]{1,64})\b/g);
-  for (const m of bare) {
-    const name = m[1];
-    if (
-      /mcp|repo|api|sdk|app|web|site|portal|service|backend|frontend|contracts|medical|finance|wallet|agent/i.test(
-        name,
-      ) ||
-      name.includes("-") ||
-      name.includes("_")
-    ) {
-      found.add(name);
-    }
-  }
-  return Array.from(found).slice(0, 8);
+  return repos;
 }
 
-async function listAuthUserRepos(
-  token: string,
-): Promise<Array<{ full_name: string; private?: boolean }>> {
-  const res = await fetch(
-    "https://api.github.com/user/repos?sort=updated&per_page=50&affiliation=owner,collaborator,organization_member",
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "TeamCheatSheet-Skill-Cards",
-      },
-      cache: "no-store",
-    },
-  );
-  if (!res.ok) return [];
-  const json = (await res.json()) as Array<{
-    full_name?: string;
-    private?: boolean;
-  }>;
-  return (json || [])
-    .map((r) => ({
-      full_name: String(r.full_name || ""),
-      private: Boolean(r.private),
-    }))
-    .filter((r) => r.full_name.includes("/"));
-}
-
-function resolveCandidatesToFullNames(
-  candidates: string[],
-  knownRepos: Array<{ full_name: string }>,
-  preferredOrg?: string,
-  githubUsername?: string,
-): string[] {
-  const out: string[] = [];
-  const push = (full: string) => {
-    if (!full.includes("/")) return;
-    if (!out.some((x) => x.toLowerCase() === full.toLowerCase())) {
-      out.push(full);
-    }
-  };
-
-  for (const c of candidates) {
-    const norm = normalizeGitHubTarget(c);
-    if (norm.includes("/")) {
-      push(norm);
-      continue;
-    }
-    const needle = norm.toLowerCase();
-    const matches = knownRepos.filter((r) => {
-      const name = r.full_name.split("/")[1]?.toLowerCase() || "";
-      return name === needle || name.includes(needle) || needle.includes(name);
-    });
-    for (const m of matches.slice(0, 2)) push(m.full_name);
-
-    if (matches.length === 0) {
-      if (preferredOrg) push(`${preferredOrg}/${norm}`);
-      if (githubUsername && githubUsername !== preferredOrg) {
-        push(`${githubUsername}/${norm}`);
-      }
-    }
+function formatRepoCatalog(repos: ListedGitHubRepo[]): string {
+  const shown = repos.slice(0, 800);
+  const byOwner = new Map<string, ListedGitHubRepo[]>();
+  for (const repo of shown) {
+    const owner = repo.fullName.split("/")[0] || "unknown";
+    const list = byOwner.get(owner) || [];
+    list.push(repo);
+    byOwner.set(owner, list);
   }
-  return out.slice(0, 4);
+  const lines = [
+    `${repos.length} repositories this connected GitHub account can list (same set as the GitHub connector, including later pages and each organization):`,
+  ];
+  for (const [owner, list] of byOwner) {
+    const names = list
+      .map((repo) => {
+        const name = repo.fullName.split("/")[1] || repo.fullName;
+        return repo.private ? `${name} (private)` : name;
+      })
+      .join(", ");
+    lines.push(`- ${owner} (${list.length}): ${names}`);
+  }
+  if (repos.length > shown.length) {
+    lines.push(
+      `...and ${repos.length - shown.length} more. If they name one that is missing, ask for the owner/repo.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 export async function POST(req: Request) {
@@ -151,6 +94,7 @@ export async function POST(req: Request) {
     selectedTools?: string[];
     bookmarksSummary?: string;
     attachedDocsSummary?: string;
+    selectedRepos?: string[];
   };
 
   const department = body.department || user.department || "Engineering";
@@ -158,8 +102,6 @@ export async function POST(req: Request) {
     ? body.selectedTools.join(", ")
     : "None selected yet";
   const latest = extractLatestUserText(body.messages);
-  const corpus = `${allMessageText(body.messages)}\n${latest}`;
-  const candidates = extractRepoCandidates(corpus);
 
   const ghToken = getGithubAccessToken(user);
   const ghUsername = user.connections?.github?.username || user.githubUsername;
@@ -174,42 +116,20 @@ export async function POST(req: Request) {
   }> = [];
 
   if (ghToken) {
-    const known = await listAuthUserRepos(ghToken);
-    const wantsLook =
-      /\b(look|read|inspect|check|open|pull|fetch|include|add|use)\b/i.test(
-        latest,
-      ) ||
-      /\brepo\b/i.test(latest) ||
-      candidates.length > 0;
-
-    let targets = resolveCandidatesToFullNames(
-      candidates,
-      known,
-      preferredOrg,
-      ghUsername,
+    const accountWide = await listAccessibleGitHubRepos(ghToken);
+    const focused = preferredOrg
+      ? await listAccessibleGitHubRepos(ghToken, { owner: preferredOrg })
+      : null;
+    const known = mergeRepos([accountWide.repos, focused?.repos || []]);
+    const named = matchReposNamedInText(
+      latest,
+      known.map((repo) => repo.fullName),
     );
 
-    // If they said "look at the repo" with a name earlier in the chat, keep that.
-    if (targets.length === 0 && wantsLook && known.length > 0) {
-      const mentioned = candidates
-        .map((c) => c.toLowerCase())
-        .filter((c) => !c.includes("/"));
-      const hit = known.find((r) =>
-        mentioned.some((m) =>
-          r.full_name.toLowerCase().split("/")[1]?.includes(m),
-        ),
-      );
-      if (hit) targets = [hit.full_name];
-    }
-
-    if (targets.length === 0 && known.length > 0 && wantsLook) {
-      // Fall back to most recently updated personal/org repos as context.
-      targets = known.slice(0, 2).map((r) => r.full_name);
-    }
-
-    if (targets.length > 0) {
+    let readBlock = "";
+    if (named.length > 0) {
       const checks = await checkRecipientRepoPermissions({
-        repos: targets,
+        repos: named,
         userToken: ghToken,
       });
       suggestedRepos = checks
@@ -220,8 +140,7 @@ export async function POST(req: Request) {
           private: c.visibility === "private",
           inventory: c.readmeSnippet,
         }));
-
-      liveGitHubBlock =
+      readBlock =
         suggestedRepos.length > 0
           ? suggestedRepos
               .map(
@@ -231,9 +150,18 @@ export async function POST(req: Request) {
                   }${r.inventory ? `\n  Inventory: ${r.inventory.slice(0, 1200)}` : ""}`,
               )
               .join("\n")
-          : `Connected as @${ghUsername || "user"}, but could not read: ${targets.join(", ")}. Ask them to confirm the owner/repo name.`;
-    } else {
-      liveGitHubBlock = `Connected as @${ghUsername || "user"}. No specific repo resolved yet from the chat. Ask which owner/repo to include, or they can say a name like medical-mcp.`;
+          : `Could not read: ${named.join(", ")}. Ask them to confirm the owner/repo name.`;
+    }
+
+    const catalog =
+      known.length > 0
+        ? formatRepoCatalog(known)
+        : `Connected as @${ghUsername || "user"}, but no repositories were returned. Ask them to load repos in the GitHub connector.`;
+
+    liveGitHubBlock = [catalog, readBlock].filter(Boolean).join("\n\n");
+
+    if (!userWantsReposAttached(latest)) {
+      suggestedRepos = [];
     }
   }
 
@@ -244,10 +172,16 @@ VOICE & TEXT STYLE:
 - Never use em-dashes or buzzwords.
 - Never lecture about tone, swearing, or "respectful language". Ignore rude wording and do the work.
 
-GITHUB IS CONNECTED WHEN NOTED BELOW. When the user asks you to look at / read / include a repo:
-1. Use the LIVE GITHUB CONTEXT below as ground truth.
-2. Summarize the high-level architecture from README + file inventory in plain English.
-3. Tell them you can include that repo on the Skill Card (bookmarks/connectors) — the app will auto-suggest it when live context is present.
+GITHUB IS CONNECTED WHEN NOTED BELOW. The repository list is everything this token can list. A checklist beside the chat is the full set of names. When they ask which repos you can see, give the count per owner from that list and tell them the checklist has every name. Do not stop after two examples, and do not say a listed repo is missing.
+Private organization repos are absent from the list when GitHub has not granted this app Organization access. Say that plainly. It is separate from the account being connected.
+Repos checked for this card: ${
+    body.selectedRepos?.length ? body.selectedRepos.join(", ") : "none yet"
+  }.
+Only checked repos, or a repo they explicitly ask to add, belong on the Skill Card. Do not tell them every visible repo will be included.
+When they ask you to look at / read / include a specific repo:
+1. Use the LIVE GITHUB CONTEXT below as ground truth, including the README section when one was read for this message.
+2. Summarize the high-level architecture in plain English.
+3. Tell them to check that repo in the list if it should be on the card. Stay in the interview.
 4. Then ask one sharp follow-up about what teammates should know.
 
 WHAT TO UNCOVER ACROSS 2-4 TURNS:

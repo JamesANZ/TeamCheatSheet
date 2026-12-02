@@ -57,6 +57,10 @@ import {
   UserToolPreference,
 } from "@/lib/types";
 import { VoiceTextInterviewer } from "@/components/interview/voice-text-interviewer";
+import {
+  InterviewRepoPicker,
+  type PickerRepo,
+} from "@/components/interview/repo-picker";
 import { studioWorkReducer } from "@/lib/state/machines";
 
 interface DraftConnector {
@@ -363,6 +367,13 @@ function CreateCardStudioContent() {
           bookmarksSummary: interviewBodyRef.current.bookmarks
             .map((b) => `${b.label} (${b.target}): ${b.note}`)
             .join("\n"),
+          selectedRepos: interviewBodyRef.current.bookmarks
+            .filter(
+              (bookmark) =>
+                (!bookmark.toolKey || bookmark.toolKey === "github") &&
+                bookmark.target.includes("/"),
+            )
+            .map((bookmark) => bookmark.target),
           attachedDocsSummary: [
             interviewBodyRef.current.profileSummarySeed,
             ...interviewBodyRef.current.docs.map(
@@ -434,10 +445,82 @@ function CreateCardStudioContent() {
         }
         return next;
       });
-      setLeftTab("connectors");
     },
     [],
   );
+
+  const handleToggleRepo = useCallback((repo: PickerRepo, checked: boolean) => {
+    setSelectedConnectors((prev) => {
+      const existing = prev.find((connector) => connector.toolKey === "github");
+      const resources = new Set(existing?.resources || []);
+      if (checked) resources.add(repo.fullName);
+      else resources.delete(repo.fullName);
+      const nextResources = Array.from(resources);
+      if (existing) {
+        return prev.map((connector) =>
+          connector.toolKey === "github"
+            ? { ...connector, resources: nextResources }
+            : connector,
+        );
+      }
+      if (!checked) return prev;
+      return [
+        ...prev,
+        {
+          toolKey: "github" as ToolKey,
+          name: "GitHub",
+          requirement: "optional" as const,
+          resources: nextResources,
+          whyNeeded: "Repositories chosen for this Skill Card.",
+        },
+      ];
+    });
+    setBookmarks((prev) => {
+      const without = prev.filter(
+        (bookmark) =>
+          !(
+            bookmark.toolKey === "github" &&
+            bookmark.target.toLowerCase() === repo.fullName.toLowerCase()
+          ),
+      );
+      if (!checked) return without;
+      return [
+        ...without,
+        {
+          label: repo.fullName.split("/").pop() || repo.fullName,
+          target: repo.fullName,
+          toolKey: "github" as ToolKey,
+          note:
+            repo.description.trim() ||
+            "Chosen for this Skill Card from connected GitHub.",
+          isPrivate: repo.private || undefined,
+        },
+      ];
+    });
+    setPrivateRepoTargets((prev) => {
+      const without = prev.filter(
+        (target) => target.toLowerCase() !== repo.fullName.toLowerCase(),
+      );
+      if (checked && repo.private) without.push(repo.fullName);
+      return without;
+    });
+  }, []);
+
+  const selectedRepoTargets = useMemo(() => {
+    const github = selectedConnectors.find(
+      (connector) => connector.toolKey === "github",
+    );
+    return Array.from(
+      new Set(
+        [
+          ...bookmarks
+            .filter((bookmark) => bookmark.toolKey === "github")
+            .map((bookmark) => bookmark.target),
+          ...(github?.resources || []),
+        ].filter((target) => target.includes("/")),
+      ),
+    );
+  }, [bookmarks, selectedConnectors]);
 
   const {
     messages,
@@ -678,7 +761,11 @@ function CreateCardStudioContent() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
-        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7">
+        <div
+          className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7 ${
+            leftTab === "interview" ? "h-[760px]" : ""
+          }`}
+        >
           <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">
             <button
               type="button"
@@ -727,12 +814,20 @@ function CreateCardStudioContent() {
           </div>
 
           {leftTab === "interview" && (
-            <VoiceTextInterviewer
-              starterPrompt={starterPrompt}
-              messages={messages}
-              chatStatus={chatStatus}
-              onSendMessage={(text) => sendMessage({ text })}
-            />
+            <div className="flex min-h-0 flex-1 flex-col">
+              <InterviewRepoPicker
+                selected={selectedRepoTargets}
+                onToggle={handleToggleRepo}
+              />
+              <div className="min-h-0 flex-1">
+                <VoiceTextInterviewer
+                  starterPrompt={starterPrompt}
+                  messages={messages}
+                  chatStatus={chatStatus}
+                  onSendMessage={(text) => sendMessage({ text })}
+                />
+              </div>
+            </div>
           )}
 
           {leftTab === "connectors" && (

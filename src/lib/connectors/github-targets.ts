@@ -96,6 +96,143 @@ export function extractGitHubRepoHints(text: string): string[] {
 /**
  * @notice Expands bare repo names (e.g. medical-mcp) to owner/repo using known repos / preferred owners.
  */
+const REPO_MENTION_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "this",
+  "that",
+  "repo",
+  "repos",
+  "repository",
+  "repositories",
+  "github",
+  "look",
+  "read",
+  "include",
+  "add",
+  "use",
+  "card",
+  "skill",
+  "about",
+  "from",
+  "into",
+  "your",
+  "have",
+  "what",
+  "when",
+  "where",
+  "which",
+  "should",
+  "would",
+  "could",
+  "please",
+  "team",
+  "note",
+  "notes",
+  "connector",
+  "connectors",
+  "just",
+  "like",
+  "want",
+  "need",
+  "them",
+  "they",
+  "can",
+  "you",
+  "our",
+  "all",
+  "any",
+  "see",
+  "how",
+  "does",
+  "work",
+  "works",
+  "tell",
+  "know",
+  "make",
+  "help",
+]);
+
+/**
+ * @notice Exact owner/repo or repo-name mentions in one message.
+ * @dev Ordinary words are ignored. A repo is included only when its name is a whole token.
+ */
+export function matchReposNamedInText(
+  text: string,
+  knownFullNames: string[],
+): string[] {
+  const found: string[] = [];
+  const push = (full: string) => {
+    const norm = normalizeGitHubTarget(full);
+    if (!norm.includes("/")) return;
+    if (!found.some((item) => item.toLowerCase() === norm.toLowerCase())) {
+      found.push(norm);
+    }
+  };
+
+  const known = knownFullNames
+    .map((name) => normalizeGitHubTarget(name))
+    .filter((name) => name.includes("/"));
+  const byName = new Map<string, string[]>();
+  for (const full of known) {
+    const name = full.split("/")[1]?.toLowerCase() || "";
+    if (name.length < 2) continue;
+    const list = byName.get(name) || [];
+    list.push(full);
+    byName.set(name, list);
+  }
+
+  for (const match of text.matchAll(
+    /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\b/g,
+  )) {
+    const raw = normalizeGitHubTarget(match[1]);
+    if (!raw.includes("/")) continue;
+    const hit = known.find((item) => item.toLowerCase() === raw.toLowerCase());
+    push(hit || raw);
+  }
+
+  const tokens = (text.match(/\b[A-Za-z0-9][A-Za-z0-9._-]{1,64}\b/g) || [])
+    .map((token) => token.toLowerCase())
+    .filter(
+      (token) =>
+        token.length >= 3 &&
+        !token.includes("/") &&
+        !REPO_MENTION_STOPWORDS.has(token),
+    );
+
+  for (const token of tokens) {
+    const hits = byName.get(token);
+    if (!hits) continue;
+    for (const hit of hits.slice(0, 3)) push(hit);
+  }
+
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const kebab = `${tokens[i]}-${tokens[i + 1]}`;
+    const hits = byName.get(kebab);
+    if (!hits) continue;
+    for (const hit of hits.slice(0, 2)) push(hit);
+  }
+
+  return found.slice(0, 4);
+}
+
+/**
+ * @notice True when this message asks to put a repository on the Skill Card.
+ */
+export function userWantsReposAttached(text: string): boolean {
+  return (
+    /\b(include|add|attach|bookmark)\b.{0,48}\b(repo|repos|repository|repositories|github)\b/i.test(
+      text,
+    ) ||
+    /\b(repo|repos|repository|repositories)\b.{0,48}\b(include|add|attach|bookmark)\b/i.test(
+      text,
+    ) ||
+    /\b(include|add|attach)\s+(it|them|this|that)\b/i.test(text)
+  );
+}
+
 export function expandBareGitHubNames(options: {
   hints: string[];
   knownFullNames?: string[];

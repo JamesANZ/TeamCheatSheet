@@ -141,23 +141,6 @@ export async function probeGitHubOrgAccess(options: {
 
       if (
         privateRes.status === 403 &&
-        (lower.includes("oauth app access restrictions") ||
-          lower.includes("third-party") ||
-          lower.includes("organization has enabled"))
-      ) {
-        return {
-          status: "needs_org_approval",
-          org,
-          message: `GitHub connected as your user, but ${org} still blocks TeamCheatSheet from private repos. On GitHub, open Organization access for this app and click Request (or ask an org owner to approve it).`,
-          actionUrl: urls.userApplicationSettingsUrl,
-          actionLabel: "Request org access on GitHub",
-          secondaryActionUrl: urls.orgPolicyUrl,
-          secondaryActionLabel: "Org owner: open OAuth app policy",
-        };
-      }
-
-      if (
-        privateRes.status === 403 &&
         (lower.includes("saml") ||
           lower.includes("sso") ||
           lower.includes("single sign-on"))
@@ -168,6 +151,20 @@ export async function probeGitHubOrgAccess(options: {
           message: `GitHub connected, but ${org} requires SSO authorization for this token before private repos can be read.`,
           actionUrl: urls.userApplicationSettingsUrl,
           actionLabel: "Authorize SSO on GitHub",
+        };
+      }
+
+      // Any other 403 on private org repos means GitHub is withholding them.
+      // Public repos still list. The missing piece is Organization access for this app.
+      if (privateRes.status === 403) {
+        return {
+          status: "needs_org_approval",
+          org,
+          message: `GitHub connected as your user, but ${org} still blocks TeamCheatSheet from private repos. On GitHub, open Organization access for this app and click Grant or Request (or ask an org owner to approve it).`,
+          actionUrl: urls.userApplicationSettingsUrl,
+          actionLabel: "Grant organization access on GitHub",
+          secondaryActionUrl: urls.orgPolicyUrl,
+          secondaryActionLabel: "Org owner: open OAuth app policy",
         };
       }
 
@@ -252,6 +249,255 @@ function ghHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
+/** Classic OAuth tokens advertise granted scopes on this header. Empty means unknown (fine-grained PAT). */
+export async function readGitHubOAuthScopes(token: string): Promise<string[]> {
+  try {
+    const res = await fetch("https://api.github.com/user", {
+      headers: ghHeaders(token),
+      cache: "no-store",
+    });
+    const header = res.headers.get("x-oauth-scopes") || "";
+    return header
+      .split(",")
+      .map((scope) => scope.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export type ListedGitHubRepo = {
+  id: number;
+  fullName: string;
+  description: string;
+  private: boolean;
+  updatedAt: string;
+};
+
+export type GitHubRepoListResult = {
+  repos: ListedGitHubRepo[];
+  ownerKind: "org" | "user" | "self" | "unknown";
+  status: number;
+};
+
+const repoListCache = new Map<
+  string,
+  { at: number; result: GitHubRepoListResult }
+>();
+
+function repoListCacheKey(token: string, owner: string): string {
+  let hash = 0;
+  for (let i = 0; i < token.length; i++) {
+    hash = (hash * 33 + token.charCodeAt(i)) >>> 0;
+  }
+  return `${hash.toString(16)}:${owner.toLowerCase()}`;
+}
+
+function nextPageUrl(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  const part = linkHeader.split(",").find((p) => p.includes('rel="next"'));
+  const match = part?.match(/<([^>]+)>/);
+  return match?.[1] || null;
+}
+
+function mapListedRepo(raw: Record<string, unknown>): ListedGitHubRepo | null {
+  const fullName = String(raw.full_name || "");
+  if (!fullName.includes("/")) return null;
+  return {
+    id: Number(raw.id || 0),
+    fullName,
+    description: String(raw.description || "").trim(),
+    private: Boolean(raw.private),
+    updatedAt: String(raw.updated_at || ""),
+  };
+}
+
+async function fetchRepoListPages(
+  startUrl: string,
+  token: string,
+  maxPages: number,
+): Promise<{ rows: Array<Record<string, unknown>>; status: number }> {
+  const rows: Array<Record<string, unknown>> = [];
+  let url: string | null = startUrl;
+  let status = 0;
+  for (let page = 0; page < maxPages && url; page++) {
+    const res = await fetch(url, {
+      headers: ghHeaders(token),
+      cache: "no-store",
+    });
+    status = res.status;
+    if (res.status === 401 || res.status === 403) {
+      return { rows, status: res.status };
+    }
+    if (!res.ok) break;
+    const json = (await res.json()) as unknown;
+    if (!Array.isArray(json) || json.length === 0) break;
+    rows.push(...(json as Array<Record<string, unknown>>));
+    url = nextPageUrl(res.headers.get("link"));
+  }
+  return { rows, status: rows.length > 0 ? 200 : status || 200 };
+}
+
+async function mapWithLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await fn(items[index]);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+}
+
+function dedupeListedRepos(
+  rows: Array<Record<string, unknown>>,
+): ListedGitHubRepo[] {
+  const seen = new Set<string>();
+  const repos: ListedGitHubRepo[] = [];
+  for (const row of rows) {
+    const mapped = mapListedRepo(row);
+    if (!mapped) continue;
+    const key = mapped.fullName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    repos.push(mapped);
+  }
+  repos.sort((a, b) =>
+    a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0,
+  );
+  return repos;
+}
+
+/**
+ * @notice Lists repositories the token can actually open, including later pages and each org.
+ * @dev The connector picker and the interview chat both use this so they see the same set.
+ * Results are cached briefly so each chat message does not re-walk GitHub.
+ */
+export async function listAccessibleGitHubRepos(
+  token: string,
+  options?: { owner?: string; maxPages?: number },
+): Promise<GitHubRepoListResult> {
+  const owner = (options?.owner || "")
+    .trim()
+    .replace(/^@/, "")
+    .replace(/\/.*$/, "");
+  const maxPages = options?.maxPages ?? 4;
+  const cacheKey = repoListCacheKey(token, owner || "*");
+  const cached = repoListCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 60_000) {
+    return cached.result;
+  }
+
+  const headers = ghHeaders(token);
+  let rows: Array<Record<string, unknown>> = [];
+  let ownerKind: GitHubRepoListResult["ownerKind"] = "unknown";
+  let status = 200;
+
+  if (!owner) {
+    ownerKind = "self";
+    const userPages = await fetchRepoListPages(
+      "https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member&visibility=all",
+      token,
+      maxPages,
+    );
+    status = userPages.status;
+    rows = userPages.rows;
+    if (status !== 401 && status !== 403) {
+      const orgs = await listUserGitHubOrgs(token);
+      const orgPages = await mapWithLimit(orgs.slice(0, 25), 5, (org) =>
+        fetchRepoListPages(
+          `https://api.github.com/orgs/${encodeURIComponent(org)}/repos?sort=updated&per_page=100&type=all`,
+          token,
+          maxPages,
+        ),
+      );
+      for (const page of orgPages) {
+        if (page.status === 401) {
+          status = 401;
+          break;
+        }
+        rows.push(...page.rows);
+      }
+    }
+  } else {
+    const meRes = await fetch("https://api.github.com/user", {
+      headers,
+      cache: "no-store",
+    });
+    if (meRes.status === 401 || meRes.status === 403) {
+      const denied: GitHubRepoListResult = {
+        repos: [],
+        ownerKind: "unknown",
+        status: meRes.status,
+      };
+      return denied;
+    }
+    const me = meRes.ok
+      ? ((await meRes.json()) as { login?: string })
+      : { login: "" };
+    const myLogin = String(me.login || "").trim();
+
+    if (myLogin && myLogin.toLowerCase() === owner.toLowerCase()) {
+      ownerKind = "self";
+      const userPages = await fetchRepoListPages(
+        "https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member&visibility=all",
+        token,
+        maxPages,
+      );
+      status = userPages.status;
+      const prefix = `${myLogin.toLowerCase()}/`;
+      rows = userPages.rows.filter((row) =>
+        String(row.full_name || "")
+          .toLowerCase()
+          .startsWith(prefix),
+      );
+    } else {
+      const orgPages = await fetchRepoListPages(
+        `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?sort=updated&per_page=100&type=all`,
+        token,
+        maxPages,
+      );
+      if (orgPages.status === 401 || orgPages.status === 403) {
+        ownerKind = "org";
+        status = orgPages.status;
+        rows = orgPages.rows;
+      } else if (orgPages.status === 200) {
+        ownerKind = "org";
+        status = 200;
+        rows = orgPages.rows;
+      } else {
+        const userPages = await fetchRepoListPages(
+          `https://api.github.com/users/${encodeURIComponent(owner)}/repos?sort=updated&per_page=100&type=owner`,
+          token,
+          maxPages,
+        );
+        ownerKind = userPages.rows.length > 0 ? "user" : "unknown";
+        status = userPages.status === 401 ? 401 : 200;
+        rows = userPages.rows;
+      }
+    }
+  }
+
+  const result: GitHubRepoListResult = {
+    repos: dedupeListedRepos(rows),
+    ownerKind,
+    status: status === 401 || status === 403 ? status : 200,
+  };
+  if (result.status === 200) {
+    repoListCache.set(cacheKey, { at: Date.now(), result });
+  }
+  return result;
+}
+
 export async function verifyGitHubToken(token: string): Promise<{
   valid: boolean;
   username?: string;
@@ -299,15 +545,20 @@ export async function verifyGitHubToken(token: string): Promise<{
 export async function listUserGitHubOrgs(token?: string): Promise<string[]> {
   if (!token?.trim()) return [];
   try {
-    const res = await fetch("https://api.github.com/user/orgs?per_page=50", {
-      headers: ghHeaders(token),
-      cache: "no-store",
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as Array<{ login?: string }>;
-    return Array.isArray(data)
-      ? data.map((o) => String(o.login || "")).filter(Boolean)
-      : [];
+    const orgs: string[] = [];
+    let url: string | null = "https://api.github.com/user/orgs?per_page=100";
+    for (let page = 0; page < 3 && url; page++) {
+      const res = await fetch(url, {
+        headers: ghHeaders(token),
+        cache: "no-store",
+      });
+      if (!res.ok) break;
+      const data = (await res.json()) as Array<{ login?: string }>;
+      if (!Array.isArray(data) || data.length === 0) break;
+      orgs.push(...data.map((org) => String(org.login || "")).filter(Boolean));
+      url = nextPageUrl(res.headers.get("link"));
+    }
+    return orgs;
   } catch {
     return [];
   }
