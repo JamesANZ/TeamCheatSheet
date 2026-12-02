@@ -19,6 +19,7 @@ export interface DiscoveredQuestionsResult {
     label: string;
     target: string;
     note: string;
+    pageId?: string;
   }>;
 }
 
@@ -120,6 +121,102 @@ export async function fetchSlackChannelMessages(
   return blocks.join("\n\n");
 }
 
+function notionHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token.trim()}`,
+    "Notion-Version": "2022-06-28",
+    "Content-Type": "application/json",
+  };
+}
+
+function notionPageTitle(
+  properties?: Record<
+    string,
+    { type?: string; title?: Array<{ plain_text?: string }> }
+  >,
+): string {
+  const titleProp = Object.values(properties || {}).find(
+    (prop) => prop.type === "title",
+  );
+  return (
+    titleProp?.title?.map((t) => t.plain_text || "").join("") || "Notion Page"
+  );
+}
+
+async function readNotionBlockText(
+  token: string,
+  pageId: string,
+): Promise<string> {
+  const blocksRes = await fetch(
+    `https://api.notion.com/v1/blocks/${pageId}/children?page_size=25`,
+    { headers: notionHeaders(token), cache: "no-store" },
+  );
+  if (!blocksRes.ok) return "";
+  const blocksJson = (await blocksRes.json()) as {
+    results?: Array<Record<string, unknown>>;
+  };
+  const lines: string[] = [];
+  for (const block of blocksJson.results || []) {
+    const blockType = String(block.type || "");
+    const contentObj = block[blockType] as
+      { rich_text?: Array<{ plain_text?: string }> } | undefined;
+    const txt = contentObj?.rich_text
+      ?.map((rt) => rt.plain_text || "")
+      .join("");
+    if (txt) lines.push(txt);
+  }
+  return lines.join("\n").slice(0, 700);
+}
+
+/**
+ * @notice Reads the Notion pages the creator picked, up to 6.
+ */
+export async function fetchNotionPagesByIds(
+  token: string,
+  pageIds: string[],
+): Promise<{
+  excerpts: string[];
+  failures: string[];
+  pages: Array<{ id: string; title: string; url: string; text: string }>;
+}> {
+  const excerpts: string[] = [];
+  const failures: string[] = [];
+  const pages: Array<{ id: string; title: string; url: string; text: string }> =
+    [];
+
+  for (const rawId of pageIds.slice(0, 6)) {
+    const pageId = rawId.trim();
+    if (!pageId) continue;
+    try {
+      const pageRes = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+        headers: notionHeaders(token),
+        cache: "no-store",
+      });
+      if (!pageRes.ok) {
+        failures.push(`Could not open a Notion page (${pageRes.status}).`);
+        continue;
+      }
+      const page = (await pageRes.json()) as {
+        id?: string;
+        url?: string;
+        properties?: Record<
+          string,
+          { type?: string; title?: Array<{ plain_text?: string }> }
+        >;
+      };
+      const title = notionPageTitle(page.properties);
+      const text = await readNotionBlockText(token, page.id || pageId);
+      const url = page.url || title;
+      pages.push({ id: page.id || pageId, title, url, text });
+      excerpts.push(`Notion Doc "${title}":\n${text}`);
+    } catch {
+      failures.push("Could not read one of the selected Notion pages.");
+    }
+  }
+
+  return { excerpts, failures, pages };
+}
+
 /**
  * @notice Searches accessible Notion pages and extracts headings/paragraphs + page bookmarks.
  */
@@ -128,7 +225,12 @@ export async function fetchNotionWorkspaceDocs(
   searchQuery?: string,
 ): Promise<{
   rawText: string;
-  bookmarks: Array<{ label: string; target: string; note: string }>;
+  bookmarks: Array<{
+    label: string;
+    target: string;
+    note: string;
+    pageId?: string;
+  }>;
   error?: string;
 }> {
   const clean = token.trim();
@@ -174,39 +276,18 @@ export async function fetchNotionWorkspaceDocs(
 
     const pages = searchJson.results || [];
     const snippets: string[] = [];
-    const bookmarks: Array<{ label: string; target: string; note: string }> =
-      [];
+    const bookmarks: Array<{
+      label: string;
+      target: string;
+      note: string;
+      pageId?: string;
+    }> = [];
 
     for (const p of pages.slice(0, 6)) {
-      const titleProp = Object.values(p.properties || {}).find(
-        (prop) => prop.type === "title",
-      );
-      const title =
-        titleProp?.title?.map((t) => t.plain_text || "").join("") ||
-        "Notion Page";
-
+      const title = notionPageTitle(p.properties);
       let bodyText = "";
       try {
-        const blocksRes = await fetch(
-          `https://api.notion.com/v1/blocks/${p.id}/children?page_size=25`,
-          { headers, cache: "no-store" },
-        );
-        if (blocksRes.ok) {
-          const blocksJson = (await blocksRes.json()) as {
-            results?: Array<Record<string, unknown>>;
-          };
-          const lines: string[] = [];
-          for (const b of blocksJson.results || []) {
-            const bType = String(b.type || "");
-            const contentObj = b[bType] as
-              { rich_text?: Array<{ plain_text?: string }> } | undefined;
-            const txt = contentObj?.rich_text
-              ?.map((rt) => rt.plain_text || "")
-              .join("");
-            if (txt) lines.push(txt);
-          }
-          bodyText = lines.join("\n").slice(0, 700);
-        }
+        bodyText = await readNotionBlockText(clean, p.id);
       } catch {
         // Optional block fetch
       }
@@ -216,6 +297,7 @@ export async function fetchNotionWorkspaceDocs(
         label: title,
         target: p.url || title,
         note: bodyText.slice(0, 140) || `Reference doc: ${title}`,
+        pageId: p.id,
       });
     }
 

@@ -1,6 +1,6 @@
 /**
  * @title Skill Card Studio Page
- * @notice Build a shareable Skill Card via simultaneous Voice + Text AI interview, Connectors, Bookmarks, and Owner Notes.
+ * @notice Build a shareable Skill Card by picking sources first, then a voice and text interview shaped by those files. A card can also be context only.
  */
 "use client";
 
@@ -57,10 +57,11 @@ import {
   UserToolPreference,
 } from "@/lib/types";
 import { VoiceTextInterviewer } from "@/components/interview/voice-text-interviewer";
+import { type PickerRepo } from "@/components/interview/repo-picker";
 import {
-  InterviewRepoPicker,
-  type PickerRepo,
-} from "@/components/interview/repo-picker";
+  SourceStep,
+  type ListedSource,
+} from "@/components/interview/source-step";
 import { studioWorkReducer } from "@/lib/state/machines";
 
 interface DraftConnector {
@@ -70,6 +71,50 @@ interface DraftConnector {
   resources: string[];
   whyNeeded: string;
   notes?: string;
+}
+
+type ScanBrief = {
+  summary: string;
+  questions: string[];
+  rules: Array<{
+    title: string;
+    instruction: string;
+    authoritySource: string;
+  }>;
+  failures: string[];
+  excerpt: string;
+};
+
+type PickedResource = {
+  provider: "google_drive" | "slack" | "notion";
+  id: string;
+  label: string;
+  target: string;
+};
+
+function formatScanBrief(brief: ScanBrief): string {
+  return [
+    brief.summary ? `Summary: ${brief.summary}` : "",
+    brief.questions.length
+      ? `Gap questions:\n${brief.questions
+          .map((question, index) => `${index + 1}. ${question}`)
+          .join("\n")}`
+      : "",
+    brief.rules.length
+      ? `Inferred rules (not confirmed):\n${brief.rules
+          .map(
+            (rule) =>
+              `- ${rule.title}: ${rule.instruction} (${rule.authoritySource})`,
+          )
+          .join("\n")}`
+      : "",
+    brief.failures.length
+      ? `Could not read:\n${brief.failures.map((failure) => `- ${failure}`).join("\n")}`
+      : "",
+    brief.excerpt ? `Excerpts:\n${brief.excerpt}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 interface DraftBookmark {
@@ -151,8 +196,24 @@ function CreateCardStudioContent() {
   const [profileSummarySeed, setProfileSummarySeed] = useState<string>("");
 
   const [leftTab, setLeftTab] = useState<
-    "interview" | "connectors" | "bookmarks" | "notes"
-  >("interview");
+    "sources" | "interview" | "connectors" | "bookmarks" | "notes"
+  >("sources");
+  const [sourceRepos, setSourceRepos] = useState<PickerRepo[]>([]);
+  const [pickedResources, setPickedResources] = useState<PickedResource[]>([]);
+  const [listedResources, setListedResources] = useState<
+    Record<PickedResource["provider"], ListedSource[]>
+  >({
+    google_drive: [],
+    slack: [],
+    notion: [],
+  });
+  const [resourcesLoading, setResourcesLoading] = useState(false);
+  const [contextOnly, setContextOnly] = useState(false);
+  const [scanBrief, setScanBrief] = useState<ScanBrief | null>(null);
+  const [scanningSources, setScanningSources] = useState(false);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [scanOwnedTargets, setScanOwnedTargets] = useState<string[]>([]);
+  const [scanOwnedNoteTitles, setScanOwnedNoteTitles] = useState<string[]>([]);
 
   const [selectedConnectors, setSelectedConnectors] = useState<
     DraftConnector[]
@@ -207,7 +268,7 @@ function CreateCardStudioContent() {
 
   useEffect(() => {
     if (!returnedFromGithubOAuth) return;
-    setLeftTab("connectors");
+    setLeftTab("sources");
     setOpenDrawerProvider("github");
   }, [returnedFromGithubOAuth]);
 
@@ -340,12 +401,50 @@ function CreateCardStudioContent() {
     }
   }, [status, router, fromProfile]);
 
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    let cancelled = false;
+    setResourcesLoading(true);
+    Promise.all(
+      (["google_drive", "slack", "notion"] as const).map(async (provider) => {
+        const res = await fetch(
+          `/api/connectors/connections?provider=${provider}&listResources=1`,
+        );
+        const data = await res.json().catch(() => ({}));
+        const resources = Array.isArray(data.resources)
+          ? (data.resources as ListedSource[])
+          : [];
+        return [provider, resources] as const;
+      }),
+    )
+      .then((rows) => {
+        if (cancelled) return;
+        const next: Record<PickedResource["provider"], ListedSource[]> = {
+          google_drive: [],
+          slack: [],
+          notion: [],
+        };
+        for (const [provider, resources] of rows) next[provider] = resources;
+        setListedResources(next);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setResourcesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, openDrawerProvider]);
+
   const interviewBodyRef = useRef({
     department,
     selectedConnectors,
     bookmarks,
     docs,
     profileSummarySeed,
+    sourceRepos,
+    scanBrief,
+    contextOnly,
   });
   interviewBodyRef.current = {
     department,
@@ -353,6 +452,9 @@ function CreateCardStudioContent() {
     bookmarks,
     docs,
     profileSummarySeed,
+    sourceRepos,
+    scanBrief,
+    contextOnly,
   };
 
   const transport = useMemo(
@@ -367,13 +469,29 @@ function CreateCardStudioContent() {
           bookmarksSummary: interviewBodyRef.current.bookmarks
             .map((b) => `${b.label} (${b.target}): ${b.note}`)
             .join("\n"),
-          selectedRepos: interviewBodyRef.current.bookmarks
-            .filter(
-              (bookmark) =>
-                (!bookmark.toolKey || bookmark.toolKey === "github") &&
-                bookmark.target.includes("/"),
-            )
-            .map((bookmark) => bookmark.target),
+          selectedRepos: Array.from(
+            new Set([
+              ...interviewBodyRef.current.sourceRepos.map(
+                (repo) => repo.fullName,
+              ),
+              ...interviewBodyRef.current.bookmarks
+                .filter(
+                  (bookmark) =>
+                    (!bookmark.toolKey || bookmark.toolKey === "github") &&
+                    bookmark.target.includes("/"),
+                )
+                .map((bookmark) => bookmark.target),
+            ]),
+          ),
+          contextOnly: interviewBodyRef.current.contextOnly,
+          openingQuestion: interviewBodyRef.current.contextOnly
+            ? ""
+            : interviewBodyRef.current.scanBrief?.questions[0] || "",
+          scanBrief:
+            interviewBodyRef.current.contextOnly ||
+            !interviewBodyRef.current.scanBrief
+              ? ""
+              : formatScanBrief(interviewBodyRef.current.scanBrief),
           attachedDocsSummary: [
             interviewBodyRef.current.profileSummarySeed,
             ...interviewBodyRef.current.docs.map(
@@ -450,77 +568,39 @@ function CreateCardStudioContent() {
   );
 
   const handleToggleRepo = useCallback((repo: PickerRepo, checked: boolean) => {
-    setSelectedConnectors((prev) => {
-      const existing = prev.find((connector) => connector.toolKey === "github");
-      const resources = new Set(existing?.resources || []);
-      if (checked) resources.add(repo.fullName);
-      else resources.delete(repo.fullName);
-      const nextResources = Array.from(resources);
-      if (existing) {
-        return prev.map((connector) =>
-          connector.toolKey === "github"
-            ? { ...connector, resources: nextResources }
-            : connector,
-        );
-      }
-      if (!checked) return prev;
-      return [
-        ...prev,
-        {
-          toolKey: "github" as ToolKey,
-          name: "GitHub",
-          requirement: "optional" as const,
-          resources: nextResources,
-          whyNeeded: "Repositories chosen for this Skill Card.",
-        },
-      ];
-    });
-    setBookmarks((prev) => {
+    setSourceRepos((prev) => {
       const without = prev.filter(
-        (bookmark) =>
-          !(
-            bookmark.toolKey === "github" &&
-            bookmark.target.toLowerCase() === repo.fullName.toLowerCase()
-          ),
+        (item) => item.fullName.toLowerCase() !== repo.fullName.toLowerCase(),
       );
       if (!checked) return without;
-      return [
-        ...without,
-        {
-          label: repo.fullName.split("/").pop() || repo.fullName,
-          target: repo.fullName,
-          toolKey: "github" as ToolKey,
-          note:
-            repo.description.trim() ||
-            "Chosen for this Skill Card from connected GitHub.",
-          isPrivate: repo.private || undefined,
-        },
-      ];
-    });
-    setPrivateRepoTargets((prev) => {
-      const without = prev.filter(
-        (target) => target.toLowerCase() !== repo.fullName.toLowerCase(),
-      );
-      if (checked && repo.private) without.push(repo.fullName);
-      return without;
+      return [...without, repo];
     });
   }, []);
 
-  const selectedRepoTargets = useMemo(() => {
-    const github = selectedConnectors.find(
-      (connector) => connector.toolKey === "github",
-    );
-    return Array.from(
-      new Set(
-        [
-          ...bookmarks
-            .filter((bookmark) => bookmark.toolKey === "github")
-            .map((bookmark) => bookmark.target),
-          ...(github?.resources || []),
-        ].filter((target) => target.includes("/")),
-      ),
-    );
-  }, [bookmarks, selectedConnectors]);
+  const handleToggleResource = useCallback(
+    (
+      provider: PickedResource["provider"],
+      resource: ListedSource,
+      checked: boolean,
+    ) => {
+      setPickedResources((prev) => {
+        const without = prev.filter(
+          (item) => !(item.provider === provider && item.id === resource.id),
+        );
+        if (!checked) return without;
+        return [
+          ...without,
+          {
+            provider,
+            id: resource.id,
+            label: resource.label,
+            target: resource.target,
+          },
+        ];
+      });
+    },
+    [],
+  );
 
   const {
     messages,
@@ -595,6 +675,164 @@ function CreateCardStudioContent() {
     setBmNote("");
   };
 
+  const handleScanSources = async () => {
+    setScanningSources(true);
+    setSourceError(null);
+    try {
+      const res = await fetch("/api/interview/prepare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          department,
+          githubRepos: sourceRepos.map((repo) => repo.fullName),
+          driveFiles: pickedResources
+            .filter((item) => item.provider === "google_drive")
+            .map((item) => ({ id: item.id, name: item.label })),
+          slackChannels: pickedResources
+            .filter((item) => item.provider === "slack")
+            .map((item) => ({ id: item.id, name: item.label })),
+          notionPages: pickedResources
+            .filter((item) => item.provider === "notion")
+            .map((item) => ({ id: item.id, title: item.label })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not read those sources.");
+      }
+
+      const nextBookmarks: DraftBookmark[] = (
+        Array.isArray(data.bookmarks) ? data.bookmarks : []
+      ).map(
+        (bookmark: {
+          label?: string;
+          target?: string;
+          toolKey?: ToolKey;
+          note?: string;
+        }) => {
+          const target = String(bookmark.target || "");
+          return {
+            label: String(bookmark.label || target),
+            target,
+            toolKey: bookmark.toolKey,
+            note: String(bookmark.note || ""),
+            isPrivate:
+              sourceRepos.some(
+                (repo) =>
+                  repo.private &&
+                  repo.fullName.toLowerCase() === target.toLowerCase(),
+              ) || undefined,
+          };
+        },
+      );
+      const nextNotes: Array<{
+        title: string;
+        content: string;
+        docType: "notes" | "repo_summary" | "playbook";
+      }> = (Array.isArray(data.notes) ? data.notes : []).map(
+        (note: { title?: string; content?: string; docType?: string }) => ({
+          title: String(note.title || "Source note"),
+          content: String(note.content || ""),
+          docType:
+            note.docType === "repo_summary" || note.docType === "playbook"
+              ? note.docType
+              : ("notes" as const),
+        }),
+      );
+
+      setBookmarks((prev) => [
+        ...prev.filter(
+          (bookmark) => !scanOwnedTargets.includes(bookmark.target),
+        ),
+        ...nextBookmarks,
+      ]);
+      setDocs((prev) => [
+        ...prev.filter((doc) => !scanOwnedNoteTitles.includes(doc.title)),
+        ...nextNotes,
+      ]);
+      setScanOwnedTargets(nextBookmarks.map((bookmark) => bookmark.target));
+      setScanOwnedNoteTitles(nextNotes.map((note) => note.title));
+      setPrivateRepoTargets(
+        sourceRepos.filter((repo) => repo.private).map((repo) => repo.fullName),
+      );
+
+      const groups: Array<{ toolKey: ToolKey; resources: string[] }> = [
+        {
+          toolKey: "github",
+          resources: sourceRepos.map((repo) => repo.fullName),
+        },
+        {
+          toolKey: "google_drive",
+          resources: pickedResources
+            .filter((item) => item.provider === "google_drive")
+            .map((item) => item.label),
+        },
+        {
+          toolKey: "slack",
+          resources: pickedResources
+            .filter((item) => item.provider === "slack")
+            .map((item) => item.label),
+        },
+        {
+          toolKey: "notion",
+          resources: pickedResources
+            .filter((item) => item.provider === "notion")
+            .map((item) => item.label),
+        },
+      ];
+      setSelectedConnectors((prev) => {
+        let next = [...prev];
+        for (const group of groups) {
+          if (group.resources.length === 0) continue;
+          const meta = TOOL_CONNECTOR_CATALOG[group.toolKey];
+          if (next.some((connector) => connector.toolKey === group.toolKey)) {
+            next = next.map((connector) =>
+              connector.toolKey === group.toolKey
+                ? { ...connector, resources: group.resources }
+                : connector,
+            );
+          } else {
+            next = [
+              ...next,
+              {
+                toolKey: group.toolKey,
+                name: meta.name,
+                requirement: "optional" as const,
+                resources: group.resources,
+                whyNeeded: `${meta.name} sources selected for this skill card.`,
+              },
+            ];
+          }
+        }
+        return next;
+      });
+
+      setScanBrief({
+        summary: String(data.summary || ""),
+        questions: Array.isArray(data.questions)
+          ? data.questions.map(String)
+          : [],
+        rules: Array.isArray(data.rules) ? data.rules : [],
+        failures: Array.isArray(data.failures) ? data.failures.map(String) : [],
+        excerpt: String(data.excerpt || ""),
+      });
+      setContextOnly(false);
+      setLeftTab("interview");
+    } catch (err) {
+      setSourceError(
+        err instanceof Error ? err.message : "Could not read those sources.",
+      );
+    } finally {
+      setScanningSources(false);
+    }
+  };
+
+  const handleContextOnly = () => {
+    setContextOnly(true);
+    setSourceError(null);
+    setLeftTab("interview");
+  };
+
   const handleGeneratePreview = async () => {
     dispatchStudio({ type: "start", task: "extracting" });
     try {
@@ -611,6 +849,8 @@ function CreateCardStudioContent() {
           bookmarks,
           referenceDocs: docs,
           preselectedConnectors: selectedConnectors,
+          scanBrief:
+            contextOnly || !scanBrief ? "" : formatScanBrief(scanBrief),
         }),
       });
       const data = await res.json();
@@ -679,7 +919,12 @@ function CreateCardStudioContent() {
     systemPrompts.length > 0 ||
     Boolean(profileSummarySeed);
 
-  const starterPrompt = `Tell me (by voice, text, or both) what connectors teammates should turn on in Claude or ChatGPT, which repos or folders matter for which questions, and any quick notes they should know.`;
+  const starterPrompt = contextOnly
+    ? "This card is context you will explain. Tell me what teammates should know, the rules you follow, and when they should still ask you."
+    : scanBrief
+      ? scanBrief.questions[0] ||
+        "What should teammates confirm that these files do not say?"
+      : "Pick sources on the Sources tab, or tell me what connectors teammates should turn on, which repos or folders matter, and any notes they should know.";
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:px-6">
@@ -690,7 +935,7 @@ function CreateCardStudioContent() {
             New Skill Card
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            A two-minute voice or text interview, or fill it in directly.
+            Pick sources first, or explain the context yourself.
           </p>
         </div>
 
@@ -769,6 +1014,17 @@ function CreateCardStudioContent() {
           <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">
             <button
               type="button"
+              onClick={() => setLeftTab("sources")}
+              className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                leftTab === "sources"
+                  ? "border-brand-600 text-brand-600"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Sources ({sourceRepos.length + pickedResources.length})
+            </button>
+            <button
+              type="button"
               onClick={() => setLeftTab("interview")}
               className={`border-b-2 px-3.5 py-2 text-xs font-bold whitespace-nowrap transition ${
                 leftTab === "interview"
@@ -813,12 +1069,75 @@ function CreateCardStudioContent() {
             </button>
           </div>
 
+          {leftTab === "sources" && (
+            <SourceStep
+              githubSelected={sourceRepos.map((repo) => repo.fullName)}
+              onToggleRepo={handleToggleRepo}
+              resources={listedResources}
+              connected={{
+                google_drive: connectionsStatus.some(
+                  (item) => item.provider === "google_drive" && item.connected,
+                ),
+                slack: connectionsStatus.some(
+                  (item) => item.provider === "slack" && item.connected,
+                ),
+                notion: connectionsStatus.some(
+                  (item) => item.provider === "notion" && item.connected,
+                ),
+              }}
+              selectedIds={pickedResources.map(
+                (item) => `${item.provider}:${item.id}`,
+              )}
+              onToggleResource={handleToggleResource}
+              onConnect={(provider) => setOpenDrawerProvider(provider)}
+              loading={resourcesLoading}
+              scanning={scanningSources}
+              selectionCount={sourceRepos.length + pickedResources.length}
+              onScan={handleScanSources}
+              onSkip={handleContextOnly}
+              failures={[
+                ...(sourceError ? [sourceError] : []),
+                ...(scanBrief?.failures || []),
+              ]}
+            />
+          )}
+
           {leftTab === "interview" && (
             <div className="flex min-h-0 flex-1 flex-col">
-              <InterviewRepoPicker
-                selected={selectedRepoTargets}
-                onToggle={handleToggleRepo}
-              />
+              {scanBrief && !contextOnly && (
+                <div className="space-y-2 border-b border-slate-200 px-4 py-3">
+                  <p className="text-xs leading-relaxed text-slate-700">
+                    {scanBrief.summary}
+                  </p>
+                  {scanBrief.rules.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-bold text-slate-500">
+                        Inferred from the files. Confirm or correct these in the
+                        interview.
+                      </p>
+                      {scanBrief.rules.map((rule) => (
+                        <p
+                          key={`${rule.title}-${rule.authoritySource}`}
+                          className="text-[11px] leading-relaxed text-slate-600"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {rule.title}.
+                          </span>{" "}
+                          {rule.instruction}{" "}
+                          <span className="text-slate-400">
+                            ({rule.authoritySource})
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  {scanBrief.failures.length > 0 && (
+                    <p className="text-[11px] text-amber-800">
+                      {scanBrief.failures.join(" ")}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="min-h-0 flex-1">
                 <VoiceTextInterviewer
                   starterPrompt={starterPrompt}

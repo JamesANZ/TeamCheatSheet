@@ -128,7 +128,7 @@ async function listResourcesForProvider(
     if (res.error) return { resources: [] };
     return {
       resources: res.bookmarks.slice(0, 20).map((b, idx) => ({
-        id: `${idx}-${b.target}`,
+        id: b.pageId || `${idx}-${b.label}`,
         label: b.label,
         target: b.label,
         hint: b.note || b.target || "Notion page",
@@ -368,7 +368,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         connections: getUserConnectionsStatus(updated),
         resources: notionRes.bookmarks.slice(0, 20).map((b, idx) => ({
-          id: `${idx}-${b.target}`,
+          id: b.pageId || `${idx}-${b.label}`,
           label: b.label,
           target: b.label,
           hint: b.note || b.target || "Notion page",

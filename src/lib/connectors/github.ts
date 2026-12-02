@@ -1109,3 +1109,159 @@ export async function checkRecipientRepoPermissions(options: {
     }),
   );
 }
+
+async function readGitHubFileText(
+  fullName: string,
+  path: string,
+  headers: Record<string, string>,
+): Promise<string> {
+  const encoded = path
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+  const res = await fetch(
+    `https://api.github.com/repos/${fullName}/contents/${encoded}`,
+    { headers, cache: "no-store" },
+  );
+  if (!res.ok) return "";
+  const json = (await res.json()) as {
+    content?: string;
+    encoding?: string;
+  };
+  if (!json.content || json.encoding !== "base64") return "";
+  return Buffer.from(json.content, "base64").toString("utf8").slice(0, 1500);
+}
+
+/**
+ * @notice Reads a README, the top-level layout, and up to four short docs for repos the creator picked.
+ */
+export async function readGitHubReposForInterview(options: {
+  repos: string[];
+  userToken?: string;
+}): Promise<{ excerpts: string[]; failures: string[] }> {
+  const headers = ghHeaders(options.userToken);
+  const repos = options.repos
+    .map((repo) => normalizeGitHubTarget(repo))
+    .filter((repo) => repo.includes("/"))
+    .slice(0, 5);
+  const results = await Promise.all(
+    repos.map(async (fullName) => {
+      const excerpts: string[] = [];
+      const failures: string[] = [];
+      try {
+        const [readmeRes, contentsRes] = await Promise.all([
+          fetch(`https://api.github.com/repos/${fullName}/readme`, {
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`https://api.github.com/repos/${fullName}/contents`, {
+            headers,
+            cache: "no-store",
+          }),
+        ]);
+
+        if (!readmeRes.ok && !contentsRes.ok) {
+          failures.push(`Could not read ${fullName}.`);
+          return { excerpts, failures };
+        }
+
+        let readme = "";
+        if (readmeRes.ok) {
+          const readmeJson = (await readmeRes.json()) as { content?: string };
+          if (readmeJson.content) {
+            readme = Buffer.from(readmeJson.content, "base64")
+              .toString("utf8")
+              .slice(0, 1500);
+          }
+        }
+
+        const items = contentsRes.ok
+          ? ((await contentsRes.json()) as Array<{
+              name?: string;
+              type?: string;
+            }>)
+          : [];
+        const layout = Array.isArray(items)
+          ? items
+              .slice(0, 18)
+              .map((item) => `${item.name}${item.type === "dir" ? "/" : ""}`)
+              .join(", ")
+          : "";
+
+        const rootDocs = (Array.isArray(items) ? items : [])
+          .filter(
+            (item) =>
+              item.type === "file" &&
+              item.name &&
+              /\.md$/i.test(item.name) &&
+              !/^readme\.md$/i.test(item.name),
+          )
+          .map((item) => item.name as string);
+        const preferred = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"];
+        const ordered = [
+          ...preferred.filter((name) =>
+            rootDocs.some((doc) => doc.toLowerCase() === name.toLowerCase()),
+          ),
+          ...rootDocs.filter(
+            (name) =>
+              !preferred.some(
+                (doc) => doc.toLowerCase() === name.toLowerCase(),
+              ),
+          ),
+        ];
+
+        const docsDir = (Array.isArray(items) ? items : []).find(
+          (item) => item.type === "dir" && item.name?.toLowerCase() === "docs",
+        );
+        if (docsDir) {
+          const docsRes = await fetch(
+            `https://api.github.com/repos/${fullName}/contents/docs`,
+            { headers, cache: "no-store" },
+          );
+          if (docsRes.ok) {
+            const docs = (await docsRes.json()) as Array<{
+              name?: string;
+              type?: string;
+            }>;
+            if (Array.isArray(docs)) {
+              for (const doc of docs) {
+                if (
+                  doc.type === "file" &&
+                  doc.name &&
+                  /\.md$/i.test(doc.name)
+                ) {
+                  ordered.push(`docs/${doc.name}`);
+                }
+              }
+            }
+          }
+        }
+
+        const docBlocks: string[] = [];
+        for (const path of ordered.slice(0, 4)) {
+          const text = await readGitHubFileText(fullName, path, headers);
+          if (text.trim()) docBlocks.push(`${path}:\n${text.trim()}`);
+        }
+
+        excerpts.push(
+          [
+            `GitHub ${fullName}`,
+            layout ? `Top-level: ${layout}` : "",
+            readme ? `README:\n${readme}` : "",
+            ...docBlocks,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      } catch {
+        failures.push(`Could not read ${fullName}.`);
+      }
+      return { excerpts, failures };
+    }),
+  );
+
+  return {
+    excerpts: results.flatMap((result) => result.excerpts),
+    failures: results.flatMap((result) => result.failures),
+  };
+}

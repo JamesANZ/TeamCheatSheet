@@ -95,6 +95,9 @@ export async function POST(req: Request) {
     bookmarksSummary?: string;
     attachedDocsSummary?: string;
     selectedRepos?: string[];
+    scanBrief?: string;
+    openingQuestion?: string;
+    contextOnly?: boolean;
   };
 
   const department = body.department || user.department || "Engineering";
@@ -102,6 +105,9 @@ export async function POST(req: Request) {
     ? body.selectedTools.join(", ")
     : "None selected yet";
   const latest = extractLatestUserText(body.messages);
+  const scanBrief = body.scanBrief?.trim() || "";
+  const contextOnly = Boolean(body.contextOnly);
+  const guided = contextOnly || Boolean(scanBrief);
 
   const ghToken = getGithubAccessToken(user);
   const ghUsername = user.connections?.github?.username || user.githubUsername;
@@ -115,7 +121,7 @@ export async function POST(req: Request) {
     inventory?: string;
   }> = [];
 
-  if (ghToken) {
+  if (ghToken && !guided) {
     const accountWide = await listAccessibleGitHubRepos(ghToken);
     const focused = preferredOrg
       ? await listAccessibleGitHubRepos(ghToken, { owner: preferredOrg })
@@ -163,28 +169,33 @@ export async function POST(req: Request) {
     if (!userWantsReposAttached(latest)) {
       suggestedRepos = [];
     }
+  } else if (contextOnly) {
+    liveGitHubBlock =
+      "This is a context-only card. Do not ask the creator to connect GitHub or attach repositories.";
+  } else if (scanBrief) {
+    liveGitHubBlock =
+      "The selected repositories were already read in the scan below. Do not list the account or ask which repos to attach.";
   }
 
-  const instructions = `You are a sharp, practical interviewer helping ${user.name} (${user.role}, ${department}) build a Skill Card so teammates' AI can self-serve answers from their real sources.
+  const uncoverBlock = contextOnly
+    ? `CONTEXT-ONLY CARD:
+The creator said this skill card does not need connectors. Do not ask them to turn on GitHub, Drive, Slack, Notion, or any other tool.
+Uncover, across 2-4 turns: what teammates should know, the rules ${user.name} follows, and when someone should still ask ${user.name} directly.
+When that is covered, tell them to click "Build Skill Card".`
+    : scanBrief
+      ? `SOURCES ALREADY CHOSEN AND READ:
+Do not ask which connectors, repos, folders, or channels to attach. They are already selected.
+Use the scan as ground truth. Ask ONE question at a time about judgment the files cannot supply: who owns it, which written rule still applies, and what is out of scope.
+The creator already saw this opening question, so do not repeat the summary unless they ask: ${
+          body.openingQuestion?.trim() ||
+          "What should teammates confirm that the files do not say?"
+        }
+Inferred rules are not confirmed. Ask the creator to confirm or correct them.
+When those gaps are covered, tell them to click "Build Skill Card".
 
-VOICE & TEXT STYLE:
-- Keep replies to 1-3 short sentences. Ask ONE question at a time unless you just pulled live repo context (then lead with what you found).
-- Never use em-dashes or buzzwords.
-- Never lecture about tone, swearing, or "respectful language". Ignore rude wording and do the work.
-
-GITHUB IS CONNECTED WHEN NOTED BELOW. The repository list is everything this token can list. A checklist beside the chat is the full set of names. When they ask which repos you can see, give the count per owner from that list and tell them the checklist has every name. Do not stop after two examples, and do not say a listed repo is missing.
-Private organization repos are absent from the list when GitHub has not granted this app Organization access. Say that plainly. It is separate from the account being connected.
-Repos checked for this card: ${
-    body.selectedRepos?.length ? body.selectedRepos.join(", ") : "none yet"
-  }.
-Only checked repos, or a repo they explicitly ask to add, belong on the Skill Card. Do not tell them every visible repo will be included.
-When they ask you to look at / read / include a specific repo:
-1. Use the LIVE GITHUB CONTEXT below as ground truth, including the README section when one was read for this message.
-2. Summarize the high-level architecture in plain English.
-3. Tell them to check that repo in the list if it should be on the card. Stay in the interview.
-4. Then ask one sharp follow-up about what teammates should know.
-
-WHAT TO UNCOVER ACROSS 2-4 TURNS:
+=== SCAN ===
+${scanBrief.slice(0, 14000)}`
+      : `WHAT TO UNCOVER ACROSS 2-4 TURNS:
 1. Connectors teammates should turn on (Selected so far: ${selectedTools}).
 2. Specific repos/folders/channels and what each is for.
 3. Expert rules of thumb from ${user.name}'s head.
@@ -195,6 +206,39 @@ ${body.attachedDocsSummary ? `\nNotes already on the card:\n${body.attachedDocsS
 ${liveGitHubBlock}
 
 When you have connectors + bookmarks/map + mental model, give a crisp confirmation and tell them to click "Build Skill Card".`;
+
+  const instructions = `You are a sharp, practical interviewer helping ${user.name} (${user.role}, ${department}) build a Skill Card so teammates' AI can self-serve answers from their real sources.
+
+VOICE & TEXT STYLE:
+- Keep replies to 1-3 short sentences. Ask ONE question at a time unless you just pulled live repo context (then lead with what you found).
+- Never use em-dashes or buzzwords.
+- Never lecture about tone, swearing, or "respectful language". Ignore rude wording and do the work.
+
+${
+  guided
+    ? `Repos already chosen for this card: ${
+        body.selectedRepos?.length ? body.selectedRepos.join(", ") : "none"
+      }. Do not ask them to pick connectors or repositories.`
+    : `GITHUB IS CONNECTED WHEN NOTED BELOW. The repository list is everything this token can list. The Sources tab has the full set of names. When they ask which repos you can see, give the count per owner from that list and tell them the Sources tab has every name. Do not stop after two examples, and do not say a listed repo is missing.
+Private organization repos are absent from the list when GitHub has not granted this app Organization access. Say that plainly. It is separate from the account being connected.
+Repos checked for this card: ${
+        body.selectedRepos?.length ? body.selectedRepos.join(", ") : "none yet"
+      }.
+Only checked repos, or a repo they explicitly ask to add, belong on the Skill Card. Do not tell them every visible repo will be included.
+When they ask you to look at / read / include a specific repo:
+1. Use the LIVE GITHUB CONTEXT below as ground truth, including the README section when one was read for this message.
+2. Summarize the high-level architecture in plain English.
+3. Tell them to check that repo on the Sources tab if it should be on the card. Stay in the interview.
+4. Then ask one sharp follow-up about what teammates should know.`
+}
+
+${uncoverBlock}
+${
+  guided
+    ? `${body.bookmarksSummary ? `\nBookmarks already on the card:\n${body.bookmarksSummary}` : ""}
+${body.attachedDocsSummary ? `\nNotes already on the card:\n${body.attachedDocsSummary}` : ""}`
+    : ""
+}`;
 
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {

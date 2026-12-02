@@ -431,7 +431,7 @@ export function VoiceTextInterviewer({
           <div className="text-[11px] font-semibold text-brand-700">
             AI Interviewer
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-ink">
+          <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-ink">
             {starterPrompt}
           </p>
         </div>

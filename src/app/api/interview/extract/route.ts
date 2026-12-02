@@ -149,6 +149,7 @@ export async function POST(req: Request) {
       resources: string[];
       whyNeeded: string;
     }>;
+    scanBrief?: string;
   };
 
   const docsBlock = (body.referenceDocs || [])
@@ -182,12 +183,18 @@ ${body.transcript || "Infer directly from the creator's bookmarks, connectors, a
 ${bookmarksBlock ? `Explicit Bookmarks Provided:\n${bookmarksBlock}\n` : ""}
 ${connectorsBlock ? `Selected Connectors:\n${connectorsBlock}\n` : ""}
 ${docsBlock ? `Attached Owner Notes:\n${docsBlock}\n` : ""}
+${
+  body.scanBrief?.trim()
+    ? `File scan (already read). Merge it with the creator's answers. Cite the repo, file, channel, or page. A rule the creator did not confirm stays attributed to the file, not to them as a settled rule:\n${body.scanBrief.trim().slice(0, 14000)}\n`
+    : ""
+}
 
 GUIDELINES:
 - Keep everything crisp, practical, and easy to scan. Never use em-dashes.
 - Make \`bookmarks\` super clear about what lives where (for example, which repo covers smart contracts vs. which repo covers backend services).
 - Preserve any explicit bookmarks and connectors the creator provided.
-- Put practical instructions (like "Connect our enterprise GitHub in Claude's GitHub connector for smart contract questions") into \`recommendedConnectors\` and \`rules\` (Owner Notes).`,
+- Put practical instructions (like "Connect our enterprise GitHub in Claude's GitHub connector for smart contract questions") into \`recommendedConnectors\` and \`rules\` (Owner Notes).
+- When a scan is present, example questions and rules should name the files it read and the answers the creator gave.`,
   });
 
   const preselectedMap = new Map(
