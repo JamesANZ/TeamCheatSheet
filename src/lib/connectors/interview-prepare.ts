@@ -23,10 +23,10 @@ const prepareSchema = z.object({
     ),
   questions: z
     .array(z.string())
-    .min(3)
-    .max(5)
+    .min(2)
+    .max(3)
     .describe(
-      "Questions about judgment the files cannot answer. Name the file, repo, channel, or page.",
+      "General questions a teammate needs answered: what this is for, who should use it, and what it should not be used for. No file trivia.",
     ),
   bookmarks: z
     .array(
@@ -369,12 +369,13 @@ ${excerpt}
 
 Rules:
 - Plain everyday English. Never use em dashes.
-- Summary is two to four sentences about what these sources contain.
-- Questions name a specific repo, file, channel, or page, and ask for a human judgment (who owns it, which written rule still applies, what is out of scope).
+- Summary is two to four sentences about what these sources are for, written for a teammate who has not opened the files.
+- Questions are general. Ask what a teammate should use this for, who it is for, and when not to use it.
+- Do not ask who owns a paragraph, how a version or score is chosen, or any other detail that only appears inside one file.
 - Rules describe what the files claim. They are inferred, not confirmed.
 - Notes are short enough for the creator to edit. Do not paste the raw excerpts back in full.
 - Every selected target should appear as a bookmark unless two targets are the same item.
-- A huge repository is a map, not a full index. Say what the layout shows and leave the rest as a question.`,
+- A huge repository is a map, not a full index. Say what it is for, not how each file works.`,
     });
 
     return {

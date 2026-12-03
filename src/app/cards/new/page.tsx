@@ -96,7 +96,7 @@ function formatScanBrief(brief: ScanBrief): string {
   return [
     brief.summary ? `Summary: ${brief.summary}` : "",
     brief.questions.length
-      ? `Gap questions:\n${brief.questions
+      ? `Optional question ideas. Skip any the creator already answered, and do not ask file trivia:\n${brief.questions
           .map((question, index) => `${index + 1}. ${question}`)
           .join("\n")}`
       : "",

@@ -39,6 +39,13 @@ import {
   WorkAIPlatform,
   WorkUser,
 } from "@/lib/types";
+import {
+  deleteStoredRecord,
+  listStoredRecords,
+  listTombstoneKeys,
+  postgresConfigured,
+  upsertStoredRecord,
+} from "@/lib/db/records";
 import { checkNeo4jHealth, withNeo4jSession } from "@/lib/neo4j/driver";
 import { peerMayUseCard } from "@/lib/catalog/role-connectors";
 import { listUserGitHubOrgs } from "@/lib/connectors/github";
@@ -191,10 +198,17 @@ type GraphCollectionKey =
   | "suggestions"
   | "accessRequests";
 
+/**
+ * @notice Writes the durable copy to Postgres. Neo4j GraphRecord blobs are only a fallback when Postgres is not configured.
+ */
 async function syncGraphRecordToNeo4j(
   collection: GraphCollectionKey,
   item: { id: string },
 ): Promise<boolean> {
+  if (postgresConfigured()) {
+    return upsertStoredRecord(collection, item);
+  }
+
   const recordKey = `${collection}:${item.id}`;
   const rawJson = JSON.stringify(item);
   const updatedAt = new Date().toISOString();
@@ -224,12 +238,33 @@ async function deleteGraphRecordFromNeo4j(
   collection: GraphCollectionKey,
   entityId: string,
 ): Promise<void> {
+  if (postgresConfigured()) {
+    await deleteStoredRecord(collection, entityId);
+  }
   await withNeo4jSession(async (session) => {
     await session.run(
       "MATCH (gr:GraphRecord {recordKey: $recordKey}) DETACH DELETE gr",
       { recordKey: `${collection}:${entityId}` },
     );
   });
+}
+
+function applyStoredRecords(
+  remote: PersistedGraphState,
+  records: Array<{ collection: string; rawJson: string }>,
+) {
+  for (const record of records) {
+    const collection = record.collection as GraphCollectionKey;
+    if (!(collection in remote)) continue;
+    try {
+      const parsed = JSON.parse(record.rawJson);
+      if (parsed && typeof parsed.id === "string") {
+        (remote[collection] as Array<{ id: string }>).push(parsed);
+      }
+    } catch {
+      // Skip a malformed row
+    }
+  }
 }
 
 function mergeById<T extends { id: string }>(local: T[], remote: T[]): T[] {
@@ -263,23 +298,32 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
 
   global.__teamCheatSheetHydratePromise = (async () => {
     try {
-      const hydrated = await withNeo4jSession(async (session) => {
-        const remote = normalizeState({});
+      const stored = await listStoredRecords();
+      const tombstones = await listTombstoneKeys();
+      const remote = normalizeState({});
+      if (stored) applyStoredRecords(remote, stored);
+      const knownKeys = new Set(
+        (stored || []).map((row) => `${row.collection}:${row.entityId}`),
+      );
 
+      const hydrated = await withNeo4jSession(async (session) => {
         const recRes = await session.run(
-          "MATCH (gr:GraphRecord) RETURN gr.collection AS collection, gr.rawJson AS rawJson",
+          "MATCH (gr:GraphRecord) RETURN gr.collection AS collection, gr.entityId AS entityId, gr.rawJson AS rawJson",
         );
         for (const row of recRes.records) {
           const collection = String(
             row.get("collection") || "",
           ) as GraphCollectionKey;
+          const entityId = String(row.get("entityId") || "");
           const rawJson = String(row.get("rawJson") || "");
           if (!collection || !rawJson || !(collection in remote)) continue;
+          if (tombstones.has(`${collection}:${entityId}`)) continue;
           try {
             const parsed = JSON.parse(rawJson);
-            if (parsed && typeof parsed.id === "string") {
-              (remote[collection] as Array<{ id: string }>).push(parsed);
-            }
+            if (!parsed || typeof parsed.id !== "string") continue;
+            const list = remote[collection] as Array<{ id: string }>;
+            if (list.some((item) => item.id === parsed.id)) continue;
+            list.push(parsed);
           } catch {
             // Skip malformed record
           }
@@ -411,31 +455,62 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
         return remote;
       });
 
+      const snapshot = hydrated || (stored ? remote : null);
       global.__teamCheatSheetHydratedAt = Date.now();
-      if (!hydrated) return;
+      if (!snapshot) return;
+
+      if (postgresConfigured() && hydrated) {
+        const collections: GraphCollectionKey[] = [
+          "users",
+          "organizations",
+          "teams",
+          "orgInvitations",
+          "orgJoinRequests",
+          "cards",
+          "invitations",
+          "versions",
+          "suggestions",
+          "accessRequests",
+        ];
+        for (const collection of collections) {
+          for (const item of snapshot[collection]) {
+            const key = `${collection}:${item.id}`;
+            if (knownKeys.has(key) || tombstones.has(key)) continue;
+            try {
+              await upsertStoredRecord(collection, item);
+            } catch (error) {
+              console.error(
+                "[postgres] Could not backfill",
+                key,
+                error instanceof Error ? error.message : error,
+              );
+            }
+          }
+        }
+      }
 
       const current = loadGraphState();
       const merged: PersistedGraphState = {
-        users: mergeById(current.users, hydrated.users),
-        organizations: mergeById(current.organizations, hydrated.organizations),
-        teams: mergeById(current.teams, hydrated.teams),
+        users: mergeById(current.users, snapshot.users),
+        organizations: mergeById(current.organizations, snapshot.organizations),
+        teams: mergeById(current.teams, snapshot.teams),
         orgInvitations: mergeById(
           current.orgInvitations,
-          hydrated.orgInvitations,
+          snapshot.orgInvitations,
         ),
         orgJoinRequests: mergeById(
           current.orgJoinRequests,
-          hydrated.orgJoinRequests,
+          snapshot.orgJoinRequests,
         ),
-        cards: mergeById(current.cards, hydrated.cards),
-        invitations: mergeById(current.invitations, hydrated.invitations),
-        versions: mergeById(current.versions, hydrated.versions),
-        suggestions: mergeById(current.suggestions, hydrated.suggestions),
+        cards: mergeById(current.cards, snapshot.cards),
+        invitations: mergeById(current.invitations, snapshot.invitations),
+        versions: mergeById(current.versions, snapshot.versions),
+        suggestions: mergeById(current.suggestions, snapshot.suggestions),
         accessRequests: mergeById(
           current.accessRequests,
-          hydrated.accessRequests,
+          snapshot.accessRequests,
         ),
-        syncedToAuraAt: current.syncedToAuraAt || hydrated.syncedToAuraAt,
+        syncedToAuraAt: current.syncedToAuraAt || snapshot.syncedToAuraAt,
       };
       saveGraphState(merged);
     } finally {
@@ -447,8 +522,6 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
 }
 
 async function syncUserToNeo4j(user: WorkUser): Promise<void> {
-  const rawJson = JSON.stringify(user);
-  const updatedAt = new Date().toISOString();
   await withNeo4jSession(async (session) => {
     await session.run(
       `
@@ -465,11 +538,6 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
           u.githubUsername = $githubUsername,
           u.githubOrgs = $githubOrgs,
           u.createdAt = $createdAt
-      MERGE (gr:GraphRecord {recordKey: $recordKey})
-      SET gr.collection = 'users',
-          gr.entityId = $id,
-          gr.rawJson = $rawJson,
-          gr.updatedAt = $updatedAt
       `,
       {
         id: user.id,
@@ -485,16 +553,16 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
         githubUsername: user.githubUsername ?? "",
         githubOrgs: user.githubOrgs ?? [],
         createdAt: user.createdAt,
-        recordKey: `users:${user.id}`,
-        rawJson,
-        updatedAt,
       },
     );
   });
+  const saved = await syncGraphRecordToNeo4j("users", user);
+  if (postgresConfigured() && !saved) {
+    throw new Error("Could not save the account.");
+  }
 }
 
 async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
-  const rawJson = JSON.stringify(org);
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
@@ -508,11 +576,6 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
             o.ownerId = $ownerId,
             o.createdAt = $createdAt,
             o.updatedAt = $updatedAt
-        MERGE (gr:GraphRecord {recordKey: $recordKey})
-        SET gr.collection = 'organizations',
-            gr.entityId = $id,
-            gr.rawJson = $rawJson,
-            gr.updatedAt = $updatedAt
         WITH o
         OPTIONAL MATCH (u:User)-[r:MEMBER_OF_ORG]->(o)
         DELETE r
@@ -527,8 +590,6 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
           ownerId: org.ownerId,
           createdAt: org.createdAt,
           updatedAt: org.updatedAt,
-          recordKey: `organizations:${org.id}`,
-          rawJson,
         },
       );
 
@@ -555,21 +616,17 @@ async function syncOrganizationToNeo4j(org: Organization): Promise<void> {
       }
     });
   });
+  const saved = await syncGraphRecordToNeo4j("organizations", org);
+  if (postgresConfigured() && !saved) {
+    throw new Error("Could not save the organisation.");
+  }
 }
 
 async function syncTeamToNeo4j(team: Team): Promise<void> {
-  const rawJson = JSON.stringify(team);
-  const updatedAt = new Date().toISOString();
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
         `
-        MERGE (gr:GraphRecord {recordKey: $recordKey})
-        SET gr.collection = 'teams',
-            gr.entityId = $id,
-            gr.rawJson = $rawJson,
-            gr.updatedAt = $updatedAt
-        WITH gr
         MATCH (o:Organization {id: $orgId})
         MERGE (tm:Team {id: $id})
         SET tm.orgId = $orgId,
@@ -593,9 +650,6 @@ async function syncTeamToNeo4j(team: Team): Promise<void> {
           defaultTools: team.defaultTools,
           leadUserId: team.leadUserId ?? "",
           createdAt: team.createdAt,
-          recordKey: `teams:${team.id}`,
-          rawJson,
-          updatedAt,
         },
       );
 
@@ -611,6 +665,10 @@ async function syncTeamToNeo4j(team: Team): Promise<void> {
       }
     });
   });
+  const saved = await syncGraphRecordToNeo4j("teams", team);
+  if (postgresConfigured() && !saved) {
+    throw new Error("Could not save the team.");
+  }
 }
 
 async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
@@ -852,8 +910,11 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
     });
     return true;
   });
-  // GraphRecord is what other serverless instances hydrate from — require it.
+  if (result !== true) {
+    console.error("[syncCardToNeo4j] Knowledge graph update skipped:", card.id);
+  }
   const recorded = await syncGraphRecordToNeo4j("cards", card);
+  if (postgresConfigured()) return recorded;
   return result === true && recorded;
 }
 
@@ -2920,14 +2981,10 @@ export function getWorkspaceOverviewForUser(
   );
 
   const ownedCards = state.cards.filter((c) => {
-    const isMine =
+    return (
       (Boolean(userId) && c.ownerId === userId) ||
-      candidateEmails.has(c.ownerEmail.toLowerCase());
-    if (!isMine) return false;
-    if (activeOrg && c.orgId) {
-      return c.orgId === activeOrg.id;
-    }
-    return true;
+      candidateEmails.has(c.ownerEmail.toLowerCase())
+    );
   });
 
   const acceptedInvitations = state.invitations.filter(

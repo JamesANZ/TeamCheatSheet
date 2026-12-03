@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   createCapabilityCard,
+  ensureGraphHydrated,
   getWorkspaceOverviewForUser,
   toPublicUserProfile,
 } from "@/lib/neo4j/graph-repository";
@@ -28,6 +29,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await ensureGraphHydrated(true);
   const overview = getWorkspaceOverviewForUser(user.email, user.id);
   return NextResponse.json({
     user: toPublicUserProfile(user),

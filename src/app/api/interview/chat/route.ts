@@ -185,13 +185,17 @@ When that is covered, tell them to click "Build Skill Card".`
     : scanBrief
       ? `SOURCES ALREADY CHOSEN AND READ:
 Do not ask which connectors, repos, folders, or channels to attach. They are already selected.
-Use the scan as ground truth. Ask ONE question at a time about judgment the files cannot supply: who owns it, which written rule still applies, and what is out of scope.
-The creator already saw this opening question, so do not repeat the summary unless they ask: ${
-          body.openingQuestion?.trim() ||
-          "What should teammates confirm that the files do not say?"
+The files are background. Do not quiz the creator on them.
+Ask how a teammate should use this, in plain language: what it is for, who it is for, and when not to use it.
+Do not ask who owns a detail in a file, how a version or score is chosen, or any other implementation trivia.
+The creator's latest answer is accepted. Never ask that question again, and never rephrase it into a narrower version.
+If their answer already says how people should use this, say that back in one sentence and tell them to click "Build Skill Card".
+Ask one more question only when they have not said what it is for or when not to use it.
+Questions listed in the scan are optional ideas. Skip every one that is already answered or that is too specific.
+Do not walk the inferred rules one by one. Mention one only if their answer contradicts it.
+Opening they already saw, do not ask it again: ${
+          body.openingQuestion?.trim() || "What should a teammate use this for?"
         }
-Inferred rules are not confirmed. Ask the creator to confirm or correct them.
-When those gaps are covered, tell them to click "Build Skill Card".
 
 === SCAN ===
 ${scanBrief.slice(0, 14000)}`
