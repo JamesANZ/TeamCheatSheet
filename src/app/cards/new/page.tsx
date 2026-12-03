@@ -41,6 +41,7 @@ import {
 import {
   ConnectionDrawer,
   ConnectionsBar,
+  googleDriveOAuthReturnPending,
 } from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
@@ -313,6 +314,12 @@ function CreateCardStudioContent() {
     setLeftTab("sources");
     setOpenDrawerProvider("github");
   }, [returnedFromGithubOAuth]);
+
+  useEffect(() => {
+    if (!googleDriveOAuthReturnPending()) return;
+    setLeftTab("sources");
+    setOpenDrawerProvider("google_drive");
+  }, []);
 
   useEffect(() => {
     if (status === "unauthenticated") {

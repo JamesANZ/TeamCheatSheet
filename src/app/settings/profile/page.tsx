@@ -26,6 +26,7 @@ import {
 import {
   ConnectionDrawer,
   ConnectionsBar,
+  googleDriveOAuthReturnPending,
 } from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
@@ -84,6 +85,11 @@ export default function ProfileSettingsPage() {
   const [personalMcpToken, setPersonalMcpToken] = useState("");
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
+
+  useEffect(() => {
+    if (!googleDriveOAuthReturnPending()) return;
+    setOpenDrawerProvider("google_drive");
+  }, []);
 
   const resolvedDepartment =
     roleChoice === "other" ? customRoleText.trim() || "Custom" : roleChoice;

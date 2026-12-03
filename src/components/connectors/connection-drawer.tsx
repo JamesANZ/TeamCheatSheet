@@ -125,7 +125,7 @@ const PROVIDER_META: Record<
     tokenLabel: "Google Drive Read-Only Access Token",
     tokenPlaceholder: "ya29....",
     tokenHint:
-      "Use 1-click Google OAuth above when configured, or paste a token.",
+      "Connect with Google above, or paste a short-lived access token if you already have one.",
   },
   slack: {
     name: "Slack",
@@ -150,6 +150,31 @@ const PROVIDER_META: Record<
       "Create a read-only integration at notion.so/my-integrations and share target pages with it.",
   },
 };
+
+export function googleDriveOAuthReturnPending(): boolean {
+  if (typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get("google_connected") === "1" ||
+    Boolean(params.get("google_error"))
+  );
+}
+
+function googleDriveReturnMessage(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("google_connected") === "1") {
+    return "Google Drive is connected. Choose the files this card can read.";
+  }
+  const code = params.get("google_error");
+  if (code === "oauth_not_configured") {
+    return "Google sign-in is not set up on this server yet, so Drive could not open. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then use Connect Google Drive again.";
+  }
+  if (code) {
+    return "Google Drive did not finish connecting. Use Connect Google Drive to try again.";
+  }
+  return null;
+}
 
 const MEMORY_EXTRACTOR_PROMPT = `Summarize my reusable working setup so I can import it into my Team Skill Card:
 1. SYSTEM INSTRUCTIONS: Write a clean, reusable System Prompt capturing my role, communication style, formatting preferences, and strict rules you follow for me.
@@ -299,6 +324,21 @@ export function ConnectionDrawer({
   const errorMsg = work.status === "idle" ? work.error : null;
   const successMsg = work.status === "idle" ? work.notice : null;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [googleReturnNotice, setGoogleReturnNotice] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (openProvider !== "google_drive") return;
+    const notice = googleDriveReturnMessage();
+    if (!notice) return;
+    setGoogleReturnNotice(notice);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("google_connected");
+    url.searchParams.delete("google_error");
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState({}, "", next);
+  }, [openProvider]);
 
   const startGithubOAuth = (orgRaw?: string) => {
     const org = (orgRaw || githubWorkOrg)
@@ -1145,8 +1185,7 @@ export function ConnectionDrawer({
             /* WORK TOOL FLOW: GitHub, Google Drive, Slack, Notion */
             <>
               {(openProvider === "github" && oauthAvailable.github) ||
-              (openProvider === "google_drive" &&
-                oauthAvailable.google_drive) ? (
+              openProvider === "google_drive" ? (
                 <div className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/50 p-4">
                   <div className="space-y-3">
                     <div>
@@ -1308,12 +1347,30 @@ export function ConnectionDrawer({
                         {isConnected ? "Reconnect GitHub" : "2. Connect GitHub"}
                       </button>
                     ) : (
-                      <a
-                        href={`/api/connectors/google/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-                      >
-                        {isConnected ? "Reconnect" : `Connect ${meta.name}`}
-                      </a>
+                      <div className="space-y-2">
+                        {googleReturnNotice ? (
+                          <p
+                            className={`rounded-lg px-3 py-2 text-[11px] leading-relaxed ${
+                              googleReturnNotice.startsWith(
+                                "Google Drive is connected",
+                              )
+                                ? "border border-sage-200 bg-sage-50 text-sage-800"
+                                : "border border-amber-300 bg-amber-50 text-amber-950"
+                            }`}
+                          >
+                            {googleReturnNotice}
+                          </p>
+                        ) : null}
+                        <a
+                          href={`/api/connectors/google/oauth?returnTo=${encodeURIComponent(returnToPath)}`}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                        >
+                          {isConnected
+                            ? "Reconnect Google Drive"
+                            : "Connect Google Drive"}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                     )}
                   </div>
                 </div>

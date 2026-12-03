@@ -29,6 +29,7 @@ import {
 import {
   ConnectionDrawer,
   ConnectionsBar,
+  googleDriveOAuthReturnPending,
 } from "@/components/connectors/connection-drawer";
 import { ContextualConnectorAsks } from "@/components/connectors/contextual-connector-asks";
 import { onboardingWorkReducer } from "@/lib/state/machines";
@@ -196,6 +197,12 @@ function OnboardingContent() {
   const [personalMcpToken, setPersonalMcpToken] = useState("");
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
+
+  useEffect(() => {
+    if (!googleDriveOAuthReturnPending()) return;
+    setStep(3);
+    setOpenDrawerProvider("google_drive");
+  }, []);
 
   const resolvedDepartment =
     roleChoice === "other" ? customRoleText.trim() || "Custom" : roleChoice;

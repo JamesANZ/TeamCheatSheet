@@ -29,7 +29,10 @@ import {
   Lock as LockIcon,
   Link2,
 } from "lucide-react";
-import { ConnectionDrawer } from "@/components/connectors/connection-drawer";
+import {
+  ConnectionDrawer,
+  googleDriveOAuthReturnPending,
+} from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
@@ -112,6 +115,11 @@ function CardDetailContent({ id }: { id: string }) {
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
+
+  useEffect(() => {
+    if (!googleDriveOAuthReturnPending()) return;
+    setOpenDrawerProvider("google_drive");
+  }, []);
 
   const downloadSkillMarkdown = (skill: CardSkill) => {
     const slugName =
