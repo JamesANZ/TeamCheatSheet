@@ -1310,14 +1310,10 @@ export async function upsertWorkUser(input: {
       };
     }
 
-    const autoWorkEmail =
-      cleanWorkEmail ||
-      cleanVerifiedEmails.find((ve) => Boolean(extractWorkEmailDomain(ve)));
-
     user = {
       id: input.id || `user-${crypto.randomUUID().slice(0, 8)}`,
       email: normalizedEmail,
-      workEmail: autoWorkEmail,
+      workEmail: cleanWorkEmail,
       verifiedEmails: cleanVerifiedEmails,
       name:
         input.name?.trim() ||
@@ -1365,13 +1361,12 @@ export async function upsertWorkUser(input: {
         ...cleanVerifiedEmails,
       ]),
     );
+    // Only an address the person typed counts as their work email.
+    // GitHub verified addresses stay on the account for domain matching,
+    // and must not replace the work email (an old employer address will
+    // otherwise keep coming back).
     if (cleanWorkEmail) {
       user.workEmail = cleanWorkEmail;
-    } else if (!user.workEmail) {
-      const autoWorkEmail = user.verifiedEmails.find((ve) =>
-        Boolean(extractWorkEmailDomain(ve)),
-      );
-      if (autoWorkEmail) user.workEmail = autoWorkEmail;
     }
 
     user.connections = user.connections || {};
@@ -1554,19 +1549,64 @@ export async function updateUserProfile(input: {
     user.activeOrgId = input.activeOrgId || undefined;
   }
 
-  // Keep embedded member profile metadata fresh across organizations
+  // Membership rows keep their own copy of name, title, and email.
+  // Refresh every copy, including the email, or the org page stays on the
+  // address captured at join time (often an old GitHub-verified address).
+  const touchedOrgs: Organization[] = [];
   for (const org of state.organizations) {
     const member = org.members.find((m) => m.userId === user.id);
-    if (member) {
-      member.name = user.name;
-      member.jobTitle = user.role;
-      member.department = user.department;
+    if (!member) continue;
+    if (refreshOrgMemberFromUser(member, user)) {
+      org.updatedAt = new Date().toISOString();
+      touchedOrgs.push(org);
     }
   }
 
   saveGraphState(state);
   await syncUserToNeo4j(user);
+  for (const org of touchedOrgs) {
+    await syncOrganizationToNeo4j(org);
+  }
   return user;
+}
+
+/** Address shown for this person on organisation member lists. */
+export function contactEmailForUser(user: WorkUser): string {
+  const work = user.workEmail?.trim().toLowerCase();
+  if (work && work.includes("@")) return work;
+  return user.email.trim().toLowerCase();
+}
+
+function refreshOrgMemberFromUser(member: OrgMember, user: WorkUser): boolean {
+  const email = contactEmailForUser(user);
+  const changed =
+    member.email !== email ||
+    member.name !== user.name ||
+    member.jobTitle !== user.role ||
+    member.department !== user.department;
+  member.email = email;
+  member.name = user.name;
+  member.jobTitle = user.role;
+  member.department = user.department;
+  return changed;
+}
+
+function organizationWithLiveMembers(
+  org: Organization,
+  users: WorkUser[],
+): Organization {
+  const members = org.members.map((member) => {
+    const account = users.find((u) => u.id === member.userId);
+    if (!account) return member;
+    return {
+      ...member,
+      email: contactEmailForUser(account),
+      name: account.name || member.name,
+      jobTitle: account.role || member.jobTitle,
+      department: account.department || member.department,
+    };
+  });
+  return { ...org, members };
 }
 
 export function getUserByEmail(email: string): WorkUser | undefined {
@@ -1853,7 +1893,10 @@ export async function updateOrganization(input: {
 export function discoverOrganizationsForUser(user: WorkUser) {
   const state = loadGraphState();
   const verifiedDomains = extractVerifiedWorkDomainsForUser(user);
-  const workDomain = verifiedDomains[0] || null;
+  const explicitWorkDomain = user.workEmail
+    ? extractWorkEmailDomain(user.workEmail)
+    : null;
+  const workDomain = explicitWorkDomain || verifiedDomains[0] || null;
   const userGhOrgs = (
     user.githubOrgs ||
     user.connections?.github?.orgs ||
@@ -2317,7 +2360,7 @@ export function getOrganizationDetailsForUser(
   const orgCards = state.cards.filter((c) => c.orgId === org.id);
 
   return {
-    organization: org,
+    organization: organizationWithLiveMembers(org, state.users),
     myRole,
     teams,
     orgInvitations:
