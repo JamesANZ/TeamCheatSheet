@@ -37,6 +37,7 @@ import {
   ToolKey,
 } from "@/lib/types";
 import { orgActivityReducer } from "@/lib/state/machines";
+import { DomainEmailProof } from "@/components/org/domain-email-proof";
 
 interface OrgBundleResponse {
   organization: Organization;
@@ -455,7 +456,7 @@ export default function OrgManagementPage() {
     if (!bundle) return;
     dispatchActivity({ type: "start", task: "saving-settings" });
     try {
-      await fetch(`/api/orgs/${bundle.organization.id}`, {
+      const res = await fetch(`/api/orgs/${bundle.organization.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -466,6 +467,14 @@ export default function OrgManagementPage() {
           domainJoinPolicy: editDomainPolicy,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        dispatchActivity({
+          type: "fail",
+          message: data.error || "Could not save organisation settings.",
+        });
+        return;
+      }
       await loadAll(bundle.organization.id);
     } finally {
       dispatchActivity({ type: "settle" });
@@ -691,6 +700,9 @@ export default function OrgManagementPage() {
                   placeholder="e.g. usdaplus.com"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
+                <div className="mt-2">
+                  <DomainEmailProof domain={newOrgDomain} />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -814,6 +826,9 @@ export default function OrgManagementPage() {
                   placeholder="Domain (e.g. company.com)"
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
+                <div className="sm:col-span-3">
+                  <DomainEmailProof domain={newOrgDomain} />
+                </div>
                 <button
                   type="submit"
                   disabled={creatingOrg}
@@ -1363,6 +1378,12 @@ export default function OrgManagementPage() {
                   placeholder="company.com"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
+                <div className="mt-2">
+                  <DomainEmailProof
+                    domain={editDomain}
+                    currentDomain={bundle.organization.allowedDomain}
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">

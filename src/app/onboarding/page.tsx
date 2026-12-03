@@ -32,6 +32,7 @@ import {
 } from "@/components/connectors/connection-drawer";
 import { ContextualConnectorAsks } from "@/components/connectors/contextual-connector-asks";
 import { onboardingWorkReducer } from "@/lib/state/machines";
+import { DomainEmailProof } from "@/components/org/domain-email-proof";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
 import {
   CardSkill,
@@ -1237,6 +1238,8 @@ function OnboardingContent() {
                         </select>
                       </div>
                     </div>
+
+                    <DomainEmailProof domain={newOrgDomain} />
 
                     {userGithubOrgs.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">

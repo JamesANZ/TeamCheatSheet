@@ -151,6 +151,47 @@ const VISIBILITY_OPTIONS: Array<{
   },
 ];
 
+type OrgChoice = { id: string; name: string };
+
+function cardPlacementPayload(
+  placement: string,
+  teamsByOrgId: Record<string, Team[]>,
+): { personal?: boolean; orgId?: string; teamId?: string } {
+  if (placement.startsWith("team:")) {
+    const teamId = placement.slice("team:".length);
+    const team = Object.values(teamsByOrgId)
+      .flat()
+      .find((item) => item.id === teamId);
+    if (team) return { orgId: team.orgId, teamId: team.id };
+  }
+  if (placement.startsWith("org:")) {
+    const orgId = placement.slice("org:".length);
+    if (orgId) return { orgId };
+  }
+  return { personal: true };
+}
+
+function cardPlacementLabel(
+  placement: string,
+  orgChoices: OrgChoice[],
+  teamsByOrgId: Record<string, Team[]>,
+): string {
+  if (placement.startsWith("team:")) {
+    const teamId = placement.slice("team:".length);
+    for (const [orgId, teams] of Object.entries(teamsByOrgId)) {
+      const team = teams.find((item) => item.id === teamId);
+      if (!team) continue;
+      const orgName = orgChoices.find((org) => org.id === orgId)?.name;
+      return orgName ? `${orgName} · ${team.name}` : team.name;
+    }
+  }
+  if (placement.startsWith("org:")) {
+    const orgId = placement.slice("org:".length);
+    return orgChoices.find((org) => org.id === orgId)?.name || "Organisation";
+  }
+  return "Personal";
+}
+
 interface DraftCard {
   title: string;
   department: Department;
@@ -190,9 +231,10 @@ function CreateCardStudioContent() {
     searchParams.get("ghAutoRetrieve") === "1";
 
   const [department, setDepartment] = useState<Department>("Engineering");
-  const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
-  const [orgTeams, setOrgTeams] = useState<Team[]>([]);
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [orgChoices, setOrgChoices] = useState<OrgChoice[]>([]);
+  const [teamsByOrgId, setTeamsByOrgId] = useState<Record<string, Team[]>>({});
+  const [placement, setPlacement] = useState("personal");
+  const placementTouched = useRef(false);
   const [profileSummarySeed, setProfileSummarySeed] = useState<string>("");
 
   const [leftTab, setLeftTab] = useState<
@@ -286,7 +328,7 @@ function CreateCardStudioContent() {
           }
           return r.ok ? r.json() : null;
         })
-        .then((data) => {
+        .then(async (data) => {
           if (!data?.user) return;
           const u = data.user;
           if (u.department) setDepartment(u.department);
@@ -321,15 +363,74 @@ function CreateCardStudioContent() {
             setSystemPrompts(u.personalSystemPrompts);
           }
 
-          if (data.activeOrg) setActiveOrgId(data.activeOrg.id);
-          if (Array.isArray(data.teams)) {
-            setOrgTeams(data.teams);
-            const matched = data.teams.find(
-              (t: Team) =>
-                t.name.toLowerCase() ===
+          const orgs: OrgChoice[] = Array.isArray(data.organizations)
+            ? data.organizations
+                .filter(
+                  (org: { id?: string; name?: string }) => org?.id && org?.name,
+                )
+                .map((org: { id: string; name: string }) => ({
+                  id: org.id,
+                  name: org.name,
+                }))
+            : [];
+          setOrgChoices(orgs);
+
+          const seededTeams: Record<string, Team[]> = {};
+          const activeOrgId =
+            data.activeOrg?.id &&
+            orgs.some((org) => org.id === data.activeOrg.id)
+              ? data.activeOrg.id
+              : orgs[0]?.id;
+          if (activeOrgId && Array.isArray(data.teams)) {
+            seededTeams[activeOrgId] = data.teams;
+          }
+          setTeamsByOrgId(seededTeams);
+
+          const pickPlacement = (orgId: string, teams: Team[]) => {
+            const matched = teams.find(
+              (team) =>
+                team.name.toLowerCase() ===
                 String(u.department || "").toLowerCase(),
             );
-            if (matched) setSelectedTeamId(matched.id);
+            return matched ? `team:${matched.id}` : `org:${orgId}`;
+          };
+
+          if (!placementTouched.current) {
+            setPlacement(
+              activeOrgId
+                ? pickPlacement(activeOrgId, seededTeams[activeOrgId] || [])
+                : "personal",
+            );
+          }
+
+          if (orgs.length > 0) {
+            const details = await Promise.all(
+              orgs.map(async (org) => {
+                try {
+                  const res = await fetch(`/api/orgs/${org.id}`);
+                  if (!res.ok) {
+                    return [org.id, seededTeams[org.id] || []] as const;
+                  }
+                  const detail = await res.json();
+                  const teams = Array.isArray(detail.teams)
+                    ? (detail.teams as Team[])
+                    : seededTeams[org.id] || [];
+                  return [org.id, teams] as const;
+                } catch {
+                  return [org.id, seededTeams[org.id] || []] as const;
+                }
+              }),
+            );
+            const loaded = Object.fromEntries(details) as Record<
+              string,
+              Team[]
+            >;
+            setTeamsByOrgId(loaded);
+            if (!placementTouched.current && activeOrgId) {
+              setPlacement(
+                pickPlacement(activeOrgId, loaded[activeOrgId] || []),
+              );
+            }
           }
 
           if (Array.isArray(u.preferredTools) && u.preferredTools.length > 0) {
@@ -866,7 +967,13 @@ function CreateCardStudioContent() {
               b.isPrivate || privateRepoTargets.includes(b.target) || undefined,
           }),
         ),
-        visibility: data.draft.visibility || "org_stub_requestable",
+        visibility:
+          placement === "personal" &&
+          (data.draft.visibility || "org_stub_requestable") ===
+            "org_stub_requestable"
+            ? "private"
+            : data.draft.visibility ||
+              (placement === "personal" ? "private" : "org_stub_requestable"),
       });
     } catch (err) {
       dispatchStudio({
@@ -883,13 +990,15 @@ function CreateCardStudioContent() {
     if (!draft) return;
     dispatchStudio({ type: "start", task: "publishing" });
     try {
+      const home = cardPlacementPayload(placement, teamsByOrgId);
       const res = await fetch("/api/cards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...draft,
-          orgId: activeOrgId || undefined,
-          teamId: selectedTeamId || undefined,
+          personal: home.personal || undefined,
+          orgId: home.orgId,
+          teamId: home.teamId,
           bookmarks: draft.bookmarks.map(
             ({ isPrivate: _isPrivate, ...b }) => b,
           ) as Array<Omit<CardBookmark, "id">>,
@@ -952,23 +1061,38 @@ function CreateCardStudioContent() {
             ))}
           </select>
 
-          {orgTeams.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-slate-400" />
-              <select
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-              >
-                <option value="">Team: General</option>
-                {orgTeams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    Team: {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 text-slate-400" />
+            <select
+              aria-label="Where this card lives"
+              title="Personal card, or an organisation and team you already belong to"
+              value={placement}
+              onChange={(e) => {
+                placementTouched.current = true;
+                const next = e.target.value;
+                setPlacement(next);
+                if (
+                  next === "personal" &&
+                  draft?.visibility === "org_stub_requestable"
+                ) {
+                  setDraft({ ...draft, visibility: "private" });
+                }
+              }}
+              className="max-w-[240px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+            >
+              <option value="personal">Personal</option>
+              {orgChoices.map((org) => (
+                <optgroup key={org.id} label={org.name}>
+                  <option value={`org:${org.id}`}>{org.name}</option>
+                  {(teamsByOrgId[org.id] || []).map((team) => (
+                    <option key={team.id} value={`team:${team.id}`}>
+                      {org.name} · {team.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
 
           <button
             type="button"
@@ -1571,6 +1695,11 @@ function CreateCardStudioContent() {
                 </button>
               </div>
 
+              <p className="text-[11px] font-semibold text-slate-500">
+                Saves to{" "}
+                {cardPlacementLabel(placement, orgChoices, teamsByOrgId)}
+              </p>
+
               <div>
                 <input
                   type="text"
@@ -1598,22 +1727,29 @@ function CreateCardStudioContent() {
                   {VISIBILITY_OPTIONS.map((opt) => {
                     const Icon = opt.icon;
                     const selected = draft.visibility === opt.value;
+                    const needsOrg = opt.value === "org_stub_requestable";
+                    const blocked = needsOrg && placement === "personal";
                     return (
                       <button
                         key={opt.value}
                         type="button"
+                        disabled={blocked}
                         onClick={() =>
                           setDraft({ ...draft, visibility: opt.value })
                         }
                         className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
-                          selected
-                            ? "border-brand-400 bg-brand-50 ring-1 ring-brand-200"
-                            : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                          blocked
+                            ? "cursor-not-allowed border-slate-200 bg-slate-50 opacity-60"
+                            : selected
+                              ? "border-brand-400 bg-brand-50 ring-1 ring-brand-200"
+                              : "border-slate-200 bg-slate-50 hover:border-slate-300"
                         }`}
                       >
                         <Icon
                           className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                            selected ? "text-brand-600" : "text-slate-400"
+                            selected && !blocked
+                              ? "text-brand-600"
+                              : "text-slate-400"
                           }`}
                         />
                         <div>
@@ -1621,7 +1757,9 @@ function CreateCardStudioContent() {
                             {opt.label}
                           </div>
                           <div className="text-[11px] leading-snug text-slate-500">
-                            {opt.description}
+                            {blocked
+                              ? "Choose an organisation above. Personal cards stay private or public."
+                              : opt.description}
                           </div>
                         </div>
                       </button>

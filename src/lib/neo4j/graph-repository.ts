@@ -22,6 +22,7 @@ import {
   ConnectionProviderKey,
   Department,
   DomainJoinPolicy,
+  EmailDomainChallenge,
   ExampleQuestion,
   GraphContextPacket,
   Organization,
@@ -55,6 +56,20 @@ import {
   transitionJoinRequest,
   transitionSuggestion,
 } from "@/lib/state/machines";
+import {
+  DOMAIN_CODE_MAX_ATTEMPTS,
+  DOMAIN_CODE_MAX_SENDS_PER_HOUR,
+  DOMAIN_CODE_RESEND_COOLDOWN_MS,
+  DOMAIN_CODE_TTL_MS,
+  domainCodesMatch,
+  emailDomain,
+  hashDomainCode,
+  newDomainCode,
+  normalizeCompanyDomain,
+  provenWorkEmails,
+  userHasProvenDomain,
+} from "@/lib/auth/domain-verification";
+import { sendDomainVerificationEmail } from "@/lib/email/resend";
 
 interface PersistedGraphState {
   users: WorkUser[];
@@ -67,6 +82,7 @@ interface PersistedGraphState {
   versions: CardVersion[];
   suggestions: UpdateSuggestion[];
   accessRequests: AccessRequestItem[];
+  emailChallenges: EmailDomainChallenge[];
   syncedToAuraAt?: string;
 }
 
@@ -104,6 +120,9 @@ function normalizeState(
     versions: Array.isArray(raw.versions) ? raw.versions : [],
     suggestions: Array.isArray(raw.suggestions) ? raw.suggestions : [],
     accessRequests: Array.isArray(raw.accessRequests) ? raw.accessRequests : [],
+    emailChallenges: Array.isArray(raw.emailChallenges)
+      ? raw.emailChallenges
+      : [],
     syncedToAuraAt: raw.syncedToAuraAt,
   };
 }
@@ -196,7 +215,8 @@ type GraphCollectionKey =
   | "invitations"
   | "versions"
   | "suggestions"
-  | "accessRequests";
+  | "accessRequests"
+  | "emailChallenges";
 
 /**
  * @notice Writes the durable copy to Postgres. Neo4j GraphRecord blobs are only a fallback when Postgres is not configured.
@@ -471,6 +491,7 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
           "versions",
           "suggestions",
           "accessRequests",
+          "emailChallenges",
         ];
         for (const collection of collections) {
           for (const item of snapshot[collection]) {
@@ -509,6 +530,10 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
         accessRequests: mergeById(
           current.accessRequests,
           snapshot.accessRequests,
+        ),
+        emailChallenges: mergeById(
+          current.emailChallenges,
+          snapshot.emailChallenges,
         ),
         syncedToAuraAt: current.syncedToAuraAt || snapshot.syncedToAuraAt,
       };
@@ -1674,7 +1699,7 @@ export function getVerifiedEmailsForUser(user: WorkUser): string[] {
 export function extractVerifiedWorkDomainsForUser(user: WorkUser): string[] {
   return Array.from(
     new Set(
-      getVerifiedEmailsForUser(user)
+      provenWorkEmails(user)
         .map((email) => extractWorkEmailDomain(email))
         .filter((d): d is string => Boolean(d)),
     ),
@@ -1726,6 +1751,165 @@ export function listTeamsForOrganization(orgId: string): Team[] {
   return state.teams.filter((t) => t.orgId === orgId);
 }
 
+function assertOwnerCanClaimDomain(user: WorkUser, rawDomain: string): string {
+  const domain = normalizeCompanyDomain(rawDomain);
+  if (!domain) {
+    throw new Error(
+      "Enter a company domain like company.com. Personal inboxes such as gmail.com cannot be claimed.",
+    );
+  }
+  if (!userHasProvenDomain(user, domain)) {
+    throw new Error(
+      `Confirm the code emailed to an @${domain} address before this organisation can use that domain.`,
+    );
+  }
+  return domain;
+}
+
+function challengeIdFor(userId: string, email: string): string {
+  return `edc-${crypto
+    .createHash("sha256")
+    .update(`${userId}|${email}`)
+    .digest("hex")
+    .slice(0, 16)}`;
+}
+
+/**
+ * @notice Emails a 6-digit code to a mailbox on the domain being claimed.
+ */
+export async function sendWorkDomainCode(input: {
+  user: WorkUser;
+  email: string;
+  domain: string;
+}): Promise<{ alreadyVerified: boolean; email: string; domain: string }> {
+  const domain = normalizeCompanyDomain(input.domain);
+  if (!domain) {
+    throw new Error(
+      "Enter a company domain like company.com. Personal inboxes such as gmail.com cannot be claimed.",
+    );
+  }
+  const email = input.email.trim().toLowerCase();
+  if (emailDomain(email) !== domain) {
+    throw new Error(
+      `Use an address at @${domain}. That is the domain you are adding.`,
+    );
+  }
+  if (
+    userHasProvenDomain(input.user, domain) &&
+    provenWorkEmails(input.user).includes(email)
+  ) {
+    return { alreadyVerified: true, email, domain };
+  }
+
+  const state = loadGraphState();
+  const now = Date.now();
+  const id = challengeIdFor(input.user.id, email);
+  const existing = state.emailChallenges.find((item) => item.id === id);
+  const windowStarted = existing
+    ? new Date(existing.windowStartedAt).getTime()
+    : now;
+  const inWindow = existing && now - windowStarted < 60 * 60 * 1000;
+  const sendCount = inWindow ? existing.sendCount : 0;
+  if (
+    inWindow &&
+    now - new Date(existing.lastSentAt).getTime() <
+      DOMAIN_CODE_RESEND_COOLDOWN_MS
+  ) {
+    throw new Error("Wait a minute before sending another code.");
+  }
+  if (sendCount >= DOMAIN_CODE_MAX_SENDS_PER_HOUR) {
+    throw new Error(
+      "Too many codes were sent to that address. Try again in an hour.",
+    );
+  }
+
+  const code = newDomainCode();
+  const challenge: EmailDomainChallenge = {
+    id,
+    userId: input.user.id,
+    email,
+    domain,
+    codeHash: hashDomainCode(email, code),
+    expiresAt: new Date(now + DOMAIN_CODE_TTL_MS).toISOString(),
+    attempts: 0,
+    lastSentAt: new Date(now).toISOString(),
+    sendCount: sendCount + 1,
+    windowStartedAt: new Date(inWindow ? windowStarted : now).toISOString(),
+  };
+  const index = state.emailChallenges.findIndex((item) => item.id === id);
+  if (index >= 0) state.emailChallenges[index] = challenge;
+  else state.emailChallenges.unshift(challenge);
+  saveGraphState(state);
+  await syncGraphRecordToNeo4j("emailChallenges", challenge);
+
+  try {
+    await sendDomainVerificationEmail({ to: email, domain, code });
+  } catch (error) {
+    const latest = loadGraphState();
+    latest.emailChallenges = latest.emailChallenges.filter(
+      (item) => item.id !== id,
+    );
+    saveGraphState(latest);
+    await deleteGraphRecordFromNeo4j("emailChallenges", id);
+    throw error;
+  }
+
+  return { alreadyVerified: false, email, domain };
+}
+
+/**
+ * @notice Checks the emailed code and records that mailbox as proven.
+ */
+export async function confirmWorkDomainCode(input: {
+  user: WorkUser;
+  email: string;
+  code: string;
+}): Promise<{ email: string; domain: string }> {
+  const email = input.email.trim().toLowerCase();
+  const code = input.code.trim();
+  if (!/^\d{6}$/.test(code)) {
+    throw new Error("Enter the 6-digit code from the email.");
+  }
+
+  const state = loadGraphState();
+  const id = challengeIdFor(input.user.id, email);
+  const challenge = state.emailChallenges.find(
+    (item) => item.id === id && item.userId === input.user.id,
+  );
+  if (!challenge) {
+    throw new Error("Send a new code to that address first.");
+  }
+  if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+    throw new Error("That code has expired. Send a new one.");
+  }
+  if (challenge.attempts >= DOMAIN_CODE_MAX_ATTEMPTS) {
+    throw new Error("Too many incorrect codes. Send a new one.");
+  }
+  if (!domainCodesMatch(challenge.codeHash, hashDomainCode(email, code))) {
+    challenge.attempts += 1;
+    saveGraphState(state);
+    await syncGraphRecordToNeo4j("emailChallenges", challenge);
+    throw new Error("That code does not match. Check the email and try again.");
+  }
+
+  const user = state.users.find((item) => item.id === input.user.id);
+  if (!user) throw new Error("User account not found.");
+  user.inboxVerifiedEmails = Array.from(
+    new Set([...(user.inboxVerifiedEmails || []), email]),
+  );
+  user.verifiedEmails = Array.from(
+    new Set([...(user.verifiedEmails || []), user.email.toLowerCase(), email]),
+  );
+  user.workEmail = email;
+  state.emailChallenges = state.emailChallenges.filter(
+    (item) => item.id !== id,
+  );
+  saveGraphState(state);
+  await syncUserToNeo4j(user);
+  await deleteGraphRecordFromNeo4j("emailChallenges", id);
+  return { email, domain: challenge.domain };
+}
+
 export async function createOrganization(input: {
   owner: WorkUser;
   name: string;
@@ -1758,10 +1942,13 @@ export async function createOrganization(input: {
     joinedAt: now,
   };
 
-  const cleanDomain =
+  const requestedDomain =
     input.allowedDomain !== undefined
-      ? input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined
-      : extractVerifiedWorkDomainsForUser(input.owner)[0] || undefined;
+      ? input.allowedDomain.trim().replace(/^@/, "").toLowerCase()
+      : extractVerifiedWorkDomainsForUser(input.owner)[0] || "";
+  const cleanDomain = requestedDomain
+    ? assertOwnerCanClaimDomain(input.owner, requestedDomain)
+    : undefined;
 
   const cleanGithubOrg = normalizeGithubOrgHandle(input.allowedGithubOrg);
 
@@ -1865,8 +2052,16 @@ export async function updateOrganization(input: {
     org.description = input.description.trim();
   }
   if (input.allowedDomain !== undefined) {
-    org.allowedDomain =
-      input.allowedDomain.trim().replace(/^@/, "").toLowerCase() || undefined;
+    const nextDomain = input.allowedDomain
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
+    const currentDomain = org.allowedDomain?.trim().toLowerCase() || "";
+    if (!nextDomain) {
+      org.allowedDomain = undefined;
+    } else if (nextDomain !== currentDomain) {
+      org.allowedDomain = assertOwnerCanClaimDomain(input.actor, nextDomain);
+    }
   }
   if (input.allowedGithubOrg !== undefined) {
     org.allowedGithubOrg = normalizeGithubOrgHandle(input.allowedGithubOrg);
@@ -1893,9 +2088,11 @@ export async function updateOrganization(input: {
 export function discoverOrganizationsForUser(user: WorkUser) {
   const state = loadGraphState();
   const verifiedDomains = extractVerifiedWorkDomainsForUser(user);
-  const explicitWorkDomain = user.workEmail
-    ? extractWorkEmailDomain(user.workEmail)
-    : null;
+  const explicitWorkDomain =
+    user.workEmail &&
+    provenWorkEmails(user).includes(user.workEmail.trim().toLowerCase())
+      ? extractWorkEmailDomain(user.workEmail)
+      : null;
   const workDomain = explicitWorkDomain || verifiedDomains[0] || null;
   const userGhOrgs = (
     user.githubOrgs ||
@@ -3126,6 +3323,8 @@ export function getAuthorizedCardsForUser(
 
 export async function createCapabilityCard(input: {
   owner: WorkUser;
+  /** When true, the card stays on the owner and is not filed under an organisation. */
+  personal?: boolean;
   orgId?: string;
   teamId?: string;
   title: string;
@@ -3147,14 +3346,24 @@ export async function createCapabilityCard(input: {
   const now = new Date().toISOString();
   const id = `card-${crypto.randomUUID().slice(0, 8)}`;
 
-  // Public showcase cards may omit org scope; workplace cards inherit active org.
-  const resolvedOrgId =
-    input.visibility === "public"
-      ? input.orgId
-      : input.orgId || input.owner.activeOrgId;
-  const resolvedTeam = input.teamId
-    ? state.teams.find((t) => t.id === input.teamId)
-    : undefined;
+  // Personal cards stay off every organisation. An explicit org wins.
+  // Otherwise a workplace card still inherits the owner's active org.
+  const resolvedOrgId = input.personal
+    ? undefined
+    : input.orgId ||
+      (input.visibility === "public" ? undefined : input.owner.activeOrgId);
+  const resolvedTeam =
+    input.personal || !input.teamId
+      ? undefined
+      : state.teams.find(
+          (t) =>
+            t.id === input.teamId &&
+            (!resolvedOrgId || t.orgId === resolvedOrgId),
+        );
+  const visibility =
+    input.visibility === "org_stub_requestable" && !resolvedOrgId
+      ? "private"
+      : input.visibility;
   const departmentLabel = resolvedTeam?.name || input.department;
 
   const conceptTexts = input.concepts.map(
@@ -3250,7 +3459,7 @@ export async function createCapabilityCard(input: {
     ownerName: input.owner.name,
     ownerEmail: input.owner.email,
     ownerRole: input.owner.role,
-    visibility: input.visibility,
+    visibility,
     status: "published",
     version: 1,
     concepts,

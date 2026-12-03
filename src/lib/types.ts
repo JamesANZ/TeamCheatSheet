@@ -141,6 +141,8 @@ export interface WorkUser {
   email: string;
   workEmail?: string;
   verifiedEmails?: string[];
+  /** Addresses that confirmed an emailed code, or were already proven by the sign-in provider. */
+  inboxVerifiedEmails?: string[];
   passwordHash?: string;
   role: string;
   department: Department;
@@ -218,6 +220,22 @@ export interface OrgJoinRequest {
 /**
  * @notice Custom team inside an Organization.
  */
+/**
+ * @notice Short-lived emailed code used to prove a mailbox before claiming its domain.
+ */
+export interface EmailDomainChallenge {
+  id: string;
+  userId: string;
+  email: string;
+  domain: string;
+  codeHash: string;
+  expiresAt: string;
+  attempts: number;
+  lastSentAt: string;
+  sendCount: number;
+  windowStartedAt: string;
+}
+
 export interface Team {
   id: string;
   orgId: string;

@@ -342,6 +342,11 @@ function CardDetailContent({ id }: { id: string }) {
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
                   {card.teamName || card.department}
                 </span>
+                {!card.orgId && (
+                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-600">
+                    Personal
+                  </span>
+                )}
                 {card.visibility === "public" ? (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
                     <Globe className="h-3 w-3" />

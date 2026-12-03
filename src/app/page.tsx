@@ -282,6 +282,11 @@ export default function HomePage() {
                     >
                       {card.teamName || card.department}
                     </span>
+                    {!card.orgId && (
+                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        Personal
+                      </span>
+                    )}
                     {card.visibility === "public" && (
                       <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                         <Globe className="h-2.5 w-2.5" />
@@ -369,6 +374,11 @@ export default function HomePage() {
                     >
                       {card.teamName || card.department}
                     </span>
+                    {!card.orgId && (
+                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        Personal
+                      </span>
+                    )}
                     <span className="text-sm font-semibold text-ink">
                       {card.title}
                     </span>

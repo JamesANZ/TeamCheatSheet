@@ -8,6 +8,8 @@ import {
   createCapabilityCard,
   ensureGraphHydrated,
   getWorkspaceOverviewForUser,
+  listOrganizationsForUser,
+  listTeamsForOrganization,
   toPublicUserProfile,
 } from "@/lib/neo4j/graph-repository";
 import {
@@ -45,6 +47,7 @@ export async function POST(req: Request) {
 
   const body = (await req.json()) as {
     title: string;
+    personal?: boolean;
     orgId?: string;
     teamId?: string;
     department: Department;
@@ -81,11 +84,56 @@ export async function POST(req: Request) {
     );
   }
 
+  await ensureGraphHydrated(true);
+
+  const personal = body.personal === true;
+  let orgId = personal ? undefined : body.orgId?.trim() || undefined;
+  let teamId = personal ? undefined : body.teamId?.trim() || undefined;
+
+  if (personal && visibility === "org_stub_requestable") {
+    return NextResponse.json(
+      {
+        error:
+          "A personal card cannot be org discoverable. Choose an organisation, or keep it private or public.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (!personal && (orgId || teamId)) {
+    const orgs = listOrganizationsForUser(user.id, user.email);
+    if (teamId && !orgId) {
+      orgId = orgs.find((org) =>
+        listTeamsForOrganization(org.id).some((team) => team.id === teamId),
+      )?.id;
+    }
+    if (!orgId || !orgs.some((org) => org.id === orgId)) {
+      return NextResponse.json(
+        {
+          error:
+            "Choose an organisation you belong to, or make this a personal card.",
+        },
+        { status: 403 },
+      );
+    }
+    if (teamId) {
+      const team = listTeamsForOrganization(orgId).find(
+        (item) => item.id === teamId,
+      );
+      if (!team) {
+        return NextResponse.json(
+          { error: "That team is not part of the selected organisation." },
+          { status: 400 },
+        );
+      }
+    }
+  }
+
   const created = await createCapabilityCard({
     owner: user,
-    orgId:
-      visibility === "public" ? body.orgId : body.orgId || user.activeOrgId,
-    teamId: body.teamId,
+    personal,
+    orgId,
+    teamId,
     title: body.title.trim(),
     department: body.department || user.department || "Operations",
     tagline: body.tagline?.trim() || "",
