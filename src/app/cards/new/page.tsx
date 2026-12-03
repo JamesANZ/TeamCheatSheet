@@ -1059,7 +1059,7 @@ function CreateCardStudioContent() {
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value as Department)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+            className="max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
           >
             {DEPARTMENT_TEMPLATES.map((t) => (
               <option key={t.department} value={t.department}>
@@ -1068,8 +1068,8 @@ function CreateCardStudioContent() {
             ))}
           </select>
 
-          <div className="flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5 text-slate-400" />
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <select
               aria-label="Where this card lives"
               title="Personal card, or an organisation and team you already belong to"
@@ -1085,7 +1085,7 @@ function CreateCardStudioContent() {
                   setDraft({ ...draft, visibility: "private" });
                 }
               }}
-              className="max-w-[240px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+              className="w-full max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 sm:max-w-[240px]"
             >
               <option value="personal">Personal</option>
               {orgChoices.map((org) => (
@@ -1139,7 +1139,9 @@ function CreateCardStudioContent() {
         {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
         <div
           className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7 ${
-            leftTab === "interview" ? "h-[760px]" : ""
+            leftTab === "interview"
+              ? "h-[min(760px,calc(100dvh-11rem))]"
+              : ""
           }`}
         >
           <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">

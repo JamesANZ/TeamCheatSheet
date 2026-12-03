@@ -342,9 +342,9 @@ function CardDetailContent({ id }: { id: string }) {
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
       {/* Crisp Attio Record Header */}
       <div className="float-card overflow-hidden">
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
@@ -431,7 +431,7 @@ function CardDetailContent({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="flex gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-4 py-2">
+        <div className="flex flex-wrap gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-3 py-2 sm:px-4">
           <button
             type="button"
             onClick={() => setActiveTab("card")}
@@ -489,8 +489,8 @@ function CardDetailContent({ id }: { id: string }) {
           {/* 1. Creator-Powered Connected Sources + MCP Sync */}
           <section className="float-card overflow-hidden">
             <div className="border-b border-black/[0.04] flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-              <div className="flex items-center gap-2">
-                <Plug className="h-4 w-4 text-brand-600" />
+              <div className="flex min-w-0 items-start gap-2">
+                <Plug className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
                 <h2 className="text-xs font-semibold text-ink">
                   1. Connected Sources (Configured by {card.ownerName})
                 </h2>

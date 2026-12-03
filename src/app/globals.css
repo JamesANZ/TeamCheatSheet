@@ -38,7 +38,12 @@
   --foreground: #111418;
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
+  overflow-x: clip;
   background: var(--background);
   color: var(--foreground);
   font-family:
@@ -215,4 +220,14 @@ h4 {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #9ca3af;
+}
+
+@media (max-width: 767px) {
+  body:has([data-mobile-tabbar]) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+
+  body:has([data-mobile-tabbar]) main {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
 }

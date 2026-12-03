@@ -427,7 +427,27 @@ export default function DemoPage() {
           </p>
         </div>
 
-        <div className={`${FLOAT_CARD} mt-12 overflow-hidden`}>
+        <div className="mt-12 space-y-3 md:hidden">
+          {TEAM_ROWS.map((row) => (
+            <div key={row.team} className={`${FLOAT_CARD} p-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2.5 text-sm font-medium text-ink">
+                  <span className={`h-1.5 w-1.5 rounded-full ${row.dot}`} />
+                  {row.team}
+                </span>
+                <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-ink">
+                  {row.connector}
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-xs break-words text-ink-secondary">
+                {row.bookmarks}
+              </p>
+              <p className="mt-1 text-[13px] text-ink-secondary">{row.answers}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className={`${FLOAT_CARD} mt-12 hidden overflow-hidden md:block`}>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[13px]">
               <thead>

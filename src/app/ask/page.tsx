@@ -265,7 +265,7 @@ function AskWorkspaceContent() {
           </div>
         </aside>
 
-        <section className="float-card flex h-[660px] flex-col justify-between overflow-hidden lg:col-span-8">
+        <section className="float-card flex h-[min(660px,calc(100dvh-12rem))] min-h-80 flex-col justify-between overflow-hidden lg:col-span-8">
           <div className="border-b border-black/[0.04] flex items-center justify-between px-5 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />

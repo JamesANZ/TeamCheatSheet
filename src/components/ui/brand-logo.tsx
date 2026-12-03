@@ -67,11 +67,11 @@ interface BrandLogoProps {
  */
 export function BrandLogo({ size = "md", badge }: BrandLogoProps) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex min-w-0 items-center gap-2">
       <BrandMark size={size} />
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex min-w-0 items-center gap-2">
         <span
-          className={`font-semibold tracking-[-0.02em] text-ink ${
+          className={`truncate font-semibold tracking-[-0.02em] text-ink ${
             size === "lg" ? "text-base" : "text-sm"
           }`}
         >

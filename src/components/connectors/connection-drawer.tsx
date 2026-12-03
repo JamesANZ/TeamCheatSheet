@@ -233,14 +233,14 @@ export function ConnectionsBar({
               key={key}
               type="button"
               onClick={() => onOpenProvider(key)}
-              className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${
+              className={`flex min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${
                 connected
                   ? "border-sage-200 bg-sage-50/40 hover:bg-sage-50/80"
                   : "border-black/[0.06] bg-surface hover:bg-surface-subtle"
               }`}
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="truncate text-xs font-semibold text-ink">
                     {meta.name}
                   </span>
@@ -838,9 +838,9 @@ export function ConnectionDrawer({
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/30 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-lg flex-col border-l border-black/[0.06] bg-surface shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-start justify-between border-b border-black/[0.06] px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
+        <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] px-4 py-4 sm:px-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-ink">
                 Connect {meta.name}
               </h2>
@@ -856,7 +856,7 @@ export function ConnectionDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink"
+            className="shrink-0 rounded-md p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -878,7 +878,7 @@ export function ConnectionDrawer({
           {/* AI TOOL FLOW: Claude & ChatGPT */}
           {meta.category === "ai" ? (
             <>
-              <div className="grid grid-cols-3 gap-1 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle p-1 text-xs">
+              <div className="grid grid-cols-1 gap-1 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle p-1 text-xs sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setAiTab("upload")}

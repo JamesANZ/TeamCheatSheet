@@ -36,7 +36,7 @@ export default function RootLayout({
       >
         <AuthSessionProvider>
           <AppNavbar />
-          <main>{children}</main>
+          <main className="min-w-0">{children}</main>
         </AuthSessionProvider>
       </body>
     </html>

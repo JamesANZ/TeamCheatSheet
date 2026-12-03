@@ -232,13 +232,13 @@ export default function ProfileSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="min-w-0">
           <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">
             My Profile &amp; Context
           </span>
-          <h1 className="mt-0.5 text-2xl font-extrabold text-slate-900">
+          <h1 className="mt-0.5 text-xl font-extrabold text-balance text-slate-900 sm:text-2xl">
             Role, Tools &amp; Background Context
           </h1>
           <p className="mt-1 text-xs text-slate-500">
@@ -247,13 +247,21 @@ export default function ProfileSettingsPage() {
           </p>
         </div>
 
-        <Link
-          href="/cards/new?fromProfile=1"
-          className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
-        >
-          <Sparkles className="h-4 w-4" />
-          New Card From My Profile
-        </Link>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+          >
+            My cards
+          </Link>
+          <Link
+            href="/cards/new?fromProfile=1"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" />
+            New card from this profile
+          </Link>
+        </div>
       </div>
 
       {errorMsg && (
@@ -269,7 +277,7 @@ export default function ProfileSettingsPage() {
       )}
 
       <form onSubmit={handleSave} className="space-y-6">
-        <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2">
             <UserCheck className="h-4 w-4 text-brand-600" />
             <h2 className="text-base font-bold text-slate-900">
@@ -418,7 +426,7 @@ export default function ProfileSettingsPage() {
                 value={customTopic}
                 onChange={(e) => setCustomTopic(e.target.value)}
                 placeholder="Add another topic..."
-                className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
               />
               <button
                 type="button"
@@ -431,7 +439,7 @@ export default function ProfileSettingsPage() {
                     setCustomTopic("");
                   }
                 }}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                className="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
               >
                 + Add
               </button>
@@ -439,7 +447,7 @@ export default function ProfileSettingsPage() {
           </div>
         </section>
 
-        <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-brand-600" />
             <h2 className="text-base font-bold text-slate-900">
@@ -480,20 +488,20 @@ export default function ProfileSettingsPage() {
               })}
           </div>
 
-          <div className="flex max-w-md gap-2">
+          <div className="flex max-w-md flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={customToolName}
               onChange={(e) => setCustomToolName(e.target.value)}
               placeholder="Other custom tool (e.g. Figma, Snowflake)"
-              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
             <button
               type="button"
               onClick={addCustomTool}
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              className="shrink-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
-              + Add Custom Tool
+              + Add custom tool
             </button>
           </div>
 
@@ -611,7 +619,7 @@ export default function ProfileSettingsPage() {
           )}
         </section>
 
-        <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div>
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-brand-600" />
@@ -673,10 +681,10 @@ export default function ProfileSettingsPage() {
           {contextDocs.map((doc, i) => (
             <div
               key={doc.id || i}
-              className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs"
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs"
             >
-              <div>
-                <div className="font-bold text-slate-900">{doc.title}</div>
+              <div className="min-w-0">
+                <div className="truncate font-bold text-slate-900">{doc.title}</div>
                 <div className="line-clamp-1 text-slate-500">{doc.content}</div>
               </div>
               <button
@@ -684,7 +692,7 @@ export default function ProfileSettingsPage() {
                 onClick={() =>
                   setContextDocs((prev) => prev.filter((_, idx) => idx !== i))
                 }
-                className="text-rose-600 hover:text-rose-800"
+                className="shrink-0 text-rose-600 hover:text-rose-800"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -692,11 +700,11 @@ export default function ProfileSettingsPage() {
           ))}
         </section>
 
-        <div className="flex justify-end">
+        <div className="flex sm:justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 sm:w-auto"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Save Profile Changes

@@ -767,10 +767,10 @@ export default function OrgManagementPage() {
       ) : (
         <>
           {/* Org Header */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-0.5 text-xs font-bold text-brand-700">
                     <Building2 className="h-3.5 w-3.5" />
                     Organisation
