@@ -161,8 +161,8 @@ test("Serverless multi-instance auth resilience (no 401 on cold /onboarding Step
   assert.equal(patchedProfile.user.workEmail, "james@usdaplus.com");
   assert.equal(patchedProfile.user.onboardingCompleted, true);
 
-  // 3. Test GitHub Org auto-discovery & joining when user signed up with personal email (not @usdaplus.com)
-  // Create company org on Instance B with allowedDomain=usdaplus.com and allowedGithubOrg=APlusFinance
+  // 3. GitHub org membership is enough to discover and join. A company domain is separate and needs a proven mailbox.
+  // Create company org on Instance B with allowedGithubOrg=APlusFinance
   const adminReg = await fetch(`${urlB}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -188,7 +188,6 @@ test("Serverless multi-instance auth resilience (no 401 on cold /onboarding Step
     },
     body: JSON.stringify({
       name: "A+ Finance",
-      allowedDomain: "usdaplus.com",
       allowedGithubOrg: "APlusFinance",
       domainJoinPolicy: "auto_join",
       starterTeams: [{ name: "Engineering" }, { name: "Operations" }],

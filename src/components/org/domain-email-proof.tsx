@@ -1,29 +1,39 @@
 /**
- * @title Work domain email proof
- * @notice Asks for a mailbox on the company domain and checks the 6-digit code sent there.
+ * @title Work email proof
+ * @notice Confirms a company address by emailing a 6-digit code to that mailbox.
+ * The organisation domain is the part after @. A connected account on that domain is already proven.
  */
 "use client";
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import {
+  emailDomain,
+  parseCompanyMail,
+  proofDestination,
+} from "@/lib/auth/company-mail";
 
 export function DomainEmailProof({
-  domain,
-  currentDomain,
+  value,
+  savedDomain,
+  accountEmail,
+  onReady,
 }: {
-  domain: string;
+  /** Work email (you@company.com) or company domain (company.com). */
+  value: string;
   /** Domain already saved on this organisation. Keeping it does not ask for a new code. */
-  currentDomain?: string;
+  savedDomain?: string;
+  /** Signed-in address. Used when the field is only a domain and this address is on it. */
+  accountEmail?: string;
+  /** False while a company address still needs its code. */
+  onReady?: (ready: boolean) => void;
 }) {
-  const cleanDomain = domain.trim().toLowerCase().replace(/^@/, "");
-  const savedDomain = (currentDomain || "")
-    .trim()
-    .toLowerCase()
-    .replace(/^@/, "");
-  const unchanged = Boolean(cleanDomain) && cleanDomain === savedDomain;
+  const parsed = parseCompanyMail(value);
+  const saved = (savedDomain || "").trim().toLowerCase().replace(/^@/, "");
+  const unchanged = parsed.ok && parsed.domain === saved;
 
   const [provenEmails, setProvenEmails] = useState<string[]>([]);
-  const [email, setEmail] = useState("");
+  const [mailbox, setMailbox] = useState("");
   const [code, setCode] = useState("");
   const [phase, setPhase] = useState<"edit" | "sent" | "verified">("edit");
   const [busy, setBusy] = useState<"send" | "confirm" | null>(null);
@@ -44,41 +54,57 @@ export function DomainEmailProof({
     };
   }, []);
 
+  const knownDestination = parsed.ok
+    ? proofDestination(parsed, accountEmail)
+    : null;
+
   useEffect(() => {
     setPhase("edit");
     setCode("");
     setMessage(null);
     setError(null);
-    const match = provenEmails.find((item) => item.endsWith(`@${cleanDomain}`));
-    setEmail(match || "");
-  }, [cleanDomain, provenEmails]);
+    setMailbox(knownDestination || "");
+  }, [value, knownDestination]);
 
-  if (!cleanDomain || !cleanDomain.includes(".") || unchanged) return null;
+  const destination = knownDestination || mailbox.trim().toLowerCase();
+  const destinationDomain = destination ? emailDomain(destination) : null;
+  const alreadyProven =
+    parsed.ok &&
+    provenEmails.some((item) => emailDomain(item) === parsed.domain);
+  const ready =
+    !value.trim() ||
+    unchanged ||
+    (parsed.ok && (alreadyProven || phase === "verified"));
 
-  if (
-    [
-      "gmail.com",
-      "googlemail.com",
-      "yahoo.com",
-      "hotmail.com",
-      "outlook.com",
-      "live.com",
-      "icloud.com",
-      "proton.me",
-      "protonmail.com",
-    ].includes(cleanDomain)
-  ) {
+  useEffect(() => {
+    onReady?.(ready);
+  }, [onReady, ready]);
+
+  if (!value.trim() || unchanged) return null;
+
+  if (!parsed.ok) {
+    if (parsed.reason === "invalid" && !value.includes(".")) return null;
     return (
       <p className="text-[11px] text-amber-800">
-        Use your company domain. Personal inboxes such as gmail.com cannot be
-        claimed.
+        {parsed.reason === "personal"
+          ? "Personal inboxes such as gmail.com cannot be an organisation domain. Use a company address like you@company.com, or join with an invite code."
+          : "Enter a company email such as you@company.com. The code is sent to that address."}
       </p>
     );
   }
 
-  const alreadyProven = provenEmails.some((item) =>
-    item.endsWith(`@${cleanDomain}`),
-  );
+  if (alreadyProven || phase === "verified") {
+    const shown =
+      provenEmails.find((item) => emailDomain(item) === parsed.domain) ||
+      destination;
+    return (
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        {shown} confirms @{parsed.domain}. Teammates can connect, sign up with
+        that domain, or join with an invite code.
+      </p>
+    );
+  }
 
   const sendCode = async () => {
     setBusy("send");
@@ -90,8 +116,8 @@ export function DomainEmailProof({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "send",
-          email: email.trim(),
-          domain: cleanDomain,
+          email: destination,
+          domain: parsed.domain,
         }),
       });
       const data = await res.json();
@@ -122,7 +148,7 @@ export function DomainEmailProof({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "confirm",
-          email: email.trim(),
+          email: destination,
           code,
         }),
       });
@@ -142,35 +168,34 @@ export function DomainEmailProof({
     }
   };
 
-  if (alreadyProven || phase === "verified") {
-    const shown =
-      provenEmails.find((item) => item.endsWith(`@${cleanDomain}`)) ||
-      email.trim();
-    return (
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-        <CheckCircle2 className="h-3.5 w-3.5" />
-        {shown} can receive mail at @{cleanDomain}.
-      </p>
-    );
-  }
+  const needsMailbox =
+    !knownDestination || !destination || destinationDomain !== parsed.domain;
 
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
       <p className="text-[11px] leading-relaxed text-slate-500">
-        We email a 6-digit code to an address at @{cleanDomain}. That confirms
-        you can receive mail there before teammates can join with it.
+        We email a 6-digit code to any address at @{parsed.domain}. That is how
+        the domain is confirmed. Coworkers can also join with an invite code.
       </p>
-      <div className="flex flex-wrap gap-2">
+      {needsMailbox ? (
         <input
           type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={`you@${cleanDomain}`}
-          className="min-w-[180px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
+          value={mailbox}
+          onChange={(e) => setMailbox(e.target.value)}
+          placeholder={`you@${parsed.domain}`}
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
         />
+      ) : (
+        <p className="text-[11px] font-semibold text-slate-700">
+          Code goes to {destination}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy !== null || !email.trim()}
+          disabled={
+            busy !== null || !destination || destinationDomain !== parsed.domain
+          }
           onClick={sendCode}
           className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
         >
@@ -182,30 +207,30 @@ export function DomainEmailProof({
             "Email code"
           )}
         </button>
+        {phase === "sent" && (
+          <>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) =>
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder="6-digit code"
+              className="w-32 rounded-xl border border-slate-300 px-3 py-2 text-xs tracking-[0.2em]"
+            />
+            <button
+              type="button"
+              disabled={busy !== null || code.length !== 6}
+              onClick={confirmCode}
+              className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {busy === "confirm" ? "Checking..." : "Confirm code"}
+            </button>
+          </>
+        )}
       </div>
-      {phase === "sent" && (
-        <div className="flex flex-wrap gap-2">
-          <input
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={code}
-            onChange={(e) =>
-              setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-            }
-            placeholder="6-digit code"
-            className="w-32 rounded-xl border border-slate-300 px-3 py-2 text-xs tracking-[0.2em]"
-          />
-          <button
-            type="button"
-            disabled={busy !== null || code.length !== 6}
-            onClick={confirmCode}
-            className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-          >
-            {busy === "confirm" ? "Checking..." : "Confirm code"}
-          </button>
-        </div>
-      )}
       {message && <p className="text-[11px] text-slate-600">{message}</p>}
       {error && <p className="text-[11px] text-rose-700">{error}</p>}
     </div>

@@ -38,6 +38,7 @@ import {
 } from "@/lib/types";
 import { orgActivityReducer } from "@/lib/state/machines";
 import { DomainEmailProof } from "@/components/org/domain-email-proof";
+import { parseCompanyMail } from "@/lib/auth/company-mail";
 
 interface OrgBundleResponse {
   organization: Organization;
@@ -49,7 +50,8 @@ interface OrgBundleResponse {
 }
 
 export default function OrgManagementPage() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const accountEmail = session?.user?.email || "";
   const router = useRouter();
 
   const [activity, dispatchActivity] = useReducer(orgActivityReducer, {
@@ -98,6 +100,12 @@ export default function OrgManagementPage() {
   const [newOrgGithubOrg, setNewOrgGithubOrg] = useState("");
   const [newOrgDomainPolicy, setNewOrgDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
+  const [domainReady, setDomainReady] = useState(true);
+  const [editDomainReady, setEditDomainReady] = useState(true);
+  const claimedDomain = (raw: string) => {
+    const parsed = parseCompanyMail(raw);
+    return parsed.ok ? `@${parsed.domain}` : "@company.com";
+  };
 
   // Create team form
   const [teamName, setTeamName] = useState("");
@@ -197,7 +205,7 @@ export default function OrgManagementPage() {
         body: JSON.stringify({
           name: newOrgName.trim(),
           description: newOrgDesc.trim(),
-          allowedDomain: newOrgDomain.trim().replace(/^@/, "") || undefined,
+          allowedDomain: newOrgDomain.trim() || undefined,
           allowedGithubOrg:
             newOrgGithubOrg.trim().replace(/^@/, "") || undefined,
           domainJoinPolicy:
@@ -462,7 +470,7 @@ export default function OrgManagementPage() {
         body: JSON.stringify({
           name: editOrgName.trim(),
           description: editOrgDesc.trim(),
-          allowedDomain: editDomain.trim().replace(/^@/, ""),
+          allowedDomain: editDomain.trim(),
           allowedGithubOrg: editGithubOrg.trim().replace(/^@/, ""),
           domainJoinPolicy: editDomainPolicy,
         }),
@@ -691,17 +699,26 @@ export default function OrgManagementPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Company Email Domain (Optional)
+                  Work email (optional)
                 </label>
                 <input
                   type="text"
                   value={newOrgDomain}
                   onChange={(e) => setNewOrgDomain(e.target.value)}
-                  placeholder="e.g. usdaplus.com"
+                  placeholder="you@company.com"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Any address on your company domain. We email the code there.
+                  Teammates can also connect, sign up, or join with an invite
+                  code.
+                </p>
                 <div className="mt-2">
-                  <DomainEmailProof domain={newOrgDomain} />
+                  <DomainEmailProof
+                    value={newOrgDomain}
+                    accountEmail={accountEmail}
+                    onReady={setDomainReady}
+                  />
                 </div>
               </div>
               <div>
@@ -728,7 +745,7 @@ export default function OrgManagementPage() {
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
                 >
                   <option value="auto_join">
-                    Auto-join for matching @{newOrgDomain || "domain"} emails
+                    Auto-join for matching {claimedDomain(newOrgDomain)} emails
                   </option>
                   <option value="request_approval">
                     Require admin approval
@@ -738,7 +755,7 @@ export default function OrgManagementPage() {
               </div>
               <button
                 type="submit"
-                disabled={creatingOrg}
+                disabled={creatingOrg || !domainReady}
                 className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
               >
                 {creatingOrg && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -823,15 +840,19 @@ export default function OrgManagementPage() {
                   type="text"
                   value={newOrgDomain}
                   onChange={(e) => setNewOrgDomain(e.target.value)}
-                  placeholder="Domain (e.g. company.com)"
+                  placeholder="Work email (you@company.com)"
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                 />
                 <div className="sm:col-span-3">
-                  <DomainEmailProof domain={newOrgDomain} />
+                  <DomainEmailProof
+                    value={newOrgDomain}
+                    accountEmail={accountEmail}
+                    onReady={setDomainReady}
+                  />
                 </div>
                 <button
                   type="submit"
-                  disabled={creatingOrg}
+                  disabled={creatingOrg || !domainReady}
                   className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white"
                 >
                   {creatingOrg ? "Creating..." : "Create & Switch"}
@@ -1369,19 +1390,25 @@ export default function OrgManagementPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Verified Work Email Domain (e.g. usdaplus.com)
+                  Work email
                 </label>
                 <input
                   type="text"
                   value={editDomain}
                   onChange={(e) => setEditDomain(e.target.value)}
-                  placeholder="company.com"
+                  placeholder="you@company.com"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Confirm any mailbox on the company domain. Invite codes still
+                  let people join without it.
+                </p>
                 <div className="mt-2">
                   <DomainEmailProof
-                    domain={editDomain}
-                    currentDomain={bundle.organization.allowedDomain}
+                    value={editDomain}
+                    savedDomain={bundle.organization.allowedDomain}
+                    accountEmail={accountEmail}
+                    onReady={setEditDomainReady}
                   />
                 </div>
               </div>
@@ -1438,7 +1465,7 @@ export default function OrgManagementPage() {
               </div>
               <button
                 type="submit"
-                disabled={savingSettings}
+                disabled={savingSettings || !editDomainReady}
                 className="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-700"
               >
                 {savingSettings ? "Saving..." : "Save Settings"}

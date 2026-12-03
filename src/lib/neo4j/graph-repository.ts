@@ -61,11 +61,15 @@ import {
   DOMAIN_CODE_MAX_SENDS_PER_HOUR,
   DOMAIN_CODE_RESEND_COOLDOWN_MS,
   DOMAIN_CODE_TTL_MS,
+  companyMailError,
   domainCodesMatch,
+  domainProofRequiredMessage,
   emailDomain,
   hashDomainCode,
+  isPersonalEmailDomain,
   newDomainCode,
-  normalizeCompanyDomain,
+  parseCompanyMail,
+  proofDestination,
   provenWorkEmails,
   userHasProvenDomain,
 } from "@/lib/auth/domain-verification";
@@ -1659,30 +1663,9 @@ export function getUserByMcpToken(token: string): WorkUser | undefined {
 // Organizations, Custom Teams & Member Management
 // ============================================================================
 
-const PERSONAL_EMAIL_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "yahoo.com",
-  "yahoo.co.uk",
-  "hotmail.com",
-  "outlook.com",
-  "live.com",
-  "msn.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "aol.com",
-  "proton.me",
-  "protonmail.com",
-  "fastmail.com",
-  "users.noreply.github.com",
-]);
-
 export function extractWorkEmailDomain(email: string): string | null {
-  const parts = email.trim().toLowerCase().split("@");
-  if (parts.length !== 2 || !parts[1].includes(".")) return null;
-  const domain = parts[1];
-  if (PERSONAL_EMAIL_DOMAINS.has(domain)) return null;
+  const domain = emailDomain(email);
+  if (!domain || isPersonalEmailDomain(domain)) return null;
   return domain;
 }
 
@@ -1752,18 +1735,16 @@ export function listTeamsForOrganization(orgId: string): Team[] {
 }
 
 function assertOwnerCanClaimDomain(user: WorkUser, rawDomain: string): string {
-  const domain = normalizeCompanyDomain(rawDomain);
-  if (!domain) {
-    throw new Error(
-      "Enter a company domain like company.com. Personal inboxes such as gmail.com cannot be claimed.",
-    );
+  const parsed = parseCompanyMail(rawDomain);
+  if (!parsed.ok) {
+    throw new Error(companyMailError(parsed.reason));
   }
-  if (!userHasProvenDomain(user, domain)) {
-    throw new Error(
-      `Confirm the code emailed to an @${domain} address before this organisation can use that domain.`,
-    );
+  if (!userHasProvenDomain(user, parsed.domain)) {
+    const destination =
+      proofDestination(parsed, user.email) || `an address at @${parsed.domain}`;
+    throw new Error(domainProofRequiredMessage(destination, parsed.domain));
   }
-  return domain;
+  return parsed.domain;
 }
 
 function challengeIdFor(userId: string, email: string): string {
@@ -1782,16 +1763,34 @@ export async function sendWorkDomainCode(input: {
   email: string;
   domain: string;
 }): Promise<{ alreadyVerified: boolean; email: string; domain: string }> {
-  const domain = normalizeCompanyDomain(input.domain);
-  if (!domain) {
+  const parsedEmail = parseCompanyMail(input.email);
+  const parsedDomain = parseCompanyMail(input.domain);
+  const parsed = parsedEmail.ok
+    ? parsedEmail
+    : parsedDomain.ok
+      ? parsedDomain
+      : parsedEmail.reason !== "empty"
+        ? parsedEmail
+        : parsedDomain;
+  if (!parsed.ok) {
+    throw new Error(companyMailError(parsed.reason));
+  }
+  if (
+    parsedEmail.ok &&
+    parsedDomain.ok &&
+    parsedEmail.domain !== parsedDomain.domain
+  ) {
     throw new Error(
-      "Enter a company domain like company.com. Personal inboxes such as gmail.com cannot be claimed.",
+      `Use an address at @${parsedDomain.domain}. That is the domain you are adding.`,
     );
   }
-  const email = input.email.trim().toLowerCase();
-  if (emailDomain(email) !== domain) {
+  const domain = parsedDomain.ok ? parsedDomain.domain : parsed.domain;
+  const email =
+    (parsedEmail.ok ? parsedEmail.mailbox : null) ||
+    proofDestination(parsed, input.user.email);
+  if (!email || emailDomain(email) !== domain) {
     throw new Error(
-      `Use an address at @${domain}. That is the domain you are adding.`,
+      `Enter the @${domain} address the code should go to, such as you@${domain}.`,
     );
   }
   if (
@@ -1942,13 +1941,13 @@ export async function createOrganization(input: {
     joinedAt: now,
   };
 
-  const requestedDomain =
-    input.allowedDomain !== undefined
-      ? input.allowedDomain.trim().replace(/^@/, "").toLowerCase()
-      : extractVerifiedWorkDomainsForUser(input.owner)[0] || "";
-  const cleanDomain = requestedDomain
-    ? assertOwnerCanClaimDomain(input.owner, requestedDomain)
-    : undefined;
+  let cleanDomain: string | undefined;
+  if (input.allowedDomain !== undefined && input.allowedDomain.trim()) {
+    cleanDomain = assertOwnerCanClaimDomain(input.owner, input.allowedDomain);
+  } else if (input.allowedDomain === undefined) {
+    const proven = extractVerifiedWorkDomainsForUser(input.owner)[0];
+    cleanDomain = proven || undefined;
+  }
 
   const cleanGithubOrg = normalizeGithubOrgHandle(input.allowedGithubOrg);
 
@@ -2052,15 +2051,18 @@ export async function updateOrganization(input: {
     org.description = input.description.trim();
   }
   if (input.allowedDomain !== undefined) {
-    const nextDomain = input.allowedDomain
-      .trim()
-      .replace(/^@/, "")
-      .toLowerCase();
-    const currentDomain = org.allowedDomain?.trim().toLowerCase() || "";
-    if (!nextDomain) {
+    const rawDomain = input.allowedDomain.trim();
+    if (!rawDomain) {
       org.allowedDomain = undefined;
-    } else if (nextDomain !== currentDomain) {
-      org.allowedDomain = assertOwnerCanClaimDomain(input.actor, nextDomain);
+    } else {
+      const parsed = parseCompanyMail(rawDomain);
+      if (!parsed.ok) {
+        throw new Error(companyMailError(parsed.reason));
+      }
+      const currentDomain = org.allowedDomain?.trim().toLowerCase() || "";
+      if (parsed.domain !== currentDomain) {
+        org.allowedDomain = assertOwnerCanClaimDomain(input.actor, rawDomain);
+      }
     }
   }
   if (input.allowedGithubOrg !== undefined) {
@@ -2080,6 +2082,123 @@ export async function updateOrganization(input: {
   saveGraphState(state);
   await syncOrganizationToNeo4j(org);
   return org;
+}
+
+/**
+ * @notice Drops organisation domains that are personal, malformed, or have no member mailbox on them.
+ * A sign-in address already on that domain is recorded as proven so the existing org keeps working.
+ */
+export async function repairContradictoryOrgDomains(): Promise<{
+  cleared: string[];
+  normalized: string[];
+  recordedMailboxes: string[];
+  challengesRemoved: number;
+}> {
+  await ensureGraphHydrated(true);
+  const state = loadGraphState();
+  const cleared: string[] = [];
+  const normalized: string[] = [];
+  const recordedMailboxes: string[] = [];
+  const changedOrgIds = new Set<string>();
+  const changedUserIds = new Set<string>();
+
+  for (const org of state.organizations) {
+    const raw = org.allowedDomain?.trim() || "";
+    if (!raw) continue;
+    const parsed = parseCompanyMail(raw);
+    if (!parsed.ok) {
+      org.allowedDomain = undefined;
+      if (!org.allowedGithubOrg) org.domainJoinPolicy = "invite_only";
+      org.updatedAt = new Date().toISOString();
+      cleared.push(`${org.id} ${org.name}: removed ${raw}`);
+      changedOrgIds.add(org.id);
+      continue;
+    }
+
+    if (org.allowedDomain !== parsed.domain) {
+      normalized.push(`${org.id} ${org.name}: ${raw} -> ${parsed.domain}`);
+      org.allowedDomain = parsed.domain;
+      org.updatedAt = new Date().toISOString();
+      changedOrgIds.add(org.id);
+    }
+
+    const members = state.users.filter(
+      (user) =>
+        user.id === org.ownerId ||
+        org.members.some((member) => member.userId === user.id),
+    );
+    const accountMatch = members.some(
+      (user) =>
+        userHasProvenDomain(user, parsed.domain) ||
+        emailDomain(user.email) === parsed.domain,
+    );
+    if (!accountMatch) {
+      org.allowedDomain = undefined;
+      if (!org.allowedGithubOrg) org.domainJoinPolicy = "invite_only";
+      org.updatedAt = new Date().toISOString();
+      cleared.push(
+        `${org.id} ${org.name}: removed @${parsed.domain} because no sign-in address is on that domain`,
+      );
+      changedOrgIds.add(org.id);
+      continue;
+    }
+
+    for (const user of members) {
+      if (emailDomain(user.email) !== parsed.domain) continue;
+      const mailbox = user.email.trim().toLowerCase();
+      if ((user.inboxVerifiedEmails || []).includes(mailbox)) continue;
+      user.inboxVerifiedEmails = Array.from(
+        new Set([...(user.inboxVerifiedEmails || []), mailbox]),
+      );
+      user.verifiedEmails = Array.from(
+        new Set([...(user.verifiedEmails || []), mailbox]),
+      );
+      recordedMailboxes.push(`${user.id} ${mailbox}`);
+      changedUserIds.add(user.id);
+    }
+  }
+
+  const removedChallenges = state.emailChallenges.filter((challenge) => {
+    const mailbox = parseCompanyMail(challenge.email);
+    const domain = parseCompanyMail(challenge.domain);
+    return (
+      !mailbox.ok ||
+      !mailbox.mailbox ||
+      !domain.ok ||
+      mailbox.domain !== domain.domain ||
+      mailbox.domain !== challenge.domain
+    );
+  });
+  if (removedChallenges.length > 0) {
+    const removedIds = new Set(removedChallenges.map((item) => item.id));
+    state.emailChallenges = state.emailChallenges.filter(
+      (item) => !removedIds.has(item.id),
+    );
+  }
+
+  if (
+    changedOrgIds.size > 0 ||
+    changedUserIds.size > 0 ||
+    removedChallenges.length > 0
+  ) {
+    saveGraphState(state);
+  }
+  for (const org of state.organizations) {
+    if (changedOrgIds.has(org.id)) await syncOrganizationToNeo4j(org);
+  }
+  for (const user of state.users) {
+    if (changedUserIds.has(user.id)) await syncUserToNeo4j(user);
+  }
+  for (const challenge of removedChallenges) {
+    await deleteGraphRecordFromNeo4j("emailChallenges", challenge.id);
+  }
+
+  return {
+    cleared,
+    normalized,
+    recordedMailboxes,
+    challengesRemoved: removedChallenges.length,
+  };
 }
 
 /**

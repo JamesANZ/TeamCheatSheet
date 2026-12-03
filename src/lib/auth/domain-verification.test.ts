@@ -4,15 +4,42 @@ import {
   domainCodesMatch,
   hashDomainCode,
   normalizeCompanyDomain,
+  parseCompanyMail,
   provenWorkEmails,
+  proofDestination,
   userHasProvenDomain,
 } from "./domain-verification.ts";
 
 describe("company domain proof", () => {
-  it("rejects personal inboxes and keeps a company domain", () => {
+  it("takes the domain from any company email, because that is where the code is sent", () => {
     assert.equal(normalizeCompanyDomain(" @USDAPlus.com "), "usdaplus.com");
     assert.equal(normalizeCompanyDomain("gmail.com"), null);
     assert.equal(normalizeCompanyDomain("not a domain"), null);
+    assert.deepEqual(parseCompanyMail(" James@USDAPlus.com "), {
+      ok: true,
+      domain: "usdaplus.com",
+      mailbox: "james@usdaplus.com",
+    });
+    assert.deepEqual(parseCompanyMail("usdaplus.com"), {
+      ok: true,
+      domain: "usdaplus.com",
+      mailbox: null,
+    });
+    assert.equal(parseCompanyMail("james@gmail.com").ok, false);
+    assert.equal(
+      proofDestination(
+        { domain: "usdaplus.com", mailbox: null },
+        "James@USDAPlus.com",
+      ),
+      "james@usdaplus.com",
+    );
+    assert.equal(
+      proofDestination(
+        { domain: "usdaplus.com", mailbox: null },
+        "james@apritely.co",
+      ),
+      null,
+    );
   });
 
   it("trusts an OAuth sign-in address and a confirmed code, not a password signup address", () => {

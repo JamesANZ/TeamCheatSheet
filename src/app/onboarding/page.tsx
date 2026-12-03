@@ -159,6 +159,7 @@ function OnboardingContent() {
   const [newOrgGithubOrg, setNewOrgGithubOrg] = useState("");
   const [newOrgDomainPolicy, setNewOrgDomainPolicy] =
     useState<DomainJoinPolicy>("auto_join");
+  const [domainReady, setDomainReady] = useState(true);
   const [starterTeamNames, setStarterTeamNames] = useState<string[]>([]);
   const [customTeamInput, setCustomTeamInput] = useState("");
 
@@ -485,7 +486,7 @@ function OnboardingContent() {
         body: JSON.stringify({
           name: newOrgName.trim(),
           description: newOrgDescription.trim(),
-          allowedDomain: newOrgDomain.trim().replace(/^@/, "") || undefined,
+          allowedDomain: newOrgDomain.trim() || undefined,
           allowedGithubOrg:
             newOrgGithubOrg.trim().replace(/^@/, "") || undefined,
           domainJoinPolicy: hasAutoMatchTarget
@@ -1174,9 +1175,9 @@ function OnboardingContent() {
                     <div className="grid gap-4 sm:grid-cols-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Company Email Domain{" "}
+                          Work email{" "}
                           <span className="font-normal text-slate-400">
-                            (e.g. usdaplus.com)
+                            (you@company.com)
                           </span>
                         </label>
                         <input
@@ -1192,7 +1193,7 @@ function OnboardingContent() {
                               setNewOrgDomainPolicy("auto_join");
                             }
                           }}
-                          placeholder="company.com"
+                          placeholder="you@company.com"
                           className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                         />
                       </div>
@@ -1246,7 +1247,11 @@ function OnboardingContent() {
                       </div>
                     </div>
 
-                    <DomainEmailProof domain={newOrgDomain} />
+                    <DomainEmailProof
+                      value={newOrgDomain}
+                      accountEmail={userEmail}
+                      onReady={setDomainReady}
+                    />
 
                     {userGithubOrgs.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1342,7 +1347,7 @@ function OnboardingContent() {
                   <div className="flex justify-end border-t border-slate-100 pt-5">
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={saving || !domainReady}
                       onClick={handleCreateOrgAndContinue}
                       className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                     >

@@ -4,57 +4,24 @@
  */
 
 import crypto from "crypto";
+import { emailDomain, normalizeCompanyDomain } from "@/lib/auth/company-mail";
 import type { WorkUser } from "@/lib/types";
 
-const PERSONAL_EMAIL_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "yahoo.com",
-  "yahoo.co.uk",
-  "hotmail.com",
-  "outlook.com",
-  "live.com",
-  "msn.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "aol.com",
-  "proton.me",
-  "protonmail.com",
-  "fastmail.com",
-  "users.noreply.github.com",
-]);
+export {
+  companyMailError,
+  domainProofRequiredMessage,
+  emailDomain,
+  isPersonalEmailDomain,
+  normalizeCompanyDomain,
+  parseCompanyMail,
+  proofDestination,
+} from "@/lib/auth/company-mail";
+export type { ParsedCompanyMail } from "@/lib/auth/company-mail";
 
 export const DOMAIN_CODE_TTL_MS = 15 * 60 * 1000;
 export const DOMAIN_CODE_RESEND_COOLDOWN_MS = 60 * 1000;
 export const DOMAIN_CODE_MAX_SENDS_PER_HOUR = 5;
 export const DOMAIN_CODE_MAX_ATTEMPTS = 5;
-
-export function isPersonalEmailDomain(domain: string): boolean {
-  return PERSONAL_EMAIL_DOMAINS.has(domain.trim().toLowerCase());
-}
-
-/**
- * @notice Turns " @Company.com " into "company.com", or null when it is not a company domain.
- */
-export function normalizeCompanyDomain(raw: string): string | null {
-  const domain = raw.trim().toLowerCase().replace(/^@/, "");
-  if (
-    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
-      domain,
-    )
-  ) {
-    return null;
-  }
-  if (isPersonalEmailDomain(domain)) return null;
-  return domain;
-}
-
-export function emailDomain(email: string): string | null {
-  const parts = email.trim().toLowerCase().split("@");
-  if (parts.length !== 2 || !parts[0] || !parts[1]?.includes(".")) return null;
-  return parts[1];
-}
 
 /**
  * @notice Addresses that have already proven inbox access.
