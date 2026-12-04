@@ -6,6 +6,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   ArrowRight,
@@ -17,6 +18,20 @@ import {
   Ban,
   Share2,
   Sparkles,
+  Rocket,
+  AlertTriangle,
+  Scale,
+  UserPlus,
+  Target,
+  Landmark,
+  BadgeDollarSign,
+  Handshake,
+  Megaphone,
+  Receipt,
+  ScrollText,
+  Map,
+  LifeBuoy,
+  Shield,
 } from "lucide-react";
 import { BrandLogo } from "@/components/ui/brand-logo";
 
@@ -65,6 +80,169 @@ const TEAM_ROWS = [
     bookmarks: "Finance / Spend Policy",
     answers: "Spend approval limits, vendor intake, monthly close cutoffs",
   },
+  {
+    team: "People",
+    dot: "bg-violet-400",
+    connector: "Notion · Drive",
+    bookmarks: "Conduct Guide, New-hire Access",
+    answers: "Conduct escalations, week-one access, which handbook is current",
+  },
+  {
+    team: "Leadership",
+    dot: "bg-stone-400",
+    connector: "Notion · Drive",
+    bookmarks: "Q2 Initiative Tracker, Board / Sent",
+    answers: "Committed initiatives, owners, which board draft was sent",
+  },
+];
+
+const USE_GROUPS = [
+  "All",
+  "Engineering",
+  "People",
+  "Leadership",
+  "Go-to-market",
+  "Finance & Legal",
+  "Product",
+] as const;
+
+type UseGroup = (typeof USE_GROUPS)[number];
+
+const USE_CASES: Array<{
+  group: Exclude<UseGroup, "All">;
+  title: string;
+  icon: typeof Rocket;
+  dot: string;
+  gap: string;
+  knowhow: string;
+  ask: string;
+}> = [
+  {
+    group: "Engineering",
+    title: "Deployment instructions",
+    icon: Rocket,
+    dot: "bg-brand-500",
+    gap: "The production path is a GitHub workflow and a release channel. With GitHub unhooked, and no note about which workflow is current, the agent describes a generic pipeline or tells the person to ping the release engineer.",
+    knowhow: "The release engineer pins the live repo and production workflow, marks the old Jenkins doc as ignore, and writes the rule the README never states: production needs two code-owner approvals and a staged rollout.",
+    ask: "How do I deploy the billing service, and who has to approve it?",
+  },
+  {
+    group: "Engineering",
+    title: "Incident runbooks",
+    icon: AlertTriangle,
+    dot: "bg-brand-500",
+    gap: "The on-call doc, the status dashboard, and last quarter’s postmortems sit in different tools. Unhooked, the agent guesses severity and names the wrong person to page.",
+    knowhow: "The on-call lead bookmarks the current runbook, ignores the archived one, and writes the severity scale the team actually uses, including which alerts are noise.",
+    ask: "Checkout is erroring. What do I check first, and when do I page payments?",
+  },
+  {
+    group: "Engineering",
+    title: "Security review",
+    icon: Shield,
+    dot: "bg-brand-500",
+    gap: "The vendor questionnaire and the control list live in a private repo the agent cannot open. It either waves a tool through or invents controls the company does not run.",
+    knowhow: "Security names the review checklist and the evidence folder, and writes that a vendor touching production data does not go live until those controls are checked.",
+    ask: "Does this vendor meet our bar to touch customer data?",
+  },
+  {
+    group: "People",
+    title: "Employee conduct guides",
+    icon: Scale,
+    dot: "bg-violet-400",
+    gap: "The handbook PDF in Drive is a year old. Current norms live in a People page and in the People lead’s head. An unhooked agent quotes the stale PDF or gives generic HR advice.",
+    knowhow: "The People lead bookmarks the current conduct guide, ignores the archived handbook, and writes how this company handles a sharp Slack message: manager first, People when it repeats, and what never belongs in a public channel.",
+    ask: "A teammate posted something sharp in #general. What should I do?",
+  },
+  {
+    group: "People",
+    title: "New-hire access",
+    icon: UserPlus,
+    dot: "bg-violet-400",
+    gap: "Day-one access is a private checklist plus a set of tool admins. With those unhooked, the agent lists a generic laptop setup that does not match this company.",
+    knowhow: "Ops records which systems a new engineer gets in week one, who approves GitHub admin, and which welcome doc is already out of date.",
+    ask: "What access does a new backend engineer get, and who approves it?",
+  },
+  {
+    group: "Leadership",
+    title: "Business plan initiatives",
+    icon: Target,
+    dot: "bg-stone-400",
+    gap: "The annual plan is a deck in Drive and a tracker in Notion. Neither is hooked up, so the agent recites last year’s goals or invents this quarter’s priorities.",
+    knowhow: "The operator pins this quarter’s initiative tracker, ignores the brainstorm doc, and writes what committed means here: an owner, a metric, and a date leadership already agreed.",
+    ask: "Is partner expansion still committed this quarter, and who owns the number?",
+  },
+  {
+    group: "Leadership",
+    title: "Board and investor updates",
+    icon: Landmark,
+    dot: "bg-stone-400",
+    gap: "The board folder holds six drafts. Without a bookmark for the deck that was actually sent, the agent briefs from the wrong version.",
+    knowhow: "The chief of staff marks the sent deck and the metrics sheet, and writes that forward-looking numbers come from Finance, not the footnotes on an old slide.",
+    ask: "What did we tell the board about retention, and which sheet is the source?",
+  },
+  {
+    group: "Go-to-market",
+    title: "Pricing and deal guardrails",
+    icon: BadgeDollarSign,
+    dot: "bg-clay-500",
+    gap: "The discount matrix is a spreadsheet the agent cannot open. Reps ask a manager the same floor question every week.",
+    knowhow: "The sales lead connects the sheet, bookmarks the current matrix, and writes what a rep can offer, what needs a director, and what Legal never allows in an email.",
+    ask: "Can I offer 20% off a two-year enterprise deal, or does that need approval?",
+  },
+  {
+    group: "Go-to-market",
+    title: "Partner onboarding",
+    icon: Handshake,
+    dot: "bg-clay-500",
+    gap: "HubSpot stages, the onboarding page, and the security questionnaire are separate. Unhooked, the agent describes a partnership process it learned from the internet.",
+    knowhow: "BD names the live pipeline and the security packet, and writes the moment Legal has to see the agreement before anyone sends a countersign link.",
+    ask: "Where is the Acme partnership, and what is blocking go-live?",
+  },
+  {
+    group: "Go-to-market",
+    title: "Approved customer claims",
+    icon: Megaphone,
+    dot: "bg-rose-400",
+    gap: "The agent drafts from old blog posts because the claims doc and the legal review folder are not in its tools. A sentence killed last month comes back.",
+    knowhow: "Marketing bookmarks current positioning, ignores last year’s site copy, and lists the claims that are approved and the ones that are not.",
+    ask: "Can we say we cut onboarding time in half in this customer email?",
+  },
+  {
+    group: "Finance & Legal",
+    title: "Spend and vendor intake",
+    icon: Receipt,
+    dot: "bg-sky-400",
+    gap: "The spend policy is a PDF, and the intake form sits in a tool the agent was never given. Managers guess the approval limit.",
+    knowhow: "Finance pins the current policy, ignores the pre-merger version, and writes the limits, the close-week freeze, and which vendors are already approved.",
+    ask: "I need a $12k analytics tool. Who signs, and can I buy it this week?",
+  },
+  {
+    group: "Finance & Legal",
+    title: "Standard contracts",
+    icon: ScrollText,
+    dot: "bg-amber-400",
+    gap: "Ten MSA drafts sit in Drive. Unhooked, the agent redlines from a generic template and misses the clause this company always changes.",
+    knowhow: "Counsel bookmarks the standard templates, ignores legacy paper, and writes which clauses Sales may explain and which ones stop for Counsel.",
+    ask: "Can we accept the customer’s limitation of liability, or does that need Legal?",
+  },
+  {
+    group: "Product",
+    title: "Release scope",
+    icon: Map,
+    dot: "bg-emerald-400",
+    gap: "Linear and the spec are not connected, so the agent describes the roadmap from a quarter-old page.",
+    knowhow: "The PM pins the active spec and the current cycle, and writes what was cut, what is customer-facing, and what is still only a proposal.",
+    ask: "Is audit export in this release, or did we cut it?",
+  },
+  {
+    group: "Product",
+    title: "Known customer issues",
+    icon: LifeBuoy,
+    dot: "bg-emerald-400",
+    gap: "Macros, the status page, and engineering’s bug list live apart. The agent apologizes with a fix that already shipped, or one that does not exist.",
+    knowhow: "Support bookmarks the macro library and the known-issues board, and writes which symptoms are a known bug, what to tell the customer, and when to pull in Engineering.",
+    ask: "A customer can’t export CSV. Is this known, and what do we tell them?",
+  },
 ];
 
 const FLOAT_CARD =
@@ -73,6 +251,11 @@ const FLOAT_CARD =
 export default function DemoPage() {
   const { data: session } = useSession();
   const signedIn = Boolean(session?.user?.id && session?.user?.email);
+  const [useGroup, setUseGroup] = useState<UseGroup>("All");
+  const visibleUses =
+    useGroup === "All"
+      ? USE_CASES
+      : USE_CASES.filter((item) => item.group === useGroup);
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -127,9 +310,9 @@ export default function DemoPage() {
             className="demo-rise mx-auto mt-6 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg"
             style={{ animationDelay: "160ms" }}
           >
-            A Skill Card connects a coworker&apos;s AI to your team&apos;s tools
-            and shows it exactly where the answers live. They ask their AI, not
-            you.
+            A Skill Card captures how someone who knows the work would look
+            it up, then hooks a coworker&apos;s AI to those exact tools. They
+            ask their AI, not you.
           </p>
 
           <div
@@ -410,7 +593,124 @@ export default function DemoPage() {
         </div>
       </section>
 
-      {/* 4. Across teams */}
+      {/* 4. Use cases */}
+      <section id="uses" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="inline-flex items-center gap-2 text-xs font-medium tracking-wide text-ink-muted uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            What you can use it for
+          </div>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+            Human know-how, hooked up to the agent.
+          </h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
+            A deploy runbook, a conduct guide, and this quarter&apos;s business
+            plan all exist. They sit in GitHub, Notion, Drive, or in the person
+            who runs that work. When that place is not connected, the agent
+            answers from general training and the teammate goes back to Slack.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-3">
+          {[
+            {
+              title: "The source is unhooked",
+              body: "The agent cannot open the workflow, the handbook, or the initiative tracker, so it fills the gap with a generic answer.",
+            },
+            {
+              title: "Someone still has to point",
+              body: "With the tool turned on, a person still has to say which file they trust, which draft to skip, and which rule was never written down.",
+            },
+            {
+              title: "The card holds the experience",
+              body: "Someone who has done the job records where to look, what to ignore, and how they would decide. The next question goes to the agent.",
+            },
+          ].map((point) => (
+            <div key={point.title} className={`${FLOAT_CARD} p-5`}>
+              <h3 className="text-sm font-semibold text-ink">{point.title}</h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+                {point.body}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-10 flex flex-wrap justify-center gap-2">
+          {USE_GROUPS.map((group) => {
+            const count =
+              group === "All"
+                ? USE_CASES.length
+                : USE_CASES.filter((item) => item.group === group).length;
+            const active = useGroup === group;
+            return (
+              <button
+                key={group}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setUseGroup(group)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${
+                  active
+                    ? "bg-ink text-white"
+                    : "bg-surface text-ink-secondary ring-1 ring-black/[0.06] hover:text-ink"
+                }`}
+              >
+                {group}
+                <span
+                  className={`font-mono text-[11px] ${active ? "text-white/70" : "text-ink-muted"}`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {visibleUses.map((item) => (
+            <article
+              key={item.title}
+              className={`${FLOAT_CARD} flex flex-col p-5 sm:p-6`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
+                  <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} />
+                  {item.group}
+                </span>
+                <item.icon className="h-4 w-4 text-ink-muted" aria-hidden />
+              </div>
+              <h3 className="mt-3 text-lg font-semibold tracking-[-0.02em] text-ink">
+                {item.title}
+              </h3>
+              <div className="mt-4 space-y-3 text-[13px] leading-relaxed">
+                <p>
+                  <span className="font-medium text-ink">
+                    When it isn&apos;t hooked up.{" "}
+                  </span>
+                  <span className="text-ink-secondary">{item.gap}</span>
+                </p>
+                <p>
+                  <span className="font-medium text-ink">
+                    What the person captures.{" "}
+                  </span>
+                  <span className="text-ink-secondary">{item.knowhow}</span>
+                </p>
+              </div>
+              <p className="mt-auto pt-5">
+                <span className="block rounded-xl bg-brand-50/70 px-3.5 py-3 text-[13px] leading-relaxed ring-1 ring-brand-100/80">
+                <span className="font-medium text-brand-800">
+                  Their agent can answer
+                </span>
+                <span className="mt-1 block text-ink-secondary">
+                  &ldquo;{item.ask}&rdquo;
+                </span>
+                </span>
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. Across teams */}
       <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-2xl text-center">
           <div className="inline-flex items-center gap-2 text-xs font-medium tracking-wide text-ink-muted uppercase">
@@ -421,9 +721,10 @@ export default function DemoPage() {
             Built for every team.
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-            Marketing shares positioning from Notion. BD shares pipelines from
-            HubSpot. Legal and Finance share templates and spend rules. Same
-            card, same three fields.
+            Deployment steps, conduct guides, and quarterly initiatives use
+            the same three fields. Marketing shares positioning from Notion. BD
+            shares pipelines from HubSpot. People and Leadership share the
+            guide and the plan the agent was never pointed at.
           </p>
         </div>
 
@@ -493,7 +794,7 @@ export default function DemoPage() {
         </div>
       </section>
 
-      {/* 5. Footer CTA */}
+      {/* 6. Footer CTA */}
       <section className="relative overflow-hidden border-t border-black/[0.04]">
         <div
           aria-hidden
