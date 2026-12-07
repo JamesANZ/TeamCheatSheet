@@ -1,6 +1,6 @@
 /**
  * @title Post-Login Router
- * @notice Routes newly created OAuth accounts to `/onboarding` while sending returning users straight to their destination.
+ * @notice Routes new accounts through the guided intake, then on to their destination.
  */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -36,8 +36,13 @@ export async function GET(req: Request) {
   }
 
   if (!user.onboardingCompleted) {
-    const onboardingUrl = new URL("/onboarding", url.origin);
-    if (nextPath && nextPath !== "/" && nextPath !== "/onboarding") {
+    const onboardingUrl = new URL("/onboarding/guided", url.origin);
+    if (
+      nextPath &&
+      nextPath !== "/" &&
+      nextPath !== "/onboarding" &&
+      !nextPath.startsWith("/onboarding/guided")
+    ) {
       onboardingUrl.searchParams.set("next", nextPath);
     }
     return NextResponse.redirect(onboardingUrl);
