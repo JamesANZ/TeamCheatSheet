@@ -5,6 +5,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useReducer, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -800,6 +801,17 @@ function OnboardingContent() {
             <h1 className="mt-0.5 text-2xl font-extrabold text-slate-900">
               Set up your role, tools, and organisation
             </h1>
+            <p className="mt-1 text-xs text-slate-500">
+              The slower interview — department, voice or typed questions, and
+              a knowledge card — is the{" "}
+              <Link
+                href="/onboarding/guided"
+                className="font-semibold text-brand-700 hover:underline"
+              >
+                guided intake
+              </Link>
+              .
+            </p>
           </div>
           <span className="text-xs font-medium text-slate-500">
             Step {step} of 4

@@ -188,8 +188,8 @@ function SignUpContent() {
 
       dispatchSubmit({ type: "succeed" });
       const nextUrl = callbackUrl
-        ? `/onboarding?next=${encodeURIComponent(callbackUrl)}`
-        : "/onboarding";
+        ? `/onboarding/guided?next=${encodeURIComponent(callbackUrl)}`
+        : "/onboarding/guided";
       router.push(nextUrl);
     } catch {
       dispatchSubmit({

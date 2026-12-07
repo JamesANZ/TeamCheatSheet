@@ -145,16 +145,22 @@ export default function HomePage() {
               <Building2 className="h-3.5 w-3.5" />
             </span>
             <span>
-              {!data.activeOrg
-                ? "Connect or create your organisation to share cards with teammates."
-                : "Finish adding your role and tools."}
+              {!data.user.onboardingCompleted
+                ? "Finish the guided intake. It is slow on purpose, so the context stays if you leave."
+                : "Connect or create your organisation to share cards with teammates."}
             </span>
           </div>
           <Link
-            href="/onboarding"
+            href={
+              !data.user.onboardingCompleted
+                ? "/onboarding/guided"
+                : "/onboarding"
+            }
             className="font-medium text-brand-700 transition hover:text-brand-600"
           >
-            Complete setup →
+            {!data.user.onboardingCompleted
+              ? "Start the intake →"
+              : "Complete setup →"}
           </Link>
         </div>
       )}
