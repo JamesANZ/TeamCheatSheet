@@ -6,7 +6,19 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { UIMessage } from "ai";
-import { Mic, MicOff, Volume2, VolumeX, Send, Loader2 } from "lucide-react";
+import {
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Send,
+  Loader2,
+  Paperclip,
+} from "lucide-react";
+import {
+  DocumentAttachments,
+  type AttachedDocument,
+} from "@/components/connectors/document-attachments";
 import { FormattedText } from "@/components/ui/formatted-text";
 import { voiceCaptureReducer } from "@/lib/state/machines";
 
@@ -37,6 +49,8 @@ interface VoiceTextInterviewerProps {
   messages: UIMessage[];
   chatStatus: string;
   onSendMessage: (text: string) => void;
+  attachedDocs?: AttachedDocument[];
+  onAttachedDocsChange?: (docs: AttachedDocument[]) => void;
 }
 
 export function VoiceTextInterviewer({
@@ -44,8 +58,11 @@ export function VoiceTextInterviewer({
   messages,
   chatStatus,
   onSendMessage,
+  attachedDocs = [],
+  onAttachedDocsChange,
 }: VoiceTextInterviewerProps) {
   const [textInput, setTextInput] = useState("");
+  const [showAttach, setShowAttach] = useState(false);
   const [interimSpeech, setInterimSpeech] = useState("");
   const [capture, dispatchCapture] = useReducer(voiceCaptureReducer, {
     phase: "idle",
@@ -498,7 +515,39 @@ export function VoiceTextInterviewer({
           </div>
         )}
 
+        {onAttachedDocsChange && (showAttach || attachedDocs.length > 0) && (
+          <div className="mb-2">
+            <DocumentAttachments
+              docs={attachedDocs}
+              onChange={onAttachedDocsChange}
+              compact
+              heading="FAQ documents for this card"
+              hint="Attach the briefs journalists should be able to ask about. They save onto the Skill Card."
+            />
+          </div>
+        )}
+
         <div className="flex gap-2">
+          {onAttachedDocsChange && (
+            <button
+              type="button"
+              onClick={() => setShowAttach((value) => !value)}
+              className={`inline-flex items-center justify-center rounded-lg border px-2.5 ${
+                attachedDocs.length > 0 || showAttach
+                  ? "border-brand-300 bg-brand-50 text-brand-800"
+                  : "border-black/[0.12] text-ink-muted hover:text-ink"
+              }`}
+              title="Attach documents"
+              aria-label="Attach documents"
+            >
+              <Paperclip className="h-4 w-4" />
+              {attachedDocs.length > 0 && (
+                <span className="ml-1 text-[11px] font-semibold">
+                  {attachedDocs.length}
+                </span>
+              )}
+            </button>
+          )}
           <textarea
             rows={2}
             value={textInput}
@@ -524,7 +573,7 @@ export function VoiceTextInterviewer({
             placeholder={
               micActive
                 ? "Speak naturally while pasting repo names, links, or notes right here..."
-                : "Type or click 'Talk by Voice' (e.g. 'Connect GitHub in Claude; org/contracts is for smart contracts, org/api is for backend...')"
+                : "Type here, or attach FAQ docs with the paperclip..."
             }
             className="flex-1 resize-none rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
           />

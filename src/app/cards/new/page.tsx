@@ -1373,6 +1373,17 @@ function CreateCardStudioContent() {
                   messages={messages}
                   chatStatus={chatStatus}
                   onSendMessage={(text) => sendMessage({ text })}
+                  attachedDocs={docs.map((doc) => ({
+                    title: doc.title,
+                    content: doc.content,
+                    docType:
+                      doc.docType === "policy" ||
+                      doc.docType === "playbook" ||
+                      doc.docType === "faq"
+                        ? doc.docType
+                        : "notes",
+                  }))}
+                  onAttachedDocsChange={handleAttachedDocsChange}
                 />
               </div>
             </div>
