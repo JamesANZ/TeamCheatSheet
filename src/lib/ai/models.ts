@@ -15,16 +15,18 @@ export const EMBEDDING_DIMENSIONS = 1536;
  * @notice Returns the primary conversational model for interviews and grounded Q&A.
  * @return Configured Vercel AI SDK language model instance.
  */
+export function getPrimaryChatModelId(): string {
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) return "gemini-2.5-flash";
+  if (process.env.XAI_API_KEY) return "grok-3-mini";
+  if (process.env.OPENAI_API_KEY) return "gpt-5.4-mini";
+  return "claude-sonnet-5-5";
+}
+
 export function getPrimaryChatModel() {
-  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    return google("gemini-2.5-flash");
-  }
-  if (process.env.XAI_API_KEY) {
-    return xai("grok-3-mini");
-  }
-  if (process.env.OPENAI_API_KEY) {
-    return openai("gpt-5.4-mini");
-  }
+  const id = getPrimaryChatModelId();
+  if (id === "gemini-2.5-flash") return google(id);
+  if (id === "grok-3-mini") return xai(id);
+  if (id === "gpt-5.4-mini") return openai(id);
   return anthropic("claude-sonnet-5-5");
 }
 

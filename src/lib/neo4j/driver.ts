@@ -166,6 +166,9 @@ export async function ensureNeo4jSchema(
       "CREATE CONSTRAINT invite_id_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.id IS UNIQUE",
       "CREATE CONSTRAINT invite_token_unique IF NOT EXISTS FOR (i:Invitation) REQUIRE i.token IS UNIQUE",
       "CREATE CONSTRAINT graph_record_key_unique IF NOT EXISTS FOR (gr:GraphRecord) REQUIRE gr.recordKey IS UNIQUE",
+      "CREATE CONSTRAINT audit_event_id_unique IF NOT EXISTS FOR (e:AuditEvent) REQUIRE e.id IS UNIQUE",
+      "CREATE CONSTRAINT audit_citation_id_unique IF NOT EXISTS FOR (n:AuditCitation) REQUIRE n.id IS UNIQUE",
+      "CREATE INDEX audit_event_created IF NOT EXISTS FOR (e:AuditEvent) ON (e.createdAt)",
       `CREATE VECTOR INDEX concept_embeddings IF NOT EXISTS FOR (n:Concept) ON (n.embedding) OPTIONS {indexConfig: {\`vector.dimensions\`: ${EMBEDDING_DIMENSIONS}, \`vector.similarity_function\`: 'cosine'}}`,
     ];
 

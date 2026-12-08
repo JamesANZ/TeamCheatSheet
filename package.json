@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts tests/*.test.mjs",
+    "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts src/lib/audit/access.test.ts tests/*.test.mjs",
     "db:init": "node --env-file=.env scripts/init-neo4j.mjs"
   },
   "dependencies": {

@@ -499,6 +499,7 @@ export interface GraphContextPacket {
     cardId: string;
     cardTitle: string;
     department: Department;
+    conceptId?: string;
     name: string;
     summary: string;
     details: string;
@@ -563,4 +564,68 @@ export interface GraphContextPacket {
     ownerName: string;
     ownerEmail: string;
   }>;
+}
+
+export type AuditKind = "ask" | "public_ask" | "mcp";
+
+export type AuditAuthMode =
+  "session" | "oauth" | "personal_token" | "anonymous";
+
+export type AuditFinishReason = "complete" | "aborted" | "error" | "unknown";
+
+export type AuditCitationKind =
+  | "card"
+  | "concept"
+  | "rule"
+  | "doc"
+  | "skill"
+  | "prompt"
+  | "live_github"
+  | "live_connector"
+  | "attachment";
+
+/**
+ * @notice One source that was pulled into an answer or MCP call, with the retrieval reason.
+ */
+export interface AuditCitation {
+  id: string;
+  kind: AuditCitationKind;
+  label: string;
+  why: string;
+  cardId?: string;
+  conceptId?: string;
+  score?: number;
+  hop?: 0 | 1;
+  status?: string;
+  url?: string;
+  toolKey?: string;
+  summary?: string;
+}
+
+/**
+ * @notice A single MCP call or Ask answer, stored for the Activity page.
+ */
+export interface AuditEvent {
+  id: string;
+  kind: AuditKind;
+  createdAt: string;
+  actorUserId?: string;
+  actorEmail?: string;
+  actorName?: string;
+  orgIds: string[];
+  cardIds: string[];
+  cardOwnerIds: string[];
+  cardTitles: string[];
+  authMode: AuditAuthMode;
+  userAgent?: string;
+  method?: string;
+  toolName?: string;
+  question?: string;
+  answer?: string;
+  modelId?: string;
+  status: "ok" | "error";
+  finishReason?: AuditFinishReason;
+  durationMs?: number;
+  errorMessage?: string;
+  citations: AuditCitation[];
 }

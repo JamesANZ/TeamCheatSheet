@@ -10,7 +10,9 @@ import {
   toUIMessageStream,
   UIMessage,
 } from "ai";
-import { getPrimaryChatModel } from "@/lib/ai/models";
+import { getPrimaryChatModel, getPrimaryChatModelId } from "@/lib/ai/models";
+import type { AuditCitationDraft } from "@/lib/audit/citations";
+import { mapFinishReason, recordAuditEvent } from "@/lib/audit/record";
 import {
   ensureGraphHydrated,
   isPublishedPublicCard,
@@ -132,10 +134,84 @@ ${cardContext}
 === LATEST QUESTION ===
 ${latestQuestion || "(new conversation)"}`;
 
+  const auditStarted = Date.now();
+  const modelId = getPrimaryChatModelId();
+  let audited = false;
+  const writePublicAudit = async (input: {
+    answer?: string;
+    status: "ok" | "error";
+    finishReason?: string;
+    errorMessage?: string;
+  }) => {
+    if (audited) return;
+    audited = true;
+    await recordAuditEvent({
+      kind: "public_ask",
+      actor: null,
+      authMode: "anonymous",
+      userAgent: req.headers.get("user-agent"),
+      method: "POST",
+      toolName: "qa.public-chat",
+      question: latestQuestion,
+      answer: input.answer,
+      modelId,
+      status: input.status,
+      finishReason: mapFinishReason(input.finishReason),
+      durationMs: Date.now() - auditStarted,
+      errorMessage: input.errorMessage,
+      cards: [
+        {
+          id: card.id,
+          title: card.title,
+          orgId: card.orgId,
+          ownerId: card.ownerId,
+        },
+      ],
+      citations: [
+        {
+          kind: "card",
+          cardId: card.id,
+          label: card.title,
+          why: "Public question was answered from this published Skill Card only. Private connectors were not queried.",
+        },
+        ...(card.rules || []).map((rule): AuditCitationDraft => ({
+          kind: "rule",
+          cardId: card.id,
+          label: rule.title,
+          summary: rule.instruction,
+          why: rule.authoritySource
+            ? `Owner rule on this card. Authority: ${rule.authoritySource}.`
+            : "Owner rule on this card.",
+        })),
+        ...(card.referenceDocs || []).map((doc): AuditCitationDraft => ({
+          kind: "doc",
+          cardId: card.id,
+          label: doc.title,
+          summary: doc.content.slice(0, 2000),
+          why: "Reference note published on this Skill Card.",
+        })),
+      ],
+    });
+  };
+
   const result = streamText({
     model: getPrimaryChatModel(),
     instructions,
     messages: await convertToModelMessages(body.messages),
+    onError: async ({ error }) => {
+      await writePublicAudit({
+        status: "error",
+        finishReason: "error",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    },
+    onFinish: async ({ text, finishReason }) => {
+      await writePublicAudit({
+        answer: text,
+        status: "ok",
+        finishReason,
+      });
+    },
   });
 
   return createUIMessageStreamResponse({

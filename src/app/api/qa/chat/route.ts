@@ -12,7 +12,13 @@ import {
   UIMessage,
 } from "ai";
 import { z } from "zod";
-import { getFastStructuredModel, getPrimaryChatModel } from "@/lib/ai/models";
+import {
+  getFastStructuredModel,
+  getPrimaryChatModel,
+  getPrimaryChatModelId,
+} from "@/lib/ai/models";
+import { citationsFromContext } from "@/lib/audit/citations";
+import { mapFinishReason, recordAuditEvent } from "@/lib/audit/record";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import { runScopedCardConnectorsForQuestion } from "@/lib/connectors/card-live-runner";
 import {
@@ -333,11 +339,67 @@ ${liveFindingsBlock}
 === OTHER REQUESTABLE COMPANY CARDS (Titles Only) ===
 ${stubsBlock}`;
 
+  const auditStarted = Date.now();
+  const modelId = getPrimaryChatModelId();
+  let audited = false;
+  const writeAskAudit = async (input: {
+    answer?: string;
+    status: "ok" | "error";
+    finishReason?: string;
+    errorMessage?: string;
+  }) => {
+    if (audited) return;
+    audited = true;
+    await recordAuditEvent({
+      kind: "ask",
+      actor: user,
+      authMode: "session",
+      userAgent: req.headers.get("user-agent"),
+      method: "POST",
+      toolName: "qa.chat",
+      question: latestQuestion,
+      answer: input.answer,
+      modelId,
+      status: input.status,
+      finishReason: mapFinishReason(input.finishReason),
+      durationMs: Date.now() - auditStarted,
+      errorMessage: input.errorMessage,
+      cards: cardsToQueryLive.map((card) => ({
+        id: card.id,
+        title: card.title,
+        orgId: card.orgId,
+        ownerId: card.ownerId,
+      })),
+      citations: citationsFromContext({
+        packet: contextPacket,
+        cards: cardsToQueryLive.map((card) => ({
+          id: card.id,
+          title: card.title,
+          orgId: card.orgId,
+          ownerId: card.ownerId,
+        })),
+        attachmentTitles: guestAttachments.map((doc) => doc.title),
+      }),
+    });
+  };
+
   const result = streamText({
     model: getPrimaryChatModel(),
     instructions,
     messages: await convertToModelMessages(body.messages),
-    onFinish: async ({ text }) => {
+    onError: async ({ error }) => {
+      await writeAskAudit({
+        status: "error",
+        finishReason: "error",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    },
+    onFinish: async ({ text, finishReason }) => {
+      await writeAskAudit({
+        answer: text,
+        status: "ok",
+        finishReason,
+      });
       if (
         latestQuestion.length > 20 &&
         (cardsToQueryLive.length > 0 || contextPacket.cardsUsed.length > 0) &&

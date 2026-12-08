@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
-import { getPrimaryChatModel } from "@/lib/ai/models";
+import { getPrimaryChatModel, getPrimaryChatModelId } from "@/lib/ai/models";
 import {
   MCP_CORS_HEADERS,
   resolvePublicOrigin,
@@ -26,7 +26,17 @@ import {
   updateUserProfile,
 } from "@/lib/neo4j/graph-repository";
 import { TOOL_CONNECTOR_CATALOG } from "@/lib/catalog/templates-and-tools";
-import { AISourceTool, CapabilityCard, WorkUser } from "@/lib/types";
+import {
+  citationsFromCards,
+  citationsFromContext,
+} from "@/lib/audit/citations";
+import { recordAuditEvent } from "@/lib/audit/record";
+import type {
+  AISourceTool,
+  AuditAuthMode,
+  CapabilityCard,
+  WorkUser,
+} from "@/lib/types";
 
 function formatCardMarkdown(card: CapabilityCard): string {
   return [
@@ -118,6 +128,19 @@ async function resolveMcpUserFromRequest(
 
   // 2. Check personal MCP token (tcs_mcp_...)
   return getUserByMcpToken(rawToken) || null;
+}
+
+function detectMcpAuthMode(req: Request): AuditAuthMode {
+  const { searchParams } = new URL(req.url);
+  const queryToken = searchParams.get("token")?.trim() || "";
+  const authHeader = req.headers.get("authorization") || "";
+  const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const rawToken = bearerToken || queryToken;
+  if (!rawToken) return "session";
+  if (rawToken.startsWith("tcs_at.")) return "oauth";
+  return "personal_token";
 }
 
 function buildUnauthorizedMcpResponse(origin: string) {
@@ -249,11 +272,47 @@ ${cards.map((card) => formatCardMarkdown(card)).join("\n\n---\n\n")}
 export async function POST(req: Request) {
   await ensureGraphHydrated();
   const origin = resolvePublicOrigin(req);
+  const startedAt = Date.now();
+  const authMode = detectMcpAuthMode(req);
+  const userAgent = req.headers.get("user-agent");
   const mcpUser =
     (await resolveMcpUserFromRequest(req)) || (await getCurrentWorkUser());
   if (!mcpUser) {
     return buildUnauthorizedMcpResponse(origin);
   }
+
+  const logMcp = (input: {
+    method: string;
+    toolName?: string;
+    question?: string;
+    answer?: string;
+    modelId?: string;
+    status: "ok" | "error";
+    errorMessage?: string;
+    cards?: CapabilityCard[];
+    citations?: ReturnType<typeof citationsFromCards>;
+  }) =>
+    recordAuditEvent({
+      kind: "mcp",
+      actor: mcpUser,
+      authMode,
+      userAgent,
+      durationMs: Date.now() - startedAt,
+      method: input.method,
+      toolName: input.toolName,
+      question: input.question,
+      answer: input.answer,
+      modelId: input.modelId,
+      status: input.status,
+      errorMessage: input.errorMessage,
+      cards: (input.cards || []).map((card) => ({
+        id: card.id,
+        title: card.title,
+        orgId: card.orgId,
+        ownerId: card.ownerId,
+      })),
+      citations: input.citations,
+    });
 
   const rpc = (await req.json()) as {
     jsonrpc?: string;
@@ -289,6 +348,12 @@ export async function POST(req: Request) {
       : "No Skill Cards created or accepted yet";
 
   if (rpc.method === "initialize") {
+    await logMcp({
+      method: "initialize",
+      toolName: "initialize",
+      status: "ok",
+      answer: `Connected. ${activeCards.length} Skill Card${activeCards.length === 1 ? "" : "s"} available.`,
+    });
     return NextResponse.json(
       {
         jsonrpc: "2.0",
@@ -334,6 +399,13 @@ export async function POST(req: Request) {
     const cardId = uri.replace(/^teamcheatsheet:\/\/cards\//, "").trim();
     const card = activeCards.find((c) => c.id === cardId || c.slug === cardId);
     if (!card) {
+      await logMcp({
+        method: "resources/read",
+        toolName: "resources/read",
+        status: "error",
+        question: uri,
+        errorMessage: `Skill Card not found for ${uri}`,
+      });
       return NextResponse.json(
         {
           jsonrpc: "2.0",
@@ -344,6 +416,22 @@ export async function POST(req: Request) {
       );
     }
 
+    await logMcp({
+      method: "resources/read",
+      toolName: "resources/read",
+      status: "ok",
+      question: uri,
+      cards: [card],
+      citations: citationsFromCards([
+        {
+          id: card.id,
+          title: card.title,
+          orgId: card.orgId,
+          ownerId: card.ownerId,
+          why: "MCP client read this Skill Card.",
+        },
+      ]),
+    });
     return NextResponse.json(
       {
         jsonrpc: "2.0",
@@ -383,6 +471,25 @@ export async function POST(req: Request) {
     const card =
       activeCards.find((c) => `skill-card-${c.slug || c.id}` === promptName) ||
       activeCards[0];
+    await logMcp({
+      method: "prompts/get",
+      toolName: "prompts/get",
+      status: card ? "ok" : "error",
+      question: promptName,
+      cards: card ? [card] : [],
+      citations: card
+        ? citationsFromCards([
+            {
+              id: card.id,
+              title: card.title,
+              orgId: card.orgId,
+              ownerId: card.ownerId,
+              why: "MCP client loaded this Skill Card as a prompt.",
+            },
+          ])
+        : [],
+      errorMessage: card ? undefined : "No active Skill Cards.",
+    });
     return NextResponse.json(
       {
         jsonrpc: "2.0",
@@ -561,6 +668,24 @@ export async function POST(req: Request) {
         return { card: c, hits };
       });
       scored.sort((a, b) => b.hits - a.hits);
+      const matched = scored.filter((item) => item.hits > 0);
+
+      await logMcp({
+        method: "tools/call",
+        toolName: "search",
+        status: "ok",
+        question: String(args.query || ""),
+        cards: matched.map((item) => item.card),
+        citations: citationsFromCards(
+          matched.map((item) => ({
+            id: item.card.id,
+            title: item.card.title,
+            orgId: item.card.orgId,
+            ownerId: item.card.ownerId,
+            why: `Card text matched ${item.hits} search word${item.hits === 1 ? "" : "s"}.`,
+          })),
+        ),
+      });
 
       return NextResponse.json(
         {
@@ -592,6 +717,13 @@ export async function POST(req: Request) {
         activeCards.find((c) => c.id === targetId || c.slug === targetId) ||
         activeCards[0];
       if (!card) {
+        await logMcp({
+          method: "tools/call",
+          toolName: "fetch",
+          status: "error",
+          question: targetId,
+          errorMessage: "Skill Card not found.",
+        });
         return NextResponse.json(
           {
             jsonrpc: "2.0",
@@ -601,6 +733,23 @@ export async function POST(req: Request) {
           { headers: MCP_CORS_HEADERS },
         );
       }
+
+      await logMcp({
+        method: "tools/call",
+        toolName: "fetch",
+        status: "ok",
+        question: targetId,
+        cards: [card],
+        citations: citationsFromCards([
+          {
+            id: card.id,
+            title: card.title,
+            orgId: card.orgId,
+            ownerId: card.ownerId,
+            why: "Fetched by card id from MCP.",
+          },
+        ]),
+      });
 
       return NextResponse.json(
         {
@@ -629,6 +778,21 @@ export async function POST(req: Request) {
     }
 
     if (toolName === "list_active_capability_cards") {
+      await logMcp({
+        method: "tools/call",
+        toolName: "list_active_capability_cards",
+        status: "ok",
+        cards: activeCards,
+        citations: citationsFromCards(
+          activeCards.map((card) => ({
+            id: card.id,
+            title: card.title,
+            orgId: card.orgId,
+            ownerId: card.ownerId,
+            why: "Returned because this user is allowed to use the card.",
+          })),
+        ),
+      });
       return NextResponse.json(
         {
           jsonrpc: "2.0",
@@ -672,6 +836,23 @@ export async function POST(req: Request) {
         (c) => !targetCardId || c.id === targetCardId,
       );
 
+      await logMcp({
+        method: "tools/call",
+        toolName: "get_card_skills_and_prompts",
+        status: "ok",
+        question: targetCardId,
+        cards,
+        citations: citationsFromCards(
+          cards.map((card) => ({
+            id: card.id,
+            title: card.title,
+            orgId: card.orgId,
+            ownerId: card.ownerId,
+            why: "Skills and system prompts were read from this card.",
+          })),
+        ),
+      });
+
       return NextResponse.json(
         {
           jsonrpc: "2.0",
@@ -713,6 +894,7 @@ export async function POST(req: Request) {
         question,
       });
 
+      const modelId = getPrimaryChatModelId();
       const { text } = await generateText({
         model: getPrimaryChatModel(),
         prompt: `Answer "${question}" concisely in plain English for ${mcpUser.name} using these Skill Cards, creator Skills/System Prompts, and live creator-connected lookups. Do not use em-dashes.
@@ -723,6 +905,28 @@ Matched Concepts: ${JSON.stringify(packet.matchedConcepts)}
 Bookmarks & Docs: ${JSON.stringify(packet.matchedDocs)}
 Owner Notes & Rules: ${JSON.stringify(packet.matchedRules)}
 Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
+      });
+
+      const packetWithLive = {
+        ...packet,
+        liveGitHubFindings: live.liveGitHubFindings,
+        liveConnectorFindings: live.liveConnectorFindings,
+      };
+      const usedCards = activeCards.filter((card) =>
+        packet.cardsUsed.some((used) => used.id === card.id),
+      );
+      await logMcp({
+        method: "tools/call",
+        toolName: "investigate_with_capability_cards",
+        status: "ok",
+        question,
+        answer: text,
+        modelId,
+        cards: usedCards,
+        citations: citationsFromContext({
+          packet: packetWithLive,
+          cards: usedCards,
+        }),
       });
 
       return NextResponse.json(
@@ -754,6 +958,12 @@ Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
           : "claude";
 
       if (!nameOrTitle || !content) {
+        await logMcp({
+          method: "tools/call",
+          toolName: "save_skill_or_prompt_to_card",
+          status: "error",
+          errorMessage: "Both nameOrTitle and content are required.",
+        });
         return NextResponse.json(
           {
             jsonrpc: "2.0",
@@ -820,6 +1030,24 @@ Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
           });
         }
 
+        const savedText = `Saved ${itemType === "skill" ? "Skill" : "System Prompt"} "${nameOrTitle}" to Skill Card "${targetCard.title}". All card recipients now have immediate access.`;
+        await logMcp({
+          method: "tools/call",
+          toolName: "save_skill_or_prompt_to_card",
+          status: "ok",
+          question: nameOrTitle,
+          answer: savedText,
+          cards: [currentCard],
+          citations: citationsFromCards([
+            {
+              id: currentCard.id,
+              title: currentCard.title,
+              orgId: currentCard.orgId,
+              ownerId: currentCard.ownerId,
+              why: "Updated from an MCP client.",
+            },
+          ]),
+        });
         return NextResponse.json(
           {
             jsonrpc: "2.0",
@@ -828,7 +1056,7 @@ Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
               content: [
                 {
                   type: "text",
-                  text: `Saved ${itemType === "skill" ? "Skill" : "System Prompt"} "${nameOrTitle}" to Skill Card "${targetCard.title}". All card recipients now have immediate access.`,
+                  text: savedText,
                 },
               ],
             },
@@ -869,6 +1097,14 @@ Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
         });
       }
 
+      const profileText = `Saved "${nameOrTitle}" to your TeamCheatSheet profile. It will automatically be included when you publish a Skill Card.`;
+      await logMcp({
+        method: "tools/call",
+        toolName: "save_skill_or_prompt_to_card",
+        status: "ok",
+        question: nameOrTitle,
+        answer: profileText,
+      });
       return NextResponse.json(
         {
           jsonrpc: "2.0",
@@ -877,7 +1113,7 @@ Live Scoped Connector Lookups: ${JSON.stringify(live.liveConnectorFindings)}`,
             content: [
               {
                 type: "text",
-                text: `Saved "${nameOrTitle}" to your TeamCheatSheet profile. It will automatically be included when you publish a Skill Card.`,
+                text: profileText,
               },
             ],
           },
