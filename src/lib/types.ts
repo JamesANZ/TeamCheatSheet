@@ -20,12 +20,20 @@ export type PresetRoleCategory =
 export type Department = PresetRoleCategory | (string & {});
 
 export type WorkAIPlatform =
-  "claude_enterprise" | "chatgpt" | "copilot" | "builtin";
+  | "claude_enterprise"
+  | "chatgpt"
+  | "copilot"
+  | "builtin";
 
 export type AISourceTool = "claude" | "chatgpt" | "cursor" | "custom";
 
 export type ConnectionProviderKey =
-  "github" | "google_drive" | "slack" | "notion" | "claude" | "chatgpt";
+  | "github"
+  | "google_drive"
+  | "slack"
+  | "notion"
+  | "claude"
+  | "chatgpt";
 
 export interface CardSkill {
   id: string;
@@ -429,6 +437,33 @@ export interface AccessRequestItem {
 }
 
 /**
+ * @notice Restorable card state stored on a version.
+ * @dev Newer snapshots include attachments and the fields a person can edit.
+ *      Older snapshots omit those keys. A missing key means it was not stored,
+ *      not that the list was empty.
+ */
+export interface CardVersionSnapshot {
+  title: string;
+  summary: string;
+  conceptsCount: number;
+  rulesCount: number;
+  connectorsCount: number;
+  concepts: CardConcept[];
+  rules: CardRule[];
+  exampleQuestions: ExampleQuestion[];
+  toolConnectors: CardToolConnector[];
+  department?: Department;
+  tagline?: string;
+  outOfScope?: string;
+  visibility?: CardVisibility;
+  bookmarks?: CardBookmark[];
+  skills?: CardSkill[];
+  systemPrompts?: CardSystemPrompt[];
+  referenceDocs?: ReferenceDoc[];
+  attachmentsCount?: number;
+}
+
+/**
  * @notice Immutable version snapshot recorded when a card is created or updated.
  */
 export interface CardVersion {
@@ -437,17 +472,7 @@ export interface CardVersion {
   version: number;
   changeSummary: string;
   authorName: string;
-  snapshot: {
-    title: string;
-    summary: string;
-    conceptsCount: number;
-    rulesCount: number;
-    connectorsCount: number;
-    concepts: CardConcept[];
-    rules: CardRule[];
-    exampleQuestions: ExampleQuestion[];
-    toolConnectors: CardToolConnector[];
-  };
+  snapshot: CardVersionSnapshot;
   createdAt: string;
 }
 
@@ -569,7 +594,10 @@ export interface GraphContextPacket {
 export type AuditKind = "ask" | "public_ask" | "mcp";
 
 export type AuditAuthMode =
-  "session" | "oauth" | "personal_token" | "anonymous";
+  | "session"
+  | "oauth"
+  | "personal_token"
+  | "anonymous";
 
 export type AuditFinishReason = "complete" | "aborted" | "error" | "unknown";
 

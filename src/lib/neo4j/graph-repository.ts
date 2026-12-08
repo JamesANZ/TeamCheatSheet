@@ -74,6 +74,7 @@ import {
   userHasProvenDomain,
 } from "@/lib/auth/domain-verification";
 import { sendDomainVerificationEmail } from "@/lib/email/resend";
+import { snapshotFromCard, snapshotsEqual } from "@/lib/cards/version-snapshot";
 
 interface PersistedGraphState {
   users: WorkUser[];
@@ -3247,33 +3248,34 @@ export function getCardAccessForUser(
     state.users.find((u) => u.email.toLowerCase() === normEmail);
   const sharesOrg = Boolean(
     user &&
-    card.orgId &&
-    (user.activeOrgId === card.orgId ||
-      state.organizations.some(
-        (org) =>
-          org.id === card.orgId &&
-          org.members.some(
-            (m) =>
-              m.userId === user.id ||
-              m.email.toLowerCase() === user.email.toLowerCase(),
-          ),
-      )),
+      card.orgId &&
+      (user.activeOrgId === card.orgId ||
+        state.organizations.some(
+          (org) =>
+            org.id === card.orgId &&
+            org.members.some(
+              (m) =>
+                m.userId === user.id ||
+                m.email.toLowerCase() === user.email.toLowerCase(),
+            ),
+        )),
   );
   const onCardTeam = Boolean(
     user &&
-    card.teamId &&
-    state.teams.some(
-      (team) => team.id === card.teamId && team.memberUserIds.includes(user.id),
-    ),
+      card.teamId &&
+      state.teams.some(
+        (team) =>
+          team.id === card.teamId && team.memberUserIds.includes(user.id),
+      ),
   );
   const peer = Boolean(
     user &&
-    peerMayUseCard({
-      sharesOrg,
-      onCardTeam,
-      userDepartment: user.department,
-      cardDepartment: card.department,
-    }),
+      peerMayUseCard({
+        sharesOrg,
+        onCardTeam,
+        userDepartment: user.department,
+        cardDepartment: card.department,
+      }),
   );
 
   const allowed =
@@ -3440,6 +3442,88 @@ export function getAuthorizedCardsForUser(
   return [...overview.ownedCards, ...overview.sharedCards.map((s) => s.card)];
 }
 
+function sameCardOwner(card: CapabilityCard, user: WorkUser): boolean {
+  return (
+    card.ownerId === user.id ||
+    card.ownerEmail.toLowerCase() === user.email.toLowerCase()
+  );
+}
+
+/**
+ * @notice Stores one version in memory and writes the GraphRecord after the local save.
+ */
+async function recordCardVersion(
+  state: PersistedGraphState,
+  card: CapabilityCard,
+  meta: {
+    version: number;
+    changeSummary: string;
+    authorName: string;
+    createdAt: string;
+  },
+): Promise<CardVersion> {
+  const version: CardVersion = {
+    id: `ver-${crypto.randomUUID().slice(0, 8)}`,
+    cardId: card.id,
+    version: meta.version,
+    changeSummary: meta.changeSummary,
+    authorName: meta.authorName,
+    snapshot: snapshotFromCard(card),
+    createdAt: meta.createdAt,
+  };
+  state.versions.unshift(version);
+  saveGraphState(state);
+  const saved = await syncGraphRecordToNeo4j("versions", version);
+  if (!saved) {
+    console.error(
+      "[recordCardVersion] Durable version write failed:",
+      version.id,
+      "card",
+      version.cardId,
+      `v${version.version}`,
+    );
+  }
+  return version;
+}
+
+const versionBackfillInflight = new Map<string, Promise<void>>();
+
+/**
+ * @notice Writes version 1 from the live card when history was never stored.
+ *         Does nothing if any version already exists. Does not invent earlier snapshots.
+ */
+export async function ensureCardVersionHistory(cardId: string): Promise<void> {
+  const pending = versionBackfillInflight.get(cardId);
+  if (pending) return pending;
+  const run = backfillCardVersionHistory(cardId).finally(() => {
+    versionBackfillInflight.delete(cardId);
+  });
+  versionBackfillInflight.set(cardId, run);
+  return run;
+}
+
+async function backfillCardVersionHistory(cardId: string): Promise<void> {
+  const state = loadGraphState();
+  const card = state.cards.find((item) => item.id === cardId);
+  if (!card) return;
+  if (state.versions.some((version) => version.cardId === card.id)) return;
+
+  card.version = 1;
+  await recordCardVersion(state, card, {
+    version: 1,
+    changeSummary: "Initial published Skill Card.",
+    authorName: card.ownerName || "Owner",
+    createdAt: card.createdAt || new Date().toISOString(),
+  });
+  const synced = await syncCardToNeo4j(card);
+  if (!synced) {
+    console.error(
+      "[ensureCardVersionHistory] Durable card sync failed after backfilling version 1:",
+      card.id,
+    );
+  }
+}
+
 export async function createCapabilityCard(input: {
   owner: WorkUser;
   /** When true, the card stays on the owner and is not filed under an organisation. */
@@ -3594,27 +3678,12 @@ export async function createCapabilityCard(input: {
   };
 
   state.cards.unshift(card);
-  state.versions.unshift({
-    id: `ver-${crypto.randomUUID().slice(0, 8)}`,
-    cardId: card.id,
+  await recordCardVersion(state, card, {
     version: 1,
     changeSummary: "Initial published Capability Card.",
     authorName: input.owner.name,
-    snapshot: {
-      title: card.title,
-      summary: card.summary,
-      conceptsCount: card.concepts.length,
-      rulesCount: card.rules.length,
-      connectorsCount: card.toolConnectors.length,
-      concepts: structuredClone(card.concepts),
-      rules: structuredClone(card.rules),
-      exampleQuestions: structuredClone(card.exampleQuestions),
-      toolConnectors: structuredClone(card.toolConnectors),
-    },
     createdAt: now,
   });
-
-  saveGraphState(state);
   // Durable write must land in Neo4j GraphRecord; otherwise another serverless
   // instance 404s the card right after redirect. Retry once on soft failure.
   let synced = await syncCardToNeo4j(card);
@@ -3657,16 +3726,16 @@ export async function updateCapabilityCard(input: {
     >
   >;
 }): Promise<CapabilityCard | null> {
+  await ensureCardVersionHistory(input.cardId);
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === input.cardId);
   if (!card) return null;
 
-  if (
-    card.ownerId !== input.editor.id &&
-    card.ownerEmail.toLowerCase() !== input.editor.email.toLowerCase()
-  ) {
+  if (!sameCardOwner(card, input.editor)) {
     throw new Error("Only the card owner can edit this Capability Card.");
   }
+
+  const before = snapshotFromCard(card);
 
   if (input.patch.title !== undefined) card.title = input.patch.title;
   if (input.patch.teamId !== undefined) {
@@ -3750,30 +3819,18 @@ export async function updateCapabilityCard(input: {
     }));
   }
 
+  if (snapshotsEqual(before, snapshotFromCard(card))) {
+    return card;
+  }
+
   card.version += 1;
   card.updatedAt = new Date().toISOString();
-
-  state.versions.unshift({
-    id: `ver-${crypto.randomUUID().slice(0, 8)}`,
-    cardId: card.id,
+  await recordCardVersion(state, card, {
     version: card.version,
     changeSummary: input.changeSummary || `Updated card to v${card.version}`,
     authorName: input.editor.name,
-    snapshot: {
-      title: card.title,
-      summary: card.summary,
-      conceptsCount: card.concepts.length,
-      rulesCount: card.rules.length,
-      connectorsCount: card.toolConnectors.length,
-      concepts: structuredClone(card.concepts),
-      rules: structuredClone(card.rules),
-      exampleQuestions: structuredClone(card.exampleQuestions),
-      toolConnectors: structuredClone(card.toolConnectors),
-    },
     createdAt: card.updatedAt,
   });
-
-  saveGraphState(state);
   await syncCardToNeo4j(card);
   return card;
 }
@@ -3805,6 +3862,7 @@ export async function appendContributorContext(input: {
     throw new Error("Add a title and the context you want teammates to keep.");
   }
 
+  await ensureCardVersionHistory(access.card.id);
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === access.card!.id);
   if (!card) throw new Error("Card not found");
@@ -3834,29 +3892,99 @@ export async function appendContributorContext(input: {
   card.version += 1;
   card.updatedAt = now;
 
-  state.versions.unshift({
-    id: `ver-${crypto.randomUUID().slice(0, 8)}`,
-    cardId: card.id,
+  await recordCardVersion(state, card, {
     version: card.version,
     changeSummary: `${input.contributor.name} added context`,
     authorName: input.contributor.name,
-    snapshot: {
-      title: card.title,
-      summary: card.summary,
-      conceptsCount: card.concepts.length,
-      rulesCount: card.rules.length,
-      connectorsCount: card.toolConnectors.length,
-      concepts: structuredClone(card.concepts),
-      rules: structuredClone(card.rules),
-      exampleQuestions: structuredClone(card.exampleQuestions),
-      toolConnectors: structuredClone(card.toolConnectors),
-    },
     createdAt: now,
   });
-
-  saveGraphState(state);
   await syncCardToNeo4j(card);
   return card;
+}
+
+/**
+ * @notice Restores a saved snapshot as the live card and records that restore as a new version.
+ */
+export async function rollbackCapabilityCard(input: {
+  cardId: string;
+  editor: WorkUser;
+  version: number;
+}): Promise<CapabilityCard> {
+  const state = loadGraphState();
+  const card = state.cards.find((item) => item.id === input.cardId);
+  if (!card) throw new Error("Card not found");
+  if (!sameCardOwner(card, input.editor)) {
+    throw new Error("Only the card owner can edit this Capability Card.");
+  }
+
+  const target = state.versions.find(
+    (item) => item.cardId === card.id && item.version === input.version,
+  );
+  if (!target) throw new Error("Version not found.");
+  if (snapshotsEqual(target.snapshot, snapshotFromCard(card))) {
+    throw new Error("This version is already what the card uses.");
+  }
+
+  const snap = target.snapshot;
+  const patch: Parameters<typeof updateCapabilityCard>[0]["patch"] = {
+    title: snap.title,
+    summary: snap.summary,
+    concepts: (snap.concepts || []).map(conceptWithoutEmbedding),
+    rules: snap.rules || [],
+    exampleQuestions: snap.exampleQuestions || [],
+    toolConnectors: snap.toolConnectors || [],
+  };
+  if (hasSnapshotKey(snap, "department") && snap.department !== undefined) {
+    patch.department = snap.department;
+  }
+  if (hasSnapshotKey(snap, "tagline") && snap.tagline !== undefined) {
+    patch.tagline = snap.tagline;
+  }
+  if (hasSnapshotKey(snap, "outOfScope") && snap.outOfScope !== undefined) {
+    patch.outOfScope = snap.outOfScope;
+  }
+  if (hasSnapshotKey(snap, "visibility") && snap.visibility !== undefined) {
+    patch.visibility = snap.visibility;
+  }
+  if (
+    hasSnapshotKey(snap, "referenceDocs") &&
+    Array.isArray(snap.referenceDocs)
+  ) {
+    patch.referenceDocs = snap.referenceDocs;
+  }
+  if (hasSnapshotKey(snap, "bookmarks") && Array.isArray(snap.bookmarks)) {
+    patch.bookmarks = snap.bookmarks;
+  }
+  if (hasSnapshotKey(snap, "skills") && Array.isArray(snap.skills)) {
+    patch.skills = snap.skills;
+  }
+  if (
+    hasSnapshotKey(snap, "systemPrompts") &&
+    Array.isArray(snap.systemPrompts)
+  ) {
+    patch.systemPrompts = snap.systemPrompts;
+  }
+
+  const updated = await updateCapabilityCard({
+    cardId: card.id,
+    editor: input.editor,
+    changeSummary: `Restored version ${input.version}. Asking this card uses that saved state.`,
+    patch,
+  });
+  if (!updated) throw new Error("Card not found");
+  return updated;
+}
+
+function hasSnapshotKey(
+  snapshot: CardVersion["snapshot"],
+  key: string,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(snapshot, key);
+}
+
+function conceptWithoutEmbedding(concept: CardConcept): CardConcept {
+  const { embedding: _embedding, ...rest } = concept;
+  return rest;
 }
 
 export function getCardDetailsBundle(cardId: string) {

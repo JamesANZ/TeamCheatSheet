@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
+  ensureCardVersionHistory,
   ensureGraphHydrated,
   getCardCreatorConnectionsSummary,
   getCardDetailsBundle,
@@ -89,6 +90,12 @@ export async function GET(
   }
   if (!bundle) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
+  }
+
+  if (access.isOwner || access.canContribute) {
+    await ensureCardVersionHistory(access.card.id);
+    const refreshed = getCardDetailsBundle(access.card.id);
+    if (refreshed) bundle = refreshed;
   }
 
   const isPublicOnlyViewer =

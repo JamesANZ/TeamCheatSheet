@@ -28,12 +28,15 @@ import {
   Globe,
   Lock as LockIcon,
   Link2,
+  Pencil,
 } from "lucide-react";
 import {
   ConnectionDrawer,
   googleDriveOAuthReturnPending,
 } from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
+import { CardEditor } from "@/components/cards/card-editor";
+import { CardVersionHistory } from "@/components/cards/card-history";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
   TOOL_CONNECTOR_CATALOG,
@@ -113,6 +116,7 @@ function CardDetailContent({ id }: { id: string }) {
   const [inviteName, setInviteName] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
 
@@ -406,7 +410,23 @@ function CardDetailContent({ id }: { id: string }) {
               {isOwner && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab("sharing")}
+                  onClick={() => {
+                    setEditing(true);
+                    setActiveTab("card");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit card
+                </button>
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setActiveTab("sharing");
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.12] bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-brand-600" />
@@ -442,7 +462,10 @@ function CardDetailContent({ id }: { id: string }) {
         <div className="flex flex-wrap gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-3 py-2 sm:px-4">
           <button
             type="button"
-            onClick={() => setActiveTab("card")}
+            onClick={() => {
+              setEditing(false);
+              setActiveTab("card");
+            }}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeTab === "card"
                 ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
@@ -454,7 +477,10 @@ function CardDetailContent({ id }: { id: string }) {
           {isOwner && (
             <button
               type="button"
-              onClick={() => setActiveTab("sharing")}
+              onClick={() => {
+                setEditing(false);
+                setActiveTab("sharing");
+              }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 activeTab === "sharing"
                   ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
@@ -473,7 +499,10 @@ function CardDetailContent({ id }: { id: string }) {
           {!isAnonymousPublic && (
             <button
               type="button"
-              onClick={() => setActiveTab("updates")}
+              onClick={() => {
+                setEditing(false);
+                setActiveTab("updates");
+              }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 activeTab === "updates"
                   ? "border border-black/[0.06] bg-surface text-ink shadow-2xs"
@@ -492,7 +521,20 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
-      {activeTab === "card" && (
+      {editing && isOwner ? (
+        <CardEditor
+          key={`${card.id}:${card.version}:${card.updatedAt}`}
+          card={card}
+          onCancel={() => setEditing(false)}
+          onSaved={async () => {
+            setEditing(false);
+            setActiveTab("updates");
+            await loadCard();
+          }}
+        />
+      ) : null}
+
+      {activeTab === "card" && !editing && (
         <div className="space-y-5">
           {/* 1. Creator-Powered Connected Sources + MCP Sync */}
           <section className="float-card overflow-hidden">
@@ -1102,10 +1144,10 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       )}
 
-      {activeTab === "updates" && (
+      {activeTab === "updates" && !editing && (
         <div className="grid gap-5 lg:grid-cols-12">
           {isOwner && (
-            <div className="float-card p-6 lg:col-span-7">
+            <div className="float-card p-6 lg:col-span-12">
               <h2 className="text-sm font-bold text-ink">
                 Suggested Card Additions ({pendingSuggestions.length})
               </h2>
@@ -1151,30 +1193,16 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
           )}
 
-          <div
-            className={`float-card p-6 ${
-              isOwner ? "lg:col-span-5" : "lg:col-span-12"
-            }`}
-          >
-            <h2 className="text-sm font-bold text-ink">
-              Versions ({versions.length})
-            </h2>
-            <div className="mt-3 space-y-2">
-              {versions.map((ver) => (
-                <div
-                  key={ver.id}
-                  className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 p-3 text-xs"
-                >
-                  <div className="flex justify-between font-semibold text-ink">
-                    <span>v{ver.version}</span>
-                    <span className="font-normal text-ink-muted">
-                      {new Date(ver.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-ink-secondary">{ver.changeSummary}</p>
-                </div>
-              ))}
-            </div>
+          <div className="float-card p-6 lg:col-span-12">
+            <CardVersionHistory
+              card={card}
+              versions={versions}
+              isOwner={isOwner}
+              onRestored={async () => {
+                setActiveTab("updates");
+                await loadCard();
+              }}
+            />
           </div>
         </div>
       )}
