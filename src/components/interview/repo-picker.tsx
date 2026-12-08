@@ -32,9 +32,11 @@ type CatalogResponse = {
 export function InterviewRepoPicker({
   selected,
   onToggle,
+  onClearSelection,
 }: {
   selected: string[];
   onToggle: (repo: PickerRepo, checked: boolean) => void;
+  onClearSelection?: () => void;
 }) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,24 +108,36 @@ export function InterviewRepoPicker({
           onClick={() => setOpen((value) => !value)}
           className="text-left text-xs font-semibold text-ink"
         >
-          Repos for this card ({checkedCount} selected
+          GitHub repos for this card ({checkedCount} selected
           {catalog ? ` of ${catalog.repos.length} visible` : ""})
         </button>
-        <button
-          type="button"
-          onClick={load}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
-        >
-          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
-          Reload
-        </button>
+        <div className="flex items-center gap-2">
+          {checkedCount > 0 && onClearSelection && (
+            <button
+              type="button"
+              onClick={onClearSelection}
+              className="text-[11px] font-semibold text-ink-muted hover:text-ink"
+            >
+              Deselect all
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={load}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+            Reload
+          </button>
+        </div>
       </div>
 
       {open && (
         <div className="space-y-2 px-4 pb-3">
           <p className="text-[11px] leading-relaxed text-ink-secondary">
-            Check only the repositories this Skill Card should cover. The rest
-            stay off the card.
+            Optional. Leave every repo unchecked if this card should answer from
+            documents only. Check only the repositories this Skill Card should
+            cover.
           </p>
 
           {loading && (

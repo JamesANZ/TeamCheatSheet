@@ -685,6 +685,70 @@ function CreateCardStudioContent() {
     });
   }, []);
 
+  const handleClearGithub = useCallback(() => {
+    setSourceRepos([]);
+    setSelectedConnectors((prev) =>
+      prev.filter((connector) => connector.toolKey !== "github"),
+    );
+  }, []);
+
+  const handleAttachedDocsChange = useCallback(
+    (
+      next: Array<{
+        title: string;
+        content: string;
+        docType: "notes" | "policy" | "playbook" | "faq";
+      }>,
+    ) => {
+      setDocs(
+        next.map((doc) => ({
+          title: doc.title,
+          content: doc.content,
+          docType: doc.docType,
+        })),
+      );
+    },
+    [],
+  );
+
+  const handleDisconnectProvider = useCallback(
+    async (provider: ConnectionProviderKey) => {
+      try {
+        const res = await fetch("/api/connectors/connections", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "disconnect", provider }),
+        });
+        if (!res.ok) return;
+        setConnectionsStatus((prev) =>
+          prev.map((status) =>
+            status.provider === provider
+              ? { ...status, connected: false, summary: undefined }
+              : status,
+          ),
+        );
+        if (provider === "github") {
+          handleClearGithub();
+        }
+        if (
+          provider === "google_drive" ||
+          provider === "slack" ||
+          provider === "notion"
+        ) {
+          setPickedResources((prev) =>
+            prev.filter((item) => item.provider !== provider),
+          );
+          setSelectedConnectors((prev) =>
+            prev.filter((connector) => connector.toolKey !== provider),
+          );
+        }
+      } catch {
+        // Non-blocking: drawer still offers disconnect if this fails.
+      }
+    },
+    [handleClearGithub],
+  );
+
   const handleToggleResource = useCallback(
     (
       provider: PickedResource["provider"],
@@ -787,6 +851,27 @@ function CreateCardStudioContent() {
     setScanningSources(true);
     setSourceError(null);
     try {
+      if (sourceRepos.length === 0 && pickedResources.length === 0) {
+        if (docs.length === 0) {
+          throw new Error("Attach at least one document, or pick a source.");
+        }
+        setContextOnly(false);
+        setScanBrief({
+          summary: `Using ${docs.length} attached document${docs.length === 1 ? "" : "s"} as the source for this card.`,
+          questions: [
+            "What should outsiders be able to ask from these documents?",
+            "What should stay out of scope for this card?",
+          ],
+          rules: [],
+          failures: [],
+          excerpt: docs
+            .map((doc) => `${doc.title}:\n${doc.content.slice(0, 800)}`)
+            .join("\n\n"),
+        });
+        setLeftTab("interview");
+        return;
+      }
+
       const res = await fetch("/api/interview/prepare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1131,6 +1216,7 @@ function CreateCardStudioContent() {
       <ConnectionsBar
         statuses={connectionsStatus}
         onOpenProvider={(prov) => setOpenDrawerProvider(prov)}
+        onDisconnectProvider={handleDisconnectProvider}
         importedSkillsCount={skills.length}
         importedPromptsCount={systemPrompts.length}
       />
@@ -1139,9 +1225,7 @@ function CreateCardStudioContent() {
         {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
         <div
           className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7 ${
-            leftTab === "interview"
-              ? "h-[min(760px,calc(100dvh-11rem))]"
-              : ""
+            leftTab === "interview" ? "h-[min(760px,calc(100dvh-11rem))]" : ""
           }`}
         >
           <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">
@@ -1206,6 +1290,18 @@ function CreateCardStudioContent() {
             <SourceStep
               githubSelected={sourceRepos.map((repo) => repo.fullName)}
               onToggleRepo={handleToggleRepo}
+              onClearGithub={handleClearGithub}
+              attachedDocs={docs.map((doc) => ({
+                title: doc.title,
+                content: doc.content,
+                docType:
+                  doc.docType === "policy" ||
+                  doc.docType === "playbook" ||
+                  doc.docType === "faq"
+                    ? doc.docType
+                    : "notes",
+              }))}
+              onAttachedDocsChange={handleAttachedDocsChange}
               resources={listedResources}
               connected={{
                 google_drive: connectionsStatus.some(

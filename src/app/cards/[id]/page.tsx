@@ -337,6 +337,10 @@ function CardDetailContent({ id }: { id: string }) {
     typeof window !== "undefined"
       ? `${window.location.origin}/cards/${card.id}`
       : `/cards/${card.id}`;
+  const cardPublicAskUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/cards/${card.id}/ask`
+      : `/cards/${card.id}/ask`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
@@ -386,17 +390,17 @@ function CardDetailContent({ id }: { id: string }) {
               {isOwner && card.visibility === "public" && (
                 <button
                   type="button"
-                  onClick={() => copyValue("public-link", cardPublicUrl)}
+                  onClick={() => copyValue("public-ask-link", cardPublicAskUrl)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                 >
-                  {copiedId === "public-link" ? (
+                  {copiedId === "public-ask-link" ? (
                     <Check className="h-3.5 w-3.5" />
                   ) : (
                     <Link2 className="h-3.5 w-3.5" />
                   )}
-                  {copiedId === "public-link"
-                    ? "Link copied"
-                    : "Copy public link"}
+                  {copiedId === "public-ask-link"
+                    ? "Ask link copied"
+                    : "Copy public Ask link"}
                 </button>
               )}
               {isOwner && (
@@ -411,7 +415,11 @@ function CardDetailContent({ id }: { id: string }) {
               )}
               {!isAnonymousPublic && (
                 <Link
-                  href={`/ask?cardId=${card.id}`}
+                  href={
+                    card.visibility === "public"
+                      ? `/cards/${card.id}/ask`
+                      : `/ask?cardId=${card.id}`
+                  }
                   className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
                 >
                   Ask with Card
@@ -420,10 +428,10 @@ function CardDetailContent({ id }: { id: string }) {
               )}
               {isAnonymousPublic && (
                 <Link
-                  href={`/signup?callbackUrl=${encodeURIComponent(`/cards/${card.id}`)}`}
+                  href={`/cards/${card.id}/ask`}
                   className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700"
                 >
-                  Create your own card
+                  Ask this card
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
@@ -895,25 +903,20 @@ function CardDetailContent({ id }: { id: string }) {
                   : "Try Asking With This Skill Card"}
               </div>
               <div className="grid gap-2.5 p-5 sm:grid-cols-2">
-                {card.exampleQuestions.map((eq) =>
-                  isAnonymousPublic ? (
-                    <div
-                      key={eq.id}
-                      className="rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink"
-                    >
-                      “{eq.question}”
-                    </div>
-                  ) : (
-                    <Link
-                      key={eq.id}
-                      href={`/ask?cardId=${card.id}&q=${encodeURIComponent(eq.question)}`}
-                      className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
-                    >
-                      <span>“{eq.question}”</span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600" />
-                    </Link>
-                  ),
-                )}
+                {card.exampleQuestions.map((eq) => (
+                  <Link
+                    key={eq.id}
+                    href={
+                      card.visibility === "public" || isAnonymousPublic
+                        ? `/cards/${card.id}/ask?q=${encodeURIComponent(eq.question)}`
+                        : `/ask?cardId=${card.id}&q=${encodeURIComponent(eq.question)}`
+                    }
+                    className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-black/[0.06] bg-surface-subtle/60 px-3.5 py-2.5 text-xs font-medium text-ink transition hover:border-brand-500 hover:bg-brand-50/40"
+                  >
+                    <span>“{eq.question}”</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                  </Link>
+                ))}
               </div>
             </section>
           )}
@@ -966,20 +969,40 @@ function CardDetailContent({ id }: { id: string }) {
                 ))}
               </div>
               {card.visibility === "public" && (
-                <button
-                  type="button"
-                  onClick={() => copyValue("public-link-share", cardPublicUrl)}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                >
-                  {copiedId === "public-link-share" ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Link2 className="h-3.5 w-3.5" />
-                  )}
-                  {copiedId === "public-link-share"
-                    ? "Public link copied"
-                    : "Copy public link"}
-                </button>
+                <div className="mt-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyValue("public-ask-link-share", cardPublicAskUrl)
+                    }
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    {copiedId === "public-ask-link-share" ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Link2 className="h-3.5 w-3.5" />
+                    )}
+                    {copiedId === "public-ask-link-share"
+                      ? "Public Ask link copied"
+                      : "Copy public Ask chat link"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyValue("public-link-share", cardPublicUrl)
+                    }
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-surface py-2.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                  >
+                    {copiedId === "public-link-share" ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Link2 className="h-3.5 w-3.5" />
+                    )}
+                    {copiedId === "public-link-share"
+                      ? "Card link copied"
+                      : "Copy public card link"}
+                  </button>
+                </div>
               )}
             </div>
 

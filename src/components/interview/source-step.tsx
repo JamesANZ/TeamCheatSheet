@@ -1,10 +1,14 @@
 /**
  * @title Skill card source step
- * @notice Lets the creator pick GitHub repos, Drive files, Slack channels, and Notion pages before the interview, or skip when the card is context only.
+ * @notice Lets the creator pick GitHub repos, Drive files, Slack channels, Notion pages, and document attachments before the interview, or skip when the card is context only.
  */
 "use client";
 
 import { Loader2 } from "lucide-react";
+import {
+  DocumentAttachments,
+  type AttachedDocument,
+} from "@/components/connectors/document-attachments";
 import {
   InterviewRepoPicker,
   type PickerRepo,
@@ -49,6 +53,9 @@ const SECTIONS: Array<{
 export function SourceStep({
   githubSelected,
   onToggleRepo,
+  onClearGithub,
+  attachedDocs,
+  onAttachedDocsChange,
   resources,
   connected,
   selectedIds,
@@ -63,6 +70,9 @@ export function SourceStep({
 }: {
   githubSelected: string[];
   onToggleRepo: (repo: PickerRepo, checked: boolean) => void;
+  onClearGithub?: () => void;
+  attachedDocs: AttachedDocument[];
+  onAttachedDocsChange: (docs: AttachedDocument[]) => void;
   resources: Record<SourceProvider, ListedSource[]>;
   connected: Record<SourceProvider, boolean>;
   selectedIds: string[];
@@ -80,6 +90,7 @@ export function SourceStep({
   failures: string[];
 }) {
   const selected = new Set(selectedIds);
+  const canScan = selectionCount > 0 || attachedDocs.length > 0;
 
   return (
     <div className="max-h-[640px] space-y-4 overflow-y-auto p-5">
@@ -88,20 +99,28 @@ export function SourceStep({
           What should this card read first?
         </p>
         <p className="mt-1 text-xs leading-relaxed text-slate-500">
-          Pick the repos, files, channels, or pages this card should know. The
-          interview will start from what is in them. A card can also be context
-          you explain yourself, with no connectors.
+          Attach documents, and optionally pick repos, Drive files, channels, or
+          pages. GitHub is optional — deselect every repo for a docs-only card.
+          You can also skip sources and explain context yourself.
         </p>
         <p className="mt-1 text-[11px] text-slate-400">
           Up to 5 repos, 8 Drive files, 4 Slack channels, and 6 Notion pages are
-          read.
+          read from connectors.
         </p>
       </div>
+
+      <DocumentAttachments
+        docs={attachedDocs}
+        onChange={onAttachedDocsChange}
+        heading="Attach documents"
+        hint="Best for outsider-facing PR cards: PDFs converted to text, briefs, FAQs, or policy notes."
+      />
 
       <section className="overflow-hidden rounded-xl border border-slate-200">
         <InterviewRepoPicker
           selected={githubSelected}
           onToggle={onToggleRepo}
+          onClearSelection={onClearGithub}
         />
       </section>
 
@@ -193,15 +212,19 @@ export function SourceStep({
         <button
           type="button"
           onClick={onScan}
-          disabled={scanning || selectionCount === 0}
+          disabled={scanning || !canScan}
           className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50"
         >
           {scanning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {scanning
             ? "Reading what you picked..."
-            : `Look at these and start the interview${
-                selectionCount > 0 ? ` (${selectionCount})` : ""
-              }`}
+            : attachedDocs.length > 0 && selectionCount === 0
+              ? `Use attachments and start (${attachedDocs.length})`
+              : `Look at these and start the interview${
+                  selectionCount + attachedDocs.length > 0
+                    ? ` (${selectionCount + attachedDocs.length})`
+                    : ""
+                }`}
         </button>
         <button
           type="button"
@@ -211,6 +234,16 @@ export function SourceStep({
         >
           This card is just context
         </button>
+        {githubSelected.length > 0 && onClearGithub && (
+          <button
+            type="button"
+            onClick={onClearGithub}
+            disabled={scanning}
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 disabled:opacity-50"
+          >
+            Deselect GitHub
+          </button>
+        )}
       </div>
     </div>
   );

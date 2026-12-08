@@ -136,6 +136,7 @@ export async function POST(req: Request) {
   const body = (await req.json()) as {
     messages: UIMessage[];
     selectedCardIds?: string[];
+    guestAttachments?: Array<{ title: string; content: string }>;
   };
 
   // Force hydrate so Ask on a cold serverless instance still sees the selected card
@@ -223,9 +224,22 @@ export async function POST(req: Request) {
     )
     .join("\n");
 
-  const docsBlock = contextPacket.matchedDocs
-    .map((d) => `- [${d.cardTitle}] ${d.title}: ${d.excerpt}`)
-    .join("\n");
+  const guestAttachments = (body.guestAttachments || [])
+    .filter((d) => d?.title && d?.content)
+    .slice(0, 8)
+    .map((d) => ({
+      title: String(d.title).slice(0, 200),
+      content: String(d.content).slice(0, 12000),
+    }));
+
+  const docsBlock = [
+    ...contextPacket.matchedDocs.map(
+      (d) => `- [${d.cardTitle}] ${d.title}: ${d.excerpt}`,
+    ),
+    ...guestAttachments.map(
+      (d) => `- [Chat attachment] ${d.title}:\n${d.content.slice(0, 4000)}`,
+    ),
+  ].join("\n");
 
   const connectorsBlock = contextPacket.relevantConnectors
     .map(

@@ -184,11 +184,13 @@ const MEMORY_EXTRACTOR_PROMPT = `Summarize my reusable working setup so I can im
 export function ConnectionsBar({
   statuses,
   onOpenProvider,
+  onDisconnectProvider,
   importedSkillsCount = 0,
   importedPromptsCount = 0,
 }: {
   statuses: PublicConnectionStatus[];
   onOpenProvider: (provider: ConnectionProviderKey) => void;
+  onDisconnectProvider?: (provider: ConnectionProviderKey) => void;
   importedSkillsCount?: number;
   importedPromptsCount?: number;
 }) {
@@ -229,17 +231,19 @@ export function ConnectionsBar({
           const connected = Boolean(st?.connected);
 
           return (
-            <button
+            <div
               key={key}
-              type="button"
-              onClick={() => onOpenProvider(key)}
               className={`flex min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition ${
                 connected
-                  ? "border-sage-200 bg-sage-50/40 hover:bg-sage-50/80"
-                  : "border-black/[0.06] bg-surface hover:bg-surface-subtle"
+                  ? "border-sage-200 bg-sage-50/40"
+                  : "border-black/[0.06] bg-surface"
               }`}
             >
-              <div className="min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenProvider(key)}
+                className="min-w-0 flex-1 text-left hover:opacity-90"
+              >
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="truncate text-xs font-semibold text-ink">
                     {meta.name}
@@ -257,20 +261,35 @@ export function ConnectionsBar({
                       ? "Import skills, exports, or API"
                       : "Click to connect & scope"}
                 </p>
-              </div>
+              </button>
 
               {connected ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-sage-700">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Active
-                </span>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-sage-700">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Active
+                  </span>
+                  {onDisconnectProvider && (
+                    <button
+                      type="button"
+                      onClick={() => onDisconnectProvider(key)}
+                      className="text-[10px] font-semibold text-clay-700 hover:underline"
+                    >
+                      Deselect
+                    </button>
+                  )}
+                </div>
               ) : (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full ring-1 ring-black/[0.08] bg-surface px-2 py-1 text-[11px] font-medium text-ink">
+                <button
+                  type="button"
+                  onClick={() => onOpenProvider(key)}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full ring-1 ring-black/[0.08] bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-subtle"
+                >
                   <Plus className="h-3 w-3" />
                   Connect
-                </span>
+                </button>
               )}
-            </button>
+            </div>
           );
         })}
       </div>

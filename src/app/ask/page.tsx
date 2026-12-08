@@ -29,8 +29,13 @@ import {
   Loader2,
   X,
   Plus,
+  Paperclip,
 } from "lucide-react";
 import { CapabilityCard } from "@/lib/types";
+import {
+  DocumentAttachments,
+  type AttachedDocument,
+} from "@/components/connectors/document-attachments";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import { remoteDataReducer } from "@/lib/state/machines";
 import { FormattedText } from "@/components/ui/formatted-text";
@@ -68,12 +73,16 @@ function AskWorkspaceContent() {
   const cards = catalog.status === "ready" ? catalog.data : [];
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [input, setInput] = useState("");
+  const [guestDocs, setGuestDocs] = useState<AttachedDocument[]>([]);
+  const [showAttach, setShowAttach] = useState(false);
 
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [mcpBundle, setMcpBundle] = useState<McpSyncBundle | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const autoSentRef = useRef(false);
+  const guestDocsRef = useRef<AttachedDocument[]>([]);
+  guestDocsRef.current = guestDocs;
 
   useEffect(() => {
     if (authStatus === "unauthenticated") {
@@ -110,6 +119,10 @@ function AskWorkspaceContent() {
         api: "/api/qa/chat",
         body: () => ({
           selectedCardIds: selectedCardIdsRef.current,
+          guestAttachments: guestDocsRef.current.map((doc) => ({
+            title: doc.title,
+            content: doc.content,
+          })),
         }),
       }),
     [],
@@ -376,7 +389,30 @@ function AskWorkspaceContent() {
             }}
             className="border-t border-black/[0.06] bg-surface p-4"
           >
+            {showAttach && (
+              <div className="mb-3">
+                <DocumentAttachments
+                  docs={guestDocs}
+                  onChange={setGuestDocs}
+                  compact
+                  heading="Chat attachments"
+                  hint="Optional extras for this conversation. Card docs stay the primary source."
+                />
+              </div>
+            )}
             <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAttach((value) => !value)}
+                className={`inline-flex items-center justify-center rounded-lg border px-2.5 ${
+                  guestDocs.length > 0 || showAttach
+                    ? "border-brand-300 bg-brand-50 text-brand-800"
+                    : "border-black/[0.12] text-ink-muted hover:text-ink"
+                }`}
+                title="Attach documents"
+              >
+                <Paperclip className="h-4 w-4" />
+              </button>
               <input
                 type="text"
                 value={input}
