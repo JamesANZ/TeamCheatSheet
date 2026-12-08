@@ -45,6 +45,7 @@ import {
 } from "@/components/connectors/connection-drawer";
 import { GitHubAutoRetriever } from "@/components/connectors/github-auto-retriever";
 import { QuestionsAndDocsImporter } from "@/components/connectors/questions-and-docs-importer";
+import { filesToAttachedDocuments } from "@/components/connectors/document-attachments";
 import {
   CardBookmark,
   CardSkill,
@@ -1711,22 +1712,18 @@ function CreateCardStudioContent() {
                 />
                 <div className="flex items-center justify-between">
                   <label className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline">
-                    Upload .md / .txt
+                    Upload PDF / .md / .txt
                     <input
                       type="file"
-                      accept=".txt,.md,.csv,.json"
+                      multiple
+                      accept=".pdf,.txt,.md,.markdown,.csv,.json,application/pdf"
                       onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const text = await file.text();
-                        setDocs((prev) => [
-                          ...prev,
-                          {
-                            title: file.name,
-                            content: text.slice(0, 12000),
-                            docType: "notes",
-                          },
-                        ]);
+                        const { docs: next } = await filesToAttachedDocuments(
+                          e.target.files,
+                        );
+                        if (next.length > 0) {
+                          setDocs((prev) => [...prev, ...next]);
+                        }
                         e.target.value = "";
                       }}
                       className="hidden"

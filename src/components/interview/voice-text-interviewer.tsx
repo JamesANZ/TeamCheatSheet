@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   DocumentAttachments,
+  filesToAttachedDocuments,
   type AttachedDocument,
 } from "@/components/connectors/document-attachments";
 import { FormattedText } from "@/components/ui/formatted-text";
@@ -63,6 +64,7 @@ export function VoiceTextInterviewer({
 }: VoiceTextInterviewerProps) {
   const [textInput, setTextInput] = useState("");
   const [showAttach, setShowAttach] = useState(false);
+  const [composeDragging, setComposeDragging] = useState(false);
   const [interimSpeech, setInterimSpeech] = useState("");
   const [capture, dispatchCapture] = useReducer(voiceCaptureReducer, {
     phase: "idle",
@@ -78,6 +80,7 @@ export function VoiceTextInterviewer({
   const shouldKeepListeningRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const composeDragDepthRef = useRef(0);
   const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestTextRef = useRef("");
   const userTypingFocusedRef = useRef(false);
@@ -502,7 +505,50 @@ export function VoiceTextInterviewer({
             .join(" ");
           submitCurrentTurn(combined);
         }}
-        className="mt-3 border-t border-black/[0.06] pt-3"
+        onDragEnter={(event) => {
+          if (!onAttachedDocsChange) return;
+          if (![...event.dataTransfer.types].includes("Files")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          composeDragDepthRef.current += 1;
+          setComposeDragging(true);
+          setShowAttach(true);
+        }}
+        onDragOver={(event) => {
+          if (!onAttachedDocsChange) return;
+          if (![...event.dataTransfer.types].includes("Files")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(event) => {
+          if (!onAttachedDocsChange) return;
+          event.preventDefault();
+          event.stopPropagation();
+          composeDragDepthRef.current = Math.max(
+            0,
+            composeDragDepthRef.current - 1,
+          );
+          if (composeDragDepthRef.current === 0) setComposeDragging(false);
+        }}
+        onDrop={async (event) => {
+          if (!onAttachedDocsChange) return;
+          event.preventDefault();
+          event.stopPropagation();
+          composeDragDepthRef.current = 0;
+          setComposeDragging(false);
+          const { docs: next } = await filesToAttachedDocuments(
+            event.dataTransfer.files,
+          );
+          if (next.length === 0) return;
+          onAttachedDocsChange([...attachedDocs, ...next]);
+          setShowAttach(true);
+        }}
+        className={`mt-3 border-t border-black/[0.06] pt-3 transition ${
+          composeDragging
+            ? "rounded-xl bg-brand-50/70 ring-2 ring-brand-400"
+            : ""
+        }`}
       >
         {(interimSpeech || transcribingClip) && (
           <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800">
@@ -515,6 +561,12 @@ export function VoiceTextInterviewer({
           </div>
         )}
 
+        {composeDragging && (
+          <p className="mb-2 text-center text-[11px] font-semibold text-brand-800">
+            Drop FAQ documents here to attach them to this card
+          </p>
+        )}
+
         {onAttachedDocsChange && (showAttach || attachedDocs.length > 0) && (
           <div className="mb-2">
             <DocumentAttachments
@@ -522,7 +574,7 @@ export function VoiceTextInterviewer({
               onChange={onAttachedDocsChange}
               compact
               heading="FAQ documents for this card"
-              hint="Attach the briefs journalists should be able to ask about. They save onto the Skill Card."
+              hint="Drag and drop briefs here, or click Attach. They save onto the Skill Card."
             />
           </div>
         )}
@@ -533,7 +585,7 @@ export function VoiceTextInterviewer({
               type="button"
               onClick={() => setShowAttach((value) => !value)}
               className={`inline-flex items-center justify-center rounded-lg border px-2.5 ${
-                attachedDocs.length > 0 || showAttach
+                attachedDocs.length > 0 || showAttach || composeDragging
                   ? "border-brand-300 bg-brand-50 text-brand-800"
                   : "border-black/[0.12] text-ink-muted hover:text-ink"
               }`}
@@ -573,7 +625,7 @@ export function VoiceTextInterviewer({
             placeholder={
               micActive
                 ? "Speak naturally while pasting repo names, links, or notes right here..."
-                : "Type here, or attach FAQ docs with the paperclip..."
+                : "Type here, drag docs onto this box, or use the paperclip..."
             }
             className="flex-1 resize-none rounded-lg border border-black/[0.12] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
           />
