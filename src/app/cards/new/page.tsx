@@ -1712,11 +1712,11 @@ function CreateCardStudioContent() {
                 />
                 <div className="flex items-center justify-between">
                   <label className="cursor-pointer text-xs font-semibold text-brand-600 hover:underline">
-                    Upload PDF / .md / .txt
+                    Upload any file
                     <input
                       type="file"
                       multiple
-                      accept=".pdf,.txt,.md,.markdown,.csv,.json,application/pdf"
+                      accept="*/*"
                       onChange={async (e) => {
                         const { docs: next } = await filesToAttachedDocuments(
                           e.target.files,

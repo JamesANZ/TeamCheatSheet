@@ -1,6 +1,6 @@
 /**
  * @title Document attachment picker
- * @notice Lets creators and chat guests attach text or PDF documents by click or drag-and-drop.
+ * @notice Lets creators and chat guests attach almost any document via click or drag-and-drop; text is extracted server-side.
  */
 "use client";
 
@@ -13,72 +13,38 @@ export type AttachedDocument = {
   docType: "notes" | "policy" | "playbook" | "faq";
 };
 
-const MAX_CHARS = 24000;
-
-const ACCEPT_EXT = new Set([
-  "txt",
-  "md",
-  "markdown",
-  "csv",
-  "json",
-  "html",
-  "htm",
-  "tsv",
-  "xml",
-  "log",
-  "yaml",
-  "yml",
-  "pdf",
-]);
-
-const ACCEPT =
-  ".pdf,.txt,.md,.markdown,.csv,.json,.html,.htm,.tsv,.xml,.log,.yaml,.yml,application/pdf";
-
-function fileExt(file: File): string {
-  return file.name.split(".").pop()?.toLowerCase() || "";
-}
-
-function isPdf(file: File): boolean {
-  return (
-    fileExt(file) === "pdf" ||
-    file.type === "application/pdf" ||
-    file.type === "application/x-pdf"
-  );
-}
-
-function isAcceptedFile(file: File): boolean {
-  const ext = fileExt(file);
-  if (ACCEPT_EXT.has(ext)) return true;
-  if (isPdf(file)) return true;
-  return file.type.startsWith("text/") || file.type === "application/json";
-}
-
-async function readTextFile(file: File): Promise<string> {
-  const text = await file.text();
-  return text.slice(0, MAX_CHARS);
-}
-
-async function readPdfFile(file: File): Promise<string> {
-  const { extractText } = await import("unpdf");
-  const result = await extractText(file, { mergePages: true });
-  const text = Array.isArray(result.text)
-    ? result.text.join("\n\n")
-    : String(result.text || "");
-  const cleaned = text
-    .replace(/\u0000/g, "")
-    .replace(/[ \t]+\n/g, "\n")
-    .trim();
-  if (!cleaned) {
-    throw new Error(
-      `${file.name} looks like a scanned PDF with no extractable text. Export a text PDF or paste the content as a note.`,
-    );
+async function extractOneFile(
+  file: File,
+): Promise<{ doc?: AttachedDocument; error?: string }> {
+  const body = new FormData();
+  body.append("file", file, file.name);
+  try {
+    const res = await fetch("/api/attachments/extract", {
+      method: "POST",
+      body,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        error:
+          typeof data.error === "string"
+            ? data.error
+            : `Could not read ${file.name}.`,
+      };
+    }
+    if (!data.content || !String(data.content).trim()) {
+      return { error: `${file.name} had no readable content.` };
+    }
+    return {
+      doc: {
+        title: String(data.title || file.name),
+        content: String(data.content),
+        docType: "notes",
+      },
+    };
+  } catch {
+    return { error: `Network error while reading ${file.name}.` };
   }
-  return cleaned.slice(0, MAX_CHARS);
-}
-
-async function readFileContent(file: File): Promise<string> {
-  if (isPdf(file)) return readPdfFile(file);
-  return readTextFile(file);
 }
 
 export async function filesToAttachedDocuments(
@@ -90,28 +56,9 @@ export async function filesToAttachedDocuments(
   const errors: string[] = [];
 
   for (const file of list) {
-    if (!isAcceptedFile(file)) {
-      errors.push(
-        `${file.name} is not a supported type. Use PDF or text files (.md, .txt, .csv, .json, …).`,
-      );
-      continue;
-    }
-    try {
-      const content = await readFileContent(file);
-      if (!content.trim()) {
-        errors.push(`${file.name} was empty after reading.`);
-        continue;
-      }
-      docs.push({
-        title: file.name,
-        content,
-        docType: "notes",
-      });
-    } catch (error) {
-      errors.push(
-        error instanceof Error ? error.message : `Could not read ${file.name}.`,
-      );
-    }
+    const result = await extractOneFile(file);
+    if (result.doc) docs.push(result.doc);
+    if (result.error) errors.push(result.error);
   }
 
   return { docs, errors };
@@ -121,7 +68,7 @@ export function DocumentAttachments({
   docs,
   onChange,
   heading = "Document attachments",
-  hint = "Attach PDFs or text docs. Drag and drop works too.",
+  hint = "Drop almost any file — PDF, Word, Excel, PowerPoint, images, text, and more.",
   compact = false,
 }: {
   docs: AttachedDocument[];
@@ -137,12 +84,7 @@ export function DocumentAttachments({
 
   const addFiles = useCallback(
     async (files: FileList | File[] | null) => {
-      if (
-        !files ||
-        (Array.isArray(files) ? files.length === 0 : files.length === 0)
-      ) {
-        return;
-      }
+      if (!files || files.length === 0) return;
       setBusy(true);
       setErrorMsg(null);
       try {
@@ -205,9 +147,9 @@ export function DocumentAttachments({
           </h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
             {busy
-              ? "Reading documents..."
+              ? "Extracting text from your files..."
               : dragging
-                ? "Drop PDFs or text files to attach them."
+                ? "Drop files to attach them."
                 : hint}
           </p>
         </div>
@@ -225,7 +167,7 @@ export function DocumentAttachments({
           <input
             type="file"
             multiple
-            accept={ACCEPT}
+            accept="*/*"
             disabled={busy}
             className="hidden"
             onChange={async (event) => {
@@ -276,7 +218,7 @@ export function DocumentAttachments({
         <Plus className="h-3 w-3" />
         {dragging
           ? "Release to attach"
-          : "PDF, Markdown, TXT, CSV, JSON, HTML, YAML…"}
+          : "PDF, Word, Excel, PowerPoint, images, Markdown, TXT, CSV, JSON… up to 12MB each"}
       </p>
     </section>
   );
