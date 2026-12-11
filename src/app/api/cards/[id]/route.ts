@@ -104,7 +104,11 @@ export async function GET(
     !access.canContribute;
 
   return NextResponse.json({
-    card: isPublicOnlyViewer ? toPublicCardView(bundle.card) : bundle.card,
+    card: isPublicOnlyViewer
+      ? toPublicCardView(bundle.card)
+      : access.isOwner
+        ? bundle.card
+        : { ...bundle.card, selfTest: undefined },
     creatorConnections:
       access.isOwner || access.canContribute
         ? getCardCreatorConnectionsSummary(bundle.card)

@@ -15,6 +15,7 @@ import type { AuditEvent, AuditKind } from "@/lib/types";
 function kindLabel(kind: AuditKind): string {
   if (kind === "ask") return "Ask";
   if (kind === "mcp") return "MCP";
+  if (kind === "self_test") return "Self-test";
   return "Public Ask";
 }
 

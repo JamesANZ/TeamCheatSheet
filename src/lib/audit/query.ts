@@ -43,7 +43,13 @@ function asStringList(value: unknown): string[] {
 function eventFromNode(props: Record<string, unknown>): AuditEvent | null {
   const id = asString(props.id);
   const kind = asString(props.kind);
-  if (!id || (kind !== "ask" && kind !== "public_ask" && kind !== "mcp")) {
+  if (
+    !id ||
+    (kind !== "ask" &&
+      kind !== "public_ask" &&
+      kind !== "mcp" &&
+      kind !== "self_test")
+  ) {
     return null;
   }
   let citations: AuditCitation[] = [];

@@ -37,6 +37,10 @@ import {
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { CardEditor } from "@/components/cards/card-editor";
 import { CardVersionHistory } from "@/components/cards/card-history";
+import {
+  SelfTestPanel,
+  SelfTestRunList,
+} from "@/components/cards/self-test-panel";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
   TOOL_CONNECTOR_CATALOG,
@@ -521,6 +525,20 @@ function CardDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
+      {isOwner && !editing && (
+        <SelfTestPanel
+          cardId={card.id}
+          cardVersion={card.version}
+          autoStart={
+            searchParams.get("selfTest") === "1" ||
+            card.selfTest?.offer === "pending"
+          }
+          changedCount={card.selfTest?.changedCount || 0}
+          baselineVersion={card.selfTest?.baselineVersion}
+          onCardUpdated={loadCard}
+        />
+      )}
+
       {editing && isOwner ? (
         <CardEditor
           key={`${card.id}:${card.version}:${card.updatedAt}`}
@@ -528,8 +546,9 @@ function CardDetailContent({ id }: { id: string }) {
           onCancel={() => setEditing(false)}
           onSaved={async () => {
             setEditing(false);
-            setActiveTab("updates");
+            setActiveTab("card");
             await loadCard();
+            router.replace(`/cards/${id}?selfTest=1`);
           }}
         />
       ) : null}
@@ -1203,6 +1222,7 @@ function CardDetailContent({ id }: { id: string }) {
                 await loadCard();
               }}
             />
+            {isOwner && <SelfTestRunList cardId={card.id} />}
           </div>
         </div>
       )}

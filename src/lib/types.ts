@@ -393,6 +393,8 @@ export interface CapabilityCard {
   skills?: CardSkill[];
   systemPrompts?: CardSystemPrompt[];
   referenceDocs: ReferenceDoc[];
+  /** Owner-only self-test progress. Omitted from public card views. */
+  selfTest?: CardSelfTestState;
   createdAt: string;
   updatedAt: string;
 }
@@ -591,7 +593,86 @@ export interface GraphContextPacket {
   }>;
 }
 
-export type AuditKind = "ask" | "public_ask" | "mcp";
+export type AuditKind = "ask" | "public_ask" | "mcp" | "self_test";
+
+export type SelfTestKind = "answerable" | "trap";
+
+export type SelfTestSource = "generated" | "creator_added";
+
+export type SelfTestStatus = "pending" | "approved" | "flagged" | "removed";
+
+export type SelfTestFlagReason =
+  | "wrong"
+  | "incomplete"
+  | "outdated"
+  | "should_decline"
+  | "should_not_decline";
+
+export type SelfTestVerdict = "match" | "changed" | "declined" | "answered_trap";
+
+export type SelfTestRunTrigger = "initial" | "version" | "question";
+
+export interface SelfTestSourceRef {
+  label: string;
+  why?: string;
+}
+
+/**
+ * @notice One question in a card's maintained self-test set.
+ */
+export interface SelfTestQuestion {
+  id: string;
+  cardId: string;
+  question: string;
+  kind: SelfTestKind;
+  source: SelfTestSource;
+  approvedAnswer?: string;
+  status: SelfTestStatus;
+  flagReason?: SelfTestFlagReason;
+  latestAnswer?: string;
+  latestSources?: SelfTestSourceRef[];
+  /** Set when grounded Q&A threw before producing an answer. */
+  answerError?: string;
+  /** Regression run whose changed answer the owner has already reviewed. */
+  acknowledgedRunId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SelfTestResult {
+  questionId: string;
+  question: string;
+  kind: SelfTestKind;
+  answer: string;
+  sources: SelfTestSourceRef[];
+  verdict: SelfTestVerdict;
+  reason: string;
+}
+
+/**
+ * @notice One pass of the card's test set, tied to a card version.
+ */
+export interface SelfTestRun {
+  id: string;
+  cardId: string;
+  cardVersion: number;
+  startedAt: string;
+  finishedAt: string;
+  trigger: SelfTestRunTrigger;
+  passCount: number;
+  changedCount: number;
+  results: SelfTestResult[];
+}
+
+/**
+ * @notice Badge and offer state stored on the card, outside version snapshots.
+ */
+export interface CardSelfTestState {
+  offer: "pending" | "skipped" | "started";
+  changedCount: number;
+  baselineVersion?: number;
+  latestRunId?: string;
+}
 
 export type AuditAuthMode =
   | "session"

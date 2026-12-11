@@ -305,6 +305,24 @@ export default function HomePage() {
                     >
                       {card.title}
                     </Link>
+                    {(card.selfTest?.changedCount || 0) > 0 && (
+                      <Link
+                        href={`/cards/${card.id}?selfTest=1`}
+                        className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                      >
+                        {card.selfTest?.changedCount === 1
+                          ? `1 answer changed${
+                              card.selfTest.baselineVersion
+                                ? ` since v${card.selfTest.baselineVersion}`
+                                : ""
+                            }`
+                          : `${card.selfTest?.changedCount} answers changed${
+                              card.selfTest?.baselineVersion
+                                ? ` since v${card.selfTest.baselineVersion}`
+                                : ""
+                            }`}
+                      </Link>
+                    )}
                   </div>
                   <p className="mt-0.5 line-clamp-1 text-xs text-ink-secondary">
                     {card.summary}

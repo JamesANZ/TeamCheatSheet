@@ -1104,7 +1104,7 @@ function CreateCardStudioContent() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to save Skill Card.");
       }
-      router.push(`/cards/${data.card.id}`);
+      router.push(`/cards/${data.card.id}?selfTest=1`);
     } catch (err) {
       dispatchStudio({
         type: "fail",

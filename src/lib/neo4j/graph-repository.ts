@@ -17,6 +17,7 @@ import {
   CardSkill,
   CardSystemPrompt,
   CardToolConnector,
+  CardSelfTestState,
   CardVersion,
   CardVisibility,
   ConnectionProviderKey,
@@ -32,6 +33,8 @@ import {
   OrgRole,
   PublicConnectionStatus,
   ReferenceDoc,
+  SelfTestQuestion,
+  SelfTestRun,
   Team,
   ToolKey,
   UpdateSuggestion,
@@ -88,6 +91,8 @@ interface PersistedGraphState {
   suggestions: UpdateSuggestion[];
   accessRequests: AccessRequestItem[];
   emailChallenges: EmailDomainChallenge[];
+  selfTestQuestions: SelfTestQuestion[];
+  selfTestRuns: SelfTestRun[];
   syncedToAuraAt?: string;
 }
 
@@ -128,6 +133,10 @@ function normalizeState(
     emailChallenges: Array.isArray(raw.emailChallenges)
       ? raw.emailChallenges
       : [],
+    selfTestQuestions: Array.isArray(raw.selfTestQuestions)
+      ? raw.selfTestQuestions
+      : [],
+    selfTestRuns: Array.isArray(raw.selfTestRuns) ? raw.selfTestRuns : [],
     syncedToAuraAt: raw.syncedToAuraAt,
   };
 }
@@ -221,7 +230,9 @@ type GraphCollectionKey =
   | "versions"
   | "suggestions"
   | "accessRequests"
-  | "emailChallenges";
+  | "emailChallenges"
+  | "selfTestQuestions"
+  | "selfTestRuns";
 
 /**
  * @notice Writes the durable copy to Postgres. Neo4j GraphRecord blobs are only a fallback when Postgres is not configured.
@@ -497,6 +508,8 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
           "suggestions",
           "accessRequests",
           "emailChallenges",
+          "selfTestQuestions",
+          "selfTestRuns",
         ];
         for (const collection of collections) {
           for (const item of snapshot[collection]) {
@@ -540,6 +553,11 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
           current.emailChallenges,
           snapshot.emailChallenges,
         ),
+        selfTestQuestions: mergeById(
+          current.selfTestQuestions,
+          snapshot.selfTestQuestions,
+        ),
+        selfTestRuns: mergeById(current.selfTestRuns, snapshot.selfTestRuns),
         syncedToAuraAt: current.syncedToAuraAt || snapshot.syncedToAuraAt,
       };
       saveGraphState(merged);
@@ -3135,8 +3153,9 @@ export function isPublishedPublicCard(card: CapabilityCard): boolean {
  * @notice Public-safe card payload for anonymous or link-based viewers (no secrets).
  */
 export function toPublicCardView(card: CapabilityCard): CapabilityCard {
+  const { selfTest: _selfTest, ...rest } = card;
   return {
-    ...card,
+    ...rest,
     ownerEmail: card.ownerEmail,
     contributors: (card.contributors || []).map((c) => ({
       userId: c.userId,
@@ -3673,6 +3692,7 @@ export async function createCapabilityCard(input: {
     skills,
     systemPrompts,
     referenceDocs,
+    selfTest: { offer: "pending", changedCount: 0 },
     createdAt: now,
     updatedAt: now,
   };
@@ -3832,6 +3852,7 @@ export async function updateCapabilityCard(input: {
     createdAt: card.updatedAt,
   });
   await syncCardToNeo4j(card);
+  scheduleSelfTestRegression(card.id);
   return card;
 }
 
@@ -3898,6 +3919,7 @@ export async function appendContributorContext(input: {
     authorName: input.contributor.name,
     createdAt: now,
   });
+  scheduleSelfTestRegression(card.id);
   await syncCardToNeo4j(card);
   return card;
 }
@@ -3985,6 +4007,80 @@ function hasSnapshotKey(
 function conceptWithoutEmbedding(concept: CardConcept): CardConcept {
   const { embedding: _embedding, ...rest } = concept;
   return rest;
+}
+
+function scheduleSelfTestRegression(cardId: string): void {
+  void import("@/lib/cards/self-test-runner")
+    .then((mod) => mod.rerunApprovedSet(cardId))
+    .catch((error) => {
+      console.error(
+        "[self-test] regression failed:",
+        error instanceof Error ? error.message : error,
+      );
+    });
+}
+
+export function listSelfTestQuestions(cardId: string): SelfTestQuestion[] {
+  return loadGraphState()
+    .selfTestQuestions.filter((question) => question.cardId === cardId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function listSelfTestRuns(cardId: string): SelfTestRun[] {
+  return loadGraphState()
+    .selfTestRuns.filter((run) => run.cardId === cardId)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export async function saveSelfTestQuestions(
+  questions: SelfTestQuestion[],
+): Promise<void> {
+  if (questions.length === 0) return;
+  const state = loadGraphState();
+  for (const question of questions) {
+    const index = state.selfTestQuestions.findIndex(
+      (item) => item.id === question.id,
+    );
+    if (index >= 0) state.selfTestQuestions[index] = question;
+    else state.selfTestQuestions.unshift(question);
+  }
+  saveGraphState(state);
+  for (const question of questions) {
+    const saved = await syncGraphRecordToNeo4j("selfTestQuestions", question);
+    if (!saved) {
+      console.error("[self-test] question write failed:", question.id);
+    }
+  }
+}
+
+export async function saveSelfTestRun(run: SelfTestRun): Promise<void> {
+  const state = loadGraphState();
+  const index = state.selfTestRuns.findIndex((item) => item.id === run.id);
+  if (index >= 0) state.selfTestRuns[index] = run;
+  else state.selfTestRuns.unshift(run);
+  saveGraphState(state);
+  const saved = await syncGraphRecordToNeo4j("selfTestRuns", run);
+  if (!saved) {
+    console.error("[self-test] run write failed:", run.id);
+  }
+}
+
+export async function patchCardSelfTest(
+  cardId: string,
+  patch: CardSelfTestState,
+): Promise<CapabilityCard | null> {
+  const state = loadGraphState();
+  const card = state.cards.find((item) => item.id === cardId);
+  if (!card) return null;
+  card.selfTest = {
+    offer: patch.offer,
+    changedCount: patch.changedCount,
+    baselineVersion: patch.baselineVersion,
+    latestRunId: patch.latestRunId,
+  };
+  saveGraphState(state);
+  await syncCardToNeo4j(card);
+  return card;
 }
 
 export function getCardDetailsBundle(cardId: string) {
