@@ -142,6 +142,10 @@ function PublicCardAskContent() {
 
   const starterQuestions = (card.exampleQuestions || []).slice(0, 4);
   const cardDocs = card.referenceDocs || [];
+  const mcpServers = card.mcpServers || [];
+  const liveMcp = mcpServers.some(
+    (server) => server.enabled && server.transport === "http",
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6 sm:px-6">
@@ -172,10 +176,28 @@ function PublicCardAskContent() {
                 {cardDocs.length > 0
                   ? ` and ${cardDocs.length} attached document${cardDocs.length === 1 ? "" : "s"}`
                   : ""}
+                {liveMcp
+                  ? ". Live MCP tools use the environment saved on the card, so you do not add keys"
+                  : ""}
                 . Maintained by {card.ownerName}.
               </p>
             </div>
           </div>
+          {mcpServers.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {mcpServers.map((server) => (
+                <span
+                  key={server.id}
+                  className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-medium text-brand-800"
+                >
+                  {server.name || "MCP server"}
+                  {server.enabled && server.transport === "http"
+                    ? " · live"
+                    : ""}
+                </span>
+              ))}
+            </div>
+          )}
           {cardDocs.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {cardDocs.slice(0, 6).map((doc) => (
@@ -248,7 +270,9 @@ function PublicCardAskContent() {
           {(chatStatus === "submitted" || chatStatus === "streaming") && (
             <div className="flex items-center gap-2 text-xs text-ink-muted">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" />
-              Reading the shared card and documents...
+              {liveMcp
+                ? "Reading the card and calling its MCP server..."
+                : "Reading the shared card and documents..."}
             </div>
           )}
         </div>

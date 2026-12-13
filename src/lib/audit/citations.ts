@@ -23,6 +23,7 @@ export interface AuditCitationDraft {
     | "prompt"
     | "live_github"
     | "live_connector"
+    | "mcp"
     | "attachment";
   label: string;
   why: string;

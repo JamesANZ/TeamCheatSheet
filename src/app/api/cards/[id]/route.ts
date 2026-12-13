@@ -15,6 +15,7 @@ import {
   toPublicCardView,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
+import { McpConfigError, withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { CapabilityCard, CardVisibility } from "@/lib/types";
 
 /**
@@ -108,7 +109,7 @@ export async function GET(
       ? toPublicCardView(bundle.card)
       : access.isOwner
         ? bundle.card
-        : { ...bundle.card, selfTest: undefined },
+        : { ...withoutMcpSecrets(bundle.card), selfTest: undefined },
     creatorConnections:
       access.isOwner || access.canContribute
         ? getCardCreatorConnectionsSummary(bundle.card)
@@ -155,6 +156,7 @@ export async function PATCH(
         | "rules"
         | "exampleQuestions"
         | "toolConnectors"
+        | "mcpServers"
         | "bookmarks"
         | "skills"
         | "systemPrompts"
@@ -191,9 +193,10 @@ export async function PATCH(
     }
     return NextResponse.json({ card: updated });
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Update failed";
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Update failed" },
-      { status: 403 },
+      { error: message },
+      { status: err instanceof McpConfigError ? 400 : 403 },
     );
   }
 }
