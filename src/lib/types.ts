@@ -395,6 +395,10 @@ export interface CapabilityCard {
   referenceDocs: ReferenceDoc[];
   /** Owner-only self-test progress. Omitted from public card views. */
   selfTest?: CardSelfTestState;
+  /**
+   * Counts teammates can see. Question text and source excerpts stay with the owner.
+   */
+  quality?: CardQualityStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -593,7 +597,12 @@ export interface GraphContextPacket {
   }>;
 }
 
-export type AuditKind = "ask" | "public_ask" | "mcp" | "self_test";
+export type AuditKind =
+  | "ask"
+  | "public_ask"
+  | "mcp"
+  | "self_test"
+  | "card_review";
 
 export type SelfTestKind = "answerable" | "trap";
 
@@ -672,6 +681,179 @@ export interface CardSelfTestState {
   changedCount: number;
   baselineVersion?: number;
   latestRunId?: string;
+}
+
+/**
+ * @notice Counts only. Safe to show teammates who cannot open the connected sources.
+ */
+export interface CardQualityStatus {
+  openQuestions: number;
+  openConflicts: number;
+  pendingUpdates: number;
+  reviewedAt?: string;
+  reviewedVersion?: number;
+}
+
+export type GapRubric =
+  | "location"
+  | "definition"
+  | "owner"
+  | "contradiction"
+  | "missing"
+  | "stale";
+
+export type GapTarget = "summary" | "bookmark" | "rule" | "concept" | "owner";
+
+export type GapSourceKind =
+  | "card"
+  | "attachment"
+  | "google_drive"
+  | "github"
+  | "notion"
+  | "other";
+
+export type GapQuestionStatus = "open" | "answered" | "dismissed";
+
+/**
+ * @notice A question for the creator. It does not say whether a fact is true.
+ */
+export interface GapQuestion {
+  id: string;
+  rubric: GapRubric;
+  question: string;
+  suggestion: string;
+  target: GapTarget;
+  sourceIds: string[];
+  status: GapQuestionStatus;
+  fingerprint: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConflictSide {
+  id: string;
+  sourceId: string;
+  label: string;
+  url?: string;
+  claim: string;
+  kind: GapSourceKind;
+  /** True when the claim came from a source the card's viewers may not be able to open. */
+  restricted: boolean;
+}
+
+export interface SourceConflict {
+  id: string;
+  topic: string;
+  question: string;
+  sides: ConflictSide[];
+  status: "open" | "resolved";
+  chosenSideId?: string;
+  flaggedSideId?: string;
+  fingerprint: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+/**
+ * @notice A reversible text change. Path renames are the only low-risk auto-apply.
+ */
+export interface CardTextPatch {
+  appendToSummary?: string;
+  addBookmark?: {
+    label: string;
+    target: string;
+    note: string;
+    toolKey?: ToolKey;
+  };
+  addRule?: { title: string; instruction: string };
+  addConcept?: { name: string; summary: string; details: string };
+  replaceInCard?: { from: string; to: string };
+}
+
+export interface LivingUpdate {
+  id: string;
+  title: string;
+  why: string;
+  diff: string;
+  risk: "low" | "normal";
+  status: "pending" | "approved" | "declined";
+  sourceId: string;
+  sourceLabel: string;
+  sourceUrl?: string;
+  sourceKind: GapSourceKind;
+  change: "edited" | "added" | "renamed" | "removed";
+  patch: CardTextPatch;
+  fingerprint: string;
+  autoApplied?: boolean;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface SourceWatch {
+  id: string;
+  kind: GapSourceKind;
+  key: string;
+  label: string;
+  url?: string;
+  fingerprint: string;
+  excerpt: string;
+  modifiedAt?: string;
+  restricted: boolean;
+}
+
+export interface SourceFlag {
+  id: string;
+  sourceId: string;
+  sourceLabel: string;
+  sourceUrl?: string;
+  topic: string;
+  note: string;
+  notifiedEmail?: string;
+  createdAt: string;
+}
+
+export interface GapReviewEvent {
+  id: string;
+  at: string;
+  action:
+    | "reviewed"
+    | "answered"
+    | "dismissed"
+    | "suggestion"
+    | "approved"
+    | "declined"
+    | "auto_applied"
+    | "flagged"
+    | "resolved"
+    | "edited";
+  summary: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  version?: number;
+}
+
+/**
+ * @notice Owner-only review state for one card. Excerpts never go out on the public card view.
+ */
+export interface CardGapState {
+  id: string;
+  cardId: string;
+  reviewedVersion: number;
+  reviewedAt?: string;
+  modelId?: string;
+  judgeProvider?: string;
+  autoApplyLowRisk: boolean;
+  questions: GapQuestion[];
+  conflicts: SourceConflict[];
+  updates: LivingUpdate[];
+  watches: SourceWatch[];
+  flags: SourceFlag[];
+  log: GapReviewEvent[];
+  driveChannel?: {
+    id: string;
+    resourceId?: string;
+    expiration?: string;
+  };
 }
 
 export type AuditAuthMode =

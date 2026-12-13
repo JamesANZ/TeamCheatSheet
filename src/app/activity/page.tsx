@@ -17,12 +17,14 @@ const FILTERS: Array<{ id: "all" | AuditKind; label: string }> = [
   { id: "mcp", label: "MCP" },
   { id: "public_ask", label: "Public" },
   { id: "self_test", label: "Self-test" },
+  { id: "card_review", label: "Card review" },
 ];
 
 function kindLabel(kind: AuditKind): string {
   if (kind === "ask") return "Ask";
   if (kind === "mcp") return "MCP";
   if (kind === "self_test") return "Self-test";
+  if (kind === "card_review") return "Card review";
   return "Public Ask";
 }
 

@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/neo4j-keepalive",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/living-cards",
+      "schedule": "30 13 * * *"
     }
   ]
 }

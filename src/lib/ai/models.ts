@@ -47,6 +47,70 @@ export function getFastStructuredModel() {
   return anthropic("claude-haiku-5-5");
 }
 
+export type JudgeProvider = "google" | "xai" | "openai" | "anthropic";
+
+function providerHasKey(provider: JudgeProvider): boolean {
+  if (provider === "google") return Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
+  if (provider === "xai") return Boolean(process.env.XAI_API_KEY);
+  if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY);
+  return Boolean(process.env.ANTHROPIC_API_KEY);
+}
+
+/**
+ * @notice Provider that answers card questions. The gap judge must use a different one.
+ */
+export function getPrimaryChatProvider(): JudgeProvider | null {
+  const id = getPrimaryChatModelId();
+  if (id.startsWith("gemini")) return "google";
+  if (id.startsWith("grok")) return "xai";
+  if (id.startsWith("gpt")) return "openai";
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  return null;
+}
+
+const JUDGE_MODELS: Record<JudgeProvider, { modelId: string; model: () => ReturnType<typeof google> }> = {
+  anthropic: {
+    modelId: "claude-haiku-5-5",
+    model: () => anthropic("claude-haiku-5-5"),
+  },
+  openai: {
+    modelId: "gpt-5.4-mini",
+    model: () => openai("gpt-5.4-mini"),
+  },
+  xai: {
+    modelId: "grok-3-mini",
+    model: () => xai("grok-3-mini"),
+  },
+  google: {
+    modelId: "gemini-2.5-flash",
+    model: () => google("gemini-2.5-flash"),
+  },
+};
+
+/**
+ * @notice A judge from a different provider than the model that answers card questions.
+ * @return Null when every configured key belongs to the answering provider.
+ */
+export function getJudgeSelection(): {
+  provider: JudgeProvider;
+  modelId: string;
+  model: ReturnType<typeof google>;
+} | null {
+  const primary = getPrimaryChatProvider();
+  const order: JudgeProvider[] = ["anthropic", "openai", "xai", "google"];
+  for (const provider of order) {
+    if (provider === primary) continue;
+    if (!providerHasKey(provider)) continue;
+    const picked = JUDGE_MODELS[provider];
+    return {
+      provider,
+      modelId: picked.modelId,
+      model: picked.model(),
+    };
+  }
+  return null;
+}
+
 /**
  * @notice Deterministic local hash vector used only when external embedding APIs are unreachable.
  * @dev Preserves strict 1536-dimension compatibility with Neo4j vector indexes.

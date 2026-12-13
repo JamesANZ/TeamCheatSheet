@@ -12,6 +12,7 @@ import {
   CardBookmark,
   CardConcept,
   CardContributor,
+  CardGapState,
   CardInvitation,
   CardRule,
   CardSkill,
@@ -93,6 +94,7 @@ interface PersistedGraphState {
   emailChallenges: EmailDomainChallenge[];
   selfTestQuestions: SelfTestQuestion[];
   selfTestRuns: SelfTestRun[];
+  gapStates: CardGapState[];
   syncedToAuraAt?: string;
 }
 
@@ -137,6 +139,7 @@ function normalizeState(
       ? raw.selfTestQuestions
       : [],
     selfTestRuns: Array.isArray(raw.selfTestRuns) ? raw.selfTestRuns : [],
+    gapStates: Array.isArray(raw.gapStates) ? raw.gapStates : [],
     syncedToAuraAt: raw.syncedToAuraAt,
   };
 }
@@ -232,7 +235,8 @@ type GraphCollectionKey =
   | "accessRequests"
   | "emailChallenges"
   | "selfTestQuestions"
-  | "selfTestRuns";
+  | "selfTestRuns"
+  | "gapStates";
 
 /**
  * @notice Writes the durable copy to Postgres. Neo4j GraphRecord blobs are only a fallback when Postgres is not configured.
@@ -510,6 +514,7 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
           "emailChallenges",
           "selfTestQuestions",
           "selfTestRuns",
+          "gapStates",
         ];
         for (const collection of collections) {
           for (const item of snapshot[collection]) {
@@ -558,6 +563,7 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
           snapshot.selfTestQuestions,
         ),
         selfTestRuns: mergeById(current.selfTestRuns, snapshot.selfTestRuns),
+        gapStates: mergeById(current.gapStates, snapshot.gapStates),
         syncedToAuraAt: current.syncedToAuraAt || snapshot.syncedToAuraAt,
       };
       saveGraphState(merged);
@@ -3718,6 +3724,7 @@ export async function createCapabilityCard(input: {
     );
   }
 
+  scheduleGapReview(card.id);
   return card;
 }
 
@@ -3853,6 +3860,7 @@ export async function updateCapabilityCard(input: {
   });
   await syncCardToNeo4j(card);
   scheduleSelfTestRegression(card.id);
+  scheduleGapReview(card.id, input.changeSummary);
   return card;
 }
 
@@ -3920,6 +3928,7 @@ export async function appendContributorContext(input: {
     createdAt: now,
   });
   scheduleSelfTestRegression(card.id);
+  scheduleGapReview(card.id);
   await syncCardToNeo4j(card);
   return card;
 }
@@ -4081,6 +4090,64 @@ export async function patchCardSelfTest(
   saveGraphState(state);
   await syncCardToNeo4j(card);
   return card;
+}
+
+function countsForGap(gap: CardGapState) {
+  return {
+    openQuestions: gap.questions.filter((item) => item.status === "open").length,
+    openConflicts: gap.conflicts.filter((item) => item.status === "open").length,
+    pendingUpdates: gap.updates.filter((item) => item.status === "pending").length,
+    reviewedAt: gap.reviewedAt,
+    reviewedVersion: gap.reviewedVersion,
+  };
+}
+
+export function listCardIds(): string[] {
+  return loadGraphState().cards.map((card) => card.id);
+}
+
+export function getGapState(cardId: string): CardGapState | null {
+  const state = loadGraphState();
+  const card = state.cards.find((item) => item.id === cardId || item.slug === cardId);
+  if (!card) return null;
+  return state.gapStates.find((item) => item.cardId === card.id) || null;
+}
+
+/**
+ * @notice Saves the owner-only review and copies counts onto the card for teammates.
+ */
+export async function saveGapState(gap: CardGapState): Promise<CardGapState> {
+  const state = loadGraphState();
+  const index = state.gapStates.findIndex(
+    (item) => item.id === gap.id || item.cardId === gap.cardId,
+  );
+  if (index >= 0) state.gapStates[index] = gap;
+  else state.gapStates.unshift(gap);
+  const card = state.cards.find((item) => item.id === gap.cardId);
+  if (card) card.quality = countsForGap(gap);
+  saveGraphState(state);
+  if (card) await syncCardToNeo4j(card);
+  await syncGraphRecordToNeo4j("gapStates", gap);
+  return gap;
+}
+
+function scheduleGapReview(cardId: string, changeSummary?: string): void {
+  if (
+    changeSummary?.startsWith("Answered a gap question") ||
+    changeSummary?.startsWith("Approved a suggested update") ||
+    changeSummary?.startsWith("Auto-applied") ||
+    changeSummary?.startsWith("Kept ")
+  ) {
+    return;
+  }
+  void import("@/lib/cards/gap-runner")
+    .then((mod) => mod.runGapReview(cardId))
+    .catch((error) => {
+      console.error(
+        "[gap-review]",
+        error instanceof Error ? error.message : error,
+      );
+    });
 }
 
 export function getCardDetailsBundle(cardId: string) {

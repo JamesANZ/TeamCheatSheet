@@ -16,6 +16,7 @@ function kindLabel(kind: AuditKind): string {
   if (kind === "ask") return "Ask";
   if (kind === "mcp") return "MCP";
   if (kind === "self_test") return "Self-test";
+  if (kind === "card_review") return "Card review";
   return "Public Ask";
 }
 

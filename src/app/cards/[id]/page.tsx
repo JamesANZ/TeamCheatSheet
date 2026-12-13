@@ -41,6 +41,10 @@ import {
   SelfTestPanel,
   SelfTestRunList,
 } from "@/components/cards/self-test-panel";
+import {
+  GapReviewPanel,
+  QualityStatusBadge,
+} from "@/components/cards/gap-review-panel";
 import { McpQuickConnect } from "@/components/connectors/mcp-quick-connect";
 import {
   TOOL_CONNECTOR_CATALOG,
@@ -378,6 +382,7 @@ function CardDetailContent({ id }: { id: string }) {
                     Private
                   </span>
                 ) : null}
+                <QualityStatusBadge quality={card.quality} />
                 <span className="text-ink-muted">
                   Maintained by{" "}
                   <strong className="font-semibold text-ink">
@@ -524,6 +529,14 @@ function CardDetailContent({ id }: { id: string }) {
           )}
         </div>
       </div>
+
+      {isOwner && !editing && (
+        <GapReviewPanel
+          cardId={card.id}
+          cardVersion={card.version}
+          onCardUpdated={loadCard}
+        />
+      )}
 
       {isOwner && !editing && (
         <SelfTestPanel
