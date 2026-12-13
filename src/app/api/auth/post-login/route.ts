@@ -5,6 +5,10 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
+import {
+  onboardingCompletedFromStep,
+  onboardingStepFromRecord,
+} from "@/lib/state/machines";
 
 function sanitizeNextPath(raw: string | null): string {
   if (!raw) return "/";
@@ -35,7 +39,9 @@ export async function GET(req: Request) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (!user.onboardingCompleted) {
+  if (
+    !onboardingCompletedFromStep(onboardingStepFromRecord(user))
+  ) {
     const onboardingUrl = new URL("/onboarding/guided", url.origin);
     if (
       nextPath &&

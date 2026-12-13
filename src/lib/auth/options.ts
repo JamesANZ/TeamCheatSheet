@@ -14,11 +14,17 @@ import {
 } from "@/lib/connectors/github";
 import {
   authenticateWorkUser,
+  canonicalizeUserGithub,
   ensureGraphHydrated,
+  getGithubAccessToken,
   getUserByEmail,
   getUserById,
   upsertWorkUser,
 } from "@/lib/neo4j/graph-repository";
+import {
+  onboardingCompletedFromStep,
+  onboardingStepFromRecord,
+} from "@/lib/state/machines";
 
 function isRealAccountTokenId(id?: string): boolean {
   return typeof id === "string" && /^user-[0-9a-f]{8}$/i.test(id);
@@ -53,12 +59,10 @@ const providers: NextAuthOptions["providers"] = [
         verifiedEmails: user.verifiedEmails,
         role: user.role,
         department: user.department,
-        onboardingCompleted: Boolean(user.onboardingCompleted),
+        onboardingStep: onboardingStepFromRecord(user),
         activeOrgId: user.activeOrgId || null,
-        githubToken: user.connections?.github?.accessToken || user.githubToken,
-        githubUsername:
-          user.connections?.github?.username || user.githubUsername,
-        githubOrgs: user.connections?.github?.orgs || user.githubOrgs,
+        githubUsername: user.connections?.github?.username,
+        githubOrgs: user.connections?.github?.orgs,
       };
     },
   }),
@@ -197,13 +201,10 @@ export const authOptions: NextAuthOptions = {
       user.verifiedEmails = saved.verifiedEmails;
       user.role = saved.role;
       user.department = saved.department;
-      user.onboardingCompleted = Boolean(saved.onboardingCompleted);
+      user.onboardingStep = onboardingStepFromRecord(saved);
       user.activeOrgId = saved.activeOrgId || null;
-      user.githubToken =
-        saved.connections?.github?.accessToken || saved.githubToken;
-      user.githubUsername =
-        saved.connections?.github?.username || saved.githubUsername;
-      user.githubOrgs = saved.connections?.github?.orgs || saved.githubOrgs;
+      user.githubUsername = saved.connections?.github?.username;
+      user.githubOrgs = saved.connections?.github?.orgs;
       return true;
     },
     async jwt({ token, user }) {
@@ -218,9 +219,10 @@ export const authOptions: NextAuthOptions = {
         token.verifiedEmails = user.verifiedEmails;
         token.role = user.role;
         token.department = user.department;
-        token.onboardingCompleted = Boolean(user.onboardingCompleted);
+        token.onboardingStep = user.onboardingStep;
+        delete token.onboardingCompleted;
+        delete token.githubToken;
         token.activeOrgId = user.activeOrgId || null;
-        if (user.githubToken) token.githubToken = user.githubToken;
         if (user.githubUsername) token.githubUsername = user.githubUsername;
         if (user.githubOrgs) token.githubOrgs = user.githubOrgs;
       }
@@ -251,9 +253,8 @@ export const authOptions: NextAuthOptions = {
             name: typeof token.name === "string" ? token.name : undefined,
             role: token.role,
             department: token.department,
-            onboardingCompleted: token.onboardingCompleted,
+            onboardingStep: token.onboardingStep,
             activeOrgId: token.activeOrgId || undefined,
-            githubToken: token.githubToken,
             githubUsername: token.githubUsername,
             githubOrgs: token.githubOrgs,
           });
@@ -266,21 +267,14 @@ export const authOptions: NextAuthOptions = {
         token.workEmail = latest.workEmail;
         token.verifiedEmails = latest.verifiedEmails;
         token.role = latest.role;
-        token.department = latest.department;
-        token.onboardingCompleted = Boolean(latest.onboardingCompleted);
-        token.activeOrgId = latest.activeOrgId || null;
-        token.githubToken =
-          latest.connections?.github?.accessToken ||
-          latest.githubToken ||
-          token.githubToken;
-        token.githubUsername =
-          latest.connections?.github?.username ||
-          latest.githubUsername ||
-          token.githubUsername;
-        token.githubOrgs =
-          latest.connections?.github?.orgs ||
-          latest.githubOrgs ||
-          token.githubOrgs;
+        const canonical = canonicalizeUserGithub(latest);
+        token.department = canonical.department;
+        token.onboardingStep = onboardingStepFromRecord(canonical);
+        delete token.onboardingCompleted;
+        delete token.githubToken;
+        token.activeOrgId = canonical.activeOrgId || null;
+        token.githubUsername = canonical.connections?.github?.username;
+        token.githubOrgs = canonical.connections?.github?.orgs;
       }
 
       return token;
@@ -310,26 +304,24 @@ export const authOptions: NextAuthOptions = {
       session.user.role = latest?.role || token.role || "Team Member";
       session.user.department =
         latest?.department || token.department || "Operations";
-      session.user.onboardingCompleted = Boolean(
-        latest ? latest.onboardingCompleted : token.onboardingCompleted,
-      );
+      const step = latest
+        ? onboardingStepFromRecord(latest)
+        : onboardingStepFromRecord({
+            onboardingStep: token.onboardingStep,
+            name: typeof token.name === "string" ? token.name : "",
+            role: token.role,
+            activeOrgId: token.activeOrgId,
+          });
+      session.user.onboardingCompleted = onboardingCompletedFromStep(step);
       session.user.activeOrgId =
         (latest ? latest.activeOrgId : token.activeOrgId) || null;
-      session.user.githubConnected = Boolean(
-        latest?.connections?.github?.accessToken ||
-        latest?.githubToken ||
-        token.githubToken,
-      );
+      session.user.githubConnected = latest
+        ? Boolean(getGithubAccessToken(latest))
+        : false;
       session.user.githubUsername =
-        latest?.connections?.github?.username ||
-        latest?.githubUsername ||
-        token.githubUsername ||
-        null;
+        latest?.connections?.github?.username || token.githubUsername || null;
       session.user.githubOrgs =
-        latest?.connections?.github?.orgs ||
-        latest?.githubOrgs ||
-        token.githubOrgs ||
-        [];
+        latest?.connections?.github?.orgs || token.githubOrgs || [];
       return session;
     },
   },

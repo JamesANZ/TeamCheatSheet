@@ -64,10 +64,17 @@ export async function GET(
         { status: 403 },
       );
     }
+    const openRequest = getCardDetailsBundle(access.card.id)?.accessRequests.some(
+      (request) =>
+        request.status === "open" &&
+        request.requestType === "card_invite" &&
+        request.requesterEmail.toLowerCase() === user.email.toLowerCase(),
+    );
     return NextResponse.json(
       {
         error:
           "This Capability Card is private. Request an invitation from the card owner to view it.",
+        accessRequest: openRequest ? "sent" : "idle",
         stub:
           access.card.visibility === "org_stub_requestable"
             ? {

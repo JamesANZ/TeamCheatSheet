@@ -161,6 +161,14 @@ export interface WorkUser {
   personalSkills?: CardSkill[];
   personalSystemPrompts?: CardSystemPrompt[];
   connections?: UserStoredConnections;
+  /**
+   * Setup progress. `account` until the profile intake finishes, then
+   * `organisation` until an org is active, then `done`.
+   */
+  onboardingStep?: "account" | "organisation" | "done";
+  /**
+   * @deprecated Derived from `onboardingStep`. Still read on old rows.
+   */
   onboardingCompleted?: boolean;
   activeOrgId?: string;
   image?: string;
@@ -201,7 +209,12 @@ export interface Organization {
   allowedDomain?: string;
   allowedGithubOrg?: string;
   domainJoinPolicy?: DomainJoinPolicy;
+  /** Present only while the share code is on. Absence means disabled. */
   inviteCode?: string;
+  /**
+   * @deprecated Old switch. A stored `false` disables `inviteCode` until the
+   * next save clears the string. Missing does not mean enabled by itself.
+   */
   inviteCodeEnabled?: boolean;
   ownerId: string;
   members: OrgMember[];
@@ -429,8 +442,8 @@ export interface CapabilityCard {
   ownerEmail: string;
   ownerRole: string;
   contributors?: CardContributor[];
+  /** Who can open the card. There is no separate draft/published phase. */
   visibility: CardVisibility;
-  status: "draft" | "published";
   version: number;
   concepts: CardConcept[];
   rules: CardRule[];
@@ -463,6 +476,10 @@ export interface CardInvitation {
   invitedByName: string;
   status: "pending" | "accepted" | "revoked";
   selectedPlatform: WorkAIPlatform;
+  /**
+   * One phase per connector. The id lists below are a projection of this map.
+   */
+  connectorSetup?: Record<string, "completed" | "missing_access">;
   completedConnectorIds: string[];
   missingAccessConnectorIds: string[];
   createdAt: string;

@@ -31,6 +31,8 @@ These flows no longer keep parallel booleans for the same phase.
 
 ## Duplicates that can drift
 
+These nine are now one phase each. The transitions live in `src/lib/state/machines.ts` and the writers in `src/lib/neo4j/graph-repository.ts`. The notes below are the drift that the change removes.
+
 ### 1. Invitation status versus timestamps
 
 **Where:** `CardInvitation` and `OrgInvitation` in `src/lib/types.ts`. Writes in `src/lib/neo4j/graph-repository.ts` (`acceptOrgInvitation`, `revokeOrgInvitation`, `createCardInvitation`, `updateInvitationProgress`, `revokeCardInvitation`).

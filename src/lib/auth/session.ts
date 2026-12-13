@@ -10,6 +10,7 @@ import {
   getUserById,
   upsertWorkUser,
 } from "@/lib/neo4j/graph-repository";
+import { onboardingStepFromRecord } from "@/lib/state/machines";
 import { WorkUser } from "@/lib/types";
 
 export async function getCurrentWorkUser(): Promise<WorkUser | null> {
@@ -28,7 +29,14 @@ export async function getCurrentWorkUser(): Promise<WorkUser | null> {
     name: session.user.name || undefined,
     role: session.user.role || undefined,
     department: session.user.department || undefined,
-    onboardingCompleted: session.user.onboardingCompleted,
+    onboardingStep: session.user.onboardingCompleted
+      ? onboardingStepFromRecord({
+          onboardingCompleted: true,
+          name: session.user.name,
+          role: session.user.role,
+          activeOrgId: session.user.activeOrgId,
+        })
+      : "account",
     activeOrgId: session.user.activeOrgId || undefined,
     githubUsername: session.user.githubUsername || undefined,
     githubOrgs: session.user.githubOrgs,

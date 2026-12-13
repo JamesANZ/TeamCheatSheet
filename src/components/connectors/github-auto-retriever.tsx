@@ -86,7 +86,6 @@ export function GitHubAutoRetriever({
     return fromRepo ? normalizeOrgHandle(fromRepo.split("/")[0] || "") : "";
   }, [selectedRepos]);
 
-  const [ghConnected, setGhConnected] = useState(false);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [userOrgs, setUserOrgs] = useState<string[]>([]);
@@ -104,9 +103,11 @@ export function GitHubAutoRetriever({
   const [showTokenBox, setShowTokenBox] = useState(false);
   const [retrieve, dispatchRetrieve] = useReducer(githubRetrieveReducer, {
     status: "idle",
+    connection: "unknown",
     error: null,
     notice: null,
   });
+  const ghConnected = retrieve.connection === "connected";
   const connectingToken =
     retrieve.status === "busy" && retrieve.task === "connecting";
   const retrieving =
@@ -326,7 +327,7 @@ export function GitHubAutoRetriever({
       .then(async (d) => {
         if (!d) return;
         const isConn = Boolean(d.githubConnected);
-        setGhConnected(isConn);
+        dispatchRetrieve({ type: "link", connected: isConn });
         setGhUsername(d.githubUsername || null);
         setOauthConfigured(Boolean(d.oauthConfigured));
         setUserOrgs(Array.isArray(d.orgs) ? d.orgs : []);
@@ -380,7 +381,7 @@ export function GitHubAutoRetriever({
         });
         return;
       }
-      setGhConnected(true);
+      dispatchRetrieve({ type: "link", connected: true });
       setGhUsername(data.githubUsername);
       setUserOrgs(data.orgs || []);
       setTokenInput("");
@@ -400,7 +401,7 @@ export function GitHubAutoRetriever({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "disconnect" }),
     });
-    setGhConnected(false);
+    dispatchRetrieve({ type: "disconnect" });
     setGhUsername(null);
     setUserOrgs([]);
     setAccessGate(null);

@@ -5,7 +5,8 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useReducer, useRef, useState } from "react";
+import { submitReducer } from "@/lib/state/machines";
 import { Loader2, Shield, Users } from "lucide-react";
 import { planConnectorsForSignup } from "@/lib/catalog/role-connectors";
 import { TOOL_CONNECTOR_CATALOG } from "@/lib/catalog/templates-and-tools";
@@ -29,8 +30,12 @@ export function CardContributorPanel({
   const [toolKey, setToolKey] = useState<ToolKey | "">(
     card.toolConnectors[0]?.toolKey || "",
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitState, dispatchSubmit] = useReducer(submitReducer, {
+    status: "idle",
+  });
+  const submittingRef = useRef(false);
+  const busy = submitState.status === "submitting";
+  const error = submitState.status === "error" ? submitState.message : null;
   const [accepted, setAccepted] = useState(false);
   // Track by toolKey — never by provider. provider can be null for Linear/Jira
   // etc., and `null === null` would keep this modal stuck open forever.
@@ -75,9 +80,10 @@ export function CardContributorPanel({
   };
 
   const submit = async () => {
+    if (submittingRef.current) return;
     if (!title.trim() || !content.trim()) return;
-    setBusy(true);
-    setError(null);
+    submittingRef.current = true;
+    dispatchSubmit({ type: "submit" });
     try {
       const res = await fetch(`/api/cards/${card.id}/contribute`, {
         method: "POST",
@@ -90,16 +96,23 @@ export function CardContributorPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not add your context.");
+        dispatchSubmit({
+          type: "fail",
+          message: data.error || "Could not add your context.",
+        });
         return;
       }
       setTitle("");
       setContent("");
+      dispatchSubmit({ type: "succeed" });
       await onAdded();
     } catch {
-      setError("Network error while saving your context.");
+      dispatchSubmit({
+        type: "fail",
+        message: "Network error while saving your context.",
+      });
     } finally {
-      setBusy(false);
+      submittingRef.current = false;
     }
   };
 

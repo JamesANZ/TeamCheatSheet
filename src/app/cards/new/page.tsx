@@ -64,7 +64,7 @@ import {
   SourceStep,
   type ListedSource,
 } from "@/components/interview/source-step";
-import { studioWorkReducer } from "@/lib/state/machines";
+import { interviewChatBusy, studioWorkReducer } from "@/lib/state/machines";
 
 interface DraftConnector {
   toolKey: ToolKey;
@@ -251,11 +251,8 @@ function CreateCardStudioContent() {
     slack: [],
     notion: [],
   });
-  const [resourcesLoading, setResourcesLoading] = useState(false);
   const [contextOnly, setContextOnly] = useState(false);
   const [scanBrief, setScanBrief] = useState<ScanBrief | null>(null);
-  const [scanningSources, setScanningSources] = useState(false);
-  const [sourceError, setSourceError] = useState<string | null>(null);
   const [scanOwnedTargets, setScanOwnedTargets] = useState<string[]>([]);
   const [scanOwnedNoteTitles, setScanOwnedNoteTitles] = useState<string[]>([]);
 
@@ -297,9 +294,36 @@ function CreateCardStudioContent() {
     status: "idle",
     error: null,
   });
+  const activityRef = useRef<
+    "listing" | "scanning" | "chatting" | "extracting" | "publishing" | null
+  >(null);
+  const chatStatusRef = useRef("ready");
+  const beginActivity = (
+    task: "listing" | "scanning" | "chatting" | "extracting" | "publishing",
+  ) => {
+    if (activityRef.current) return false;
+    if (interviewChatBusy(chatStatusRef.current) && task !== "chatting") {
+      return false;
+    }
+    activityRef.current = task;
+    dispatchStudio({ type: "start", task });
+    return true;
+  };
+  const finishActivity = (
+    task: "listing" | "scanning" | "chatting" | "extracting" | "publishing",
+    message?: string,
+  ) => {
+    if (activityRef.current !== task) return;
+    activityRef.current = null;
+    if (message) dispatchStudio({ type: "fail", message });
+    else dispatchStudio({ type: "done" });
+  };
   const extracting = studio.status === "busy" && studio.task === "extracting";
   const publishing = studio.status === "busy" && studio.task === "publishing";
+  const resourcesLoading = studio.status === "busy" && studio.task === "listing";
+  const scanningSources = studio.status === "busy" && studio.task === "scanning";
   const errorMsg = studio.status === "idle" ? studio.error : null;
+  const sourceError = errorMsg;
 
   const activeTemplate = useMemo(
     () => resolveTemplateForDepartment(department),
@@ -513,7 +537,7 @@ function CreateCardStudioContent() {
   useEffect(() => {
     if (status !== "authenticated") return;
     let cancelled = false;
-    setResourcesLoading(true);
+    if (!beginActivity("listing")) return;
     Promise.all(
       (["google_drive", "slack", "notion"] as const).map(async (provider) => {
         const res = await fetch(
@@ -538,10 +562,11 @@ function CreateCardStudioContent() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setResourcesLoading(false);
+        if (!cancelled) finishActivity("listing");
       });
     return () => {
       cancelled = true;
+      finishActivity("listing");
     };
   }, [status, openDrawerProvider]);
 
@@ -795,6 +820,18 @@ function CreateCardStudioContent() {
       }
     },
   });
+  const previousChatRef = useRef(chatStatus);
+  chatStatusRef.current = chatStatus;
+
+  useEffect(() => {
+    const previous = previousChatRef.current;
+    previousChatRef.current = chatStatus;
+    const wasBusy = interviewChatBusy(previous);
+    const busy = interviewChatBusy(chatStatus);
+    if (wasBusy && !busy && activityRef.current === "chatting") {
+      finishActivity("chatting");
+    }
+  }, [chatStatus]);
 
   const transcriptText = useMemo(() => {
     return messages
@@ -849,8 +886,7 @@ function CreateCardStudioContent() {
   };
 
   const handleScanSources = async () => {
-    setScanningSources(true);
-    setSourceError(null);
+    if (!beginActivity("scanning")) return;
     try {
       if (sourceRepos.length === 0 && pickedResources.length === 0) {
         if (docs.length === 0) {
@@ -870,6 +906,7 @@ function CreateCardStudioContent() {
             .join("\n\n"),
         });
         setLeftTab("interview");
+        finishActivity("scanning");
         return;
       }
 
@@ -1012,23 +1049,24 @@ function CreateCardStudioContent() {
       });
       setContextOnly(false);
       setLeftTab("interview");
+      finishActivity("scanning");
     } catch (err) {
-      setSourceError(
+      finishActivity(
+        "scanning",
         err instanceof Error ? err.message : "Could not read those sources.",
       );
-    } finally {
-      setScanningSources(false);
     }
   };
 
   const handleContextOnly = () => {
+    if (activityRef.current) return;
     setContextOnly(true);
-    setSourceError(null);
+    dispatchStudio({ type: "clear" });
     setLeftTab("interview");
   };
 
   const handleGeneratePreview = async () => {
-    dispatchStudio({ type: "start", task: "extracting" });
+    if (!beginActivity("extracting")) return;
     try {
       const combinedTranscript = [profileSummarySeed, transcriptText]
         .filter(Boolean)
@@ -1068,20 +1106,18 @@ function CreateCardStudioContent() {
             : data.draft.visibility ||
               (placement === "personal" ? "private" : "org_stub_requestable"),
       });
+      finishActivity("extracting");
     } catch (err) {
-      dispatchStudio({
-        type: "fail",
-        message:
-          err instanceof Error ? err.message : "Failed to build Skill Card.",
-      });
-    } finally {
-      dispatchStudio({ type: "done" });
+      finishActivity(
+        "extracting",
+        err instanceof Error ? err.message : "Failed to build Skill Card.",
+      );
     }
   };
 
   const handlePublishCard = async () => {
     if (!draft) return;
-    dispatchStudio({ type: "start", task: "publishing" });
+    if (!beginActivity("publishing")) return;
     try {
       const home = cardPlacementPayload(placement, teamsByOrgId);
       const res = await fetch("/api/cards", {
@@ -1104,12 +1140,13 @@ function CreateCardStudioContent() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to save Skill Card.");
       }
+      finishActivity("publishing");
       router.push(`/cards/${data.card.id}?selfTest=1`);
     } catch (err) {
-      dispatchStudio({
-        type: "fail",
-        message: err instanceof Error ? err.message : "Failed to publish.",
-      });
+      finishActivity(
+        "publishing",
+        err instanceof Error ? err.message : "Failed to publish.",
+      );
     }
   };
 
@@ -1190,7 +1227,7 @@ function CreateCardStudioContent() {
           <button
             type="button"
             onClick={handleGeneratePreview}
-            disabled={extracting || !canBuild}
+            disabled={studio.status === "busy" || !canBuild}
             className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50"
           >
             {extracting ? (
@@ -1373,7 +1410,13 @@ function CreateCardStudioContent() {
                   starterPrompt={starterPrompt}
                   messages={messages}
                   chatStatus={chatStatus}
-                  onSendMessage={(text) => sendMessage({ text })}
+                  onSendMessage={(text) => {
+                    if (activityRef.current && activityRef.current !== "chatting") {
+                      return;
+                    }
+                    if (!activityRef.current && !beginActivity("chatting")) return;
+                    void sendMessage({ text });
+                  }}
                   attachedDocs={docs.map((doc) => ({
                     title: doc.title,
                     content: doc.content,
@@ -1795,7 +1838,7 @@ function CreateCardStudioContent() {
                 </span>
                 <button
                   type="button"
-                  disabled={publishing}
+                  disabled={studio.status === "busy"}
                   onClick={handlePublishCard}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >

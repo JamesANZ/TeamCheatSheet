@@ -120,7 +120,8 @@ function CardDetailContent({ id }: { id: string }) {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const savingVisibility =
+    cardView.status === "ready" && cardView.visibility === "saving";
   const [editing, setEditing] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
@@ -174,6 +175,7 @@ function CardDetailContent({ id }: { id: string }) {
         type: "deny",
         message: data.error || "Unable to view this Skill Card.",
         stub: data.stub || null,
+        accessRequest: data.accessRequest === "sent" ? "sent" : "idle",
       });
       return;
     }
@@ -207,10 +209,11 @@ function CardDetailContent({ id }: { id: string }) {
   };
 
   const handleVisibilityChange = async (visibility: CardVisibility) => {
-    if (!bundle?.isOwner) return;
-    setVisibilitySaving(true);
+    if (cardView.status !== "ready" || !cardView.data.isOwner) return;
+    const cardId = cardView.data.card.id;
+    dispatchCardView({ type: "visibility-start" });
     try {
-      const res = await fetch(`/api/cards/${bundle.card.id}`, {
+      const res = await fetch(`/api/cards/${cardId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -222,7 +225,7 @@ function CardDetailContent({ id }: { id: string }) {
         await loadCard();
       }
     } finally {
-      setVisibilitySaving(false);
+      dispatchCardView({ type: "visibility-end" });
     }
   };
 
@@ -1019,7 +1022,7 @@ function CardDetailContent({ id }: { id: string }) {
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={visibilitySaving}
+                    disabled={savingVisibility}
                     onClick={() => void handleVisibilityChange(opt.value)}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
                       card.visibility === opt.value

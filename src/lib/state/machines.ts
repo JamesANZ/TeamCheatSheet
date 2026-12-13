@@ -111,18 +111,32 @@ export type GuardedResource<T, Stub> =
       stub: Stub | null;
       accessRequest: "idle" | "sent";
     }
-  | { status: "ready"; data: T; invite: "idle" | "sending" };
+  | {
+      status: "ready";
+      data: T;
+      invite: "idle" | "sending";
+      visibility: "idle" | "saving";
+    };
 
 export type GuardedResourceEvent<T, Stub> =
   | { type: "load" }
   | { type: "ready"; data: T }
-  | { type: "deny"; message: string; stub: Stub | null }
+  | {
+      type: "deny";
+      message: string;
+      stub: Stub | null;
+      accessRequest?: "idle" | "sent";
+    }
   | { type: "request-sent" }
   | { type: "invite-start" }
-  | { type: "invite-end" };
+  | { type: "invite-end" }
+  | { type: "visibility-start" }
+  | { type: "visibility-end" };
 
 /**
- * @notice Card page. Denial (with its access request) and the ready card (with invite sending) are different phases.
+ * @notice Card page. Denial (with its access request) and the ready card
+ * (with invite sending and visibility saving) are different phases.
+ * Visibility saving cannot stay true after the card leaves the ready phase.
  */
 export function guardedResourceReducer<T, Stub>(
   state: GuardedResource<T, Stub>,
@@ -132,13 +146,18 @@ export function guardedResourceReducer<T, Stub>(
     case "load":
       return { status: "loading" };
     case "ready":
-      return { status: "ready", data: event.data, invite: "idle" };
+      return {
+        status: "ready",
+        data: event.data,
+        invite: "idle",
+        visibility: "idle",
+      };
     case "deny":
       return {
         status: "denied",
         message: event.message,
         stub: event.stub,
-        accessRequest: "idle",
+        accessRequest: event.accessRequest ?? "idle",
       };
     case "request-sent":
       if (state.status !== "denied") return state;
@@ -149,6 +168,16 @@ export function guardedResourceReducer<T, Stub>(
     case "invite-end":
       if (state.status !== "ready" || state.invite !== "sending") return state;
       return { ...state, invite: "idle" };
+    case "visibility-start":
+      if (state.status !== "ready" || state.visibility === "saving") {
+        return state;
+      }
+      return { ...state, visibility: "saving" };
+    case "visibility-end":
+      if (state.status !== "ready" || state.visibility !== "saving") {
+        return state;
+      }
+      return { ...state, visibility: "idle" };
     default:
       return state;
   }
@@ -245,7 +274,8 @@ export type ExclusiveWorkEvent<Task extends string> =
   | { type: "start"; task: Task }
   | { type: "fail"; message: string }
   | { type: "done" }
-  | { type: "reject"; message: string };
+  | { type: "reject"; message: string }
+  | { type: "clear" };
 
 /**
  * @notice One in-flight task. `done` after `fail` keeps the error.
@@ -267,6 +297,9 @@ export function exclusiveWorkReducer<Task extends string>(
     case "reject":
       if (state.status === "busy") return state;
       return { status: "idle", error: event.message };
+    case "clear":
+      if (state.status === "busy") return state;
+      return { status: "idle", error: null };
     default:
       return state;
   }
@@ -299,7 +332,21 @@ export const onboardingWorkReducer = (
   event: BootedWorkEvent<OnboardingTask>,
 ): BootedWork<OnboardingTask> => bootedWorkReducer(state, event);
 
-export type StudioTask = "discovering" | "extracting" | "publishing";
+export type StudioTask =
+  | "listing"
+  | "scanning"
+  | "chatting"
+  | "discovering"
+  | "extracting"
+  | "publishing";
+
+/**
+ * @notice Interview chat is in flight when the AI SDK has submitted or is streaming.
+ * Those two statuses are one phase for the new-card page.
+ */
+export function interviewChatBusy(chatStatus: string): boolean {
+  return chatStatus === "submitted" || chatStatus === "streaming";
+}
 
 export const studioWorkReducer = (
   state: ExclusiveWork<StudioTask>,
@@ -395,10 +442,95 @@ export function noticeTaskReducer<Task extends string>(
   }
 }
 
-export const githubRetrieveReducer = (
-  state: NoticeTask<GithubRetrieveTask>,
-  event: NoticeTaskEvent<GithubRetrieveTask>,
-): NoticeTask<GithubRetrieveTask> => noticeTaskReducer(state, event);
+export type GithubConnectionPhase = "unknown" | "disconnected" | "connected";
+
+export type GithubRetrieveState =
+  | {
+      status: "idle";
+      connection: GithubConnectionPhase;
+      error: string | null;
+      notice: string | null;
+    }
+  | {
+      status: "busy";
+      task: GithubRetrieveTask;
+      connection: GithubConnectionPhase;
+    };
+
+export type GithubRetrieveEvent =
+  | { type: "begin"; task: GithubRetrieveTask }
+  | { type: "succeed"; notice: string | null }
+  | { type: "fail"; message: string }
+  | { type: "clear" }
+  | { type: "link"; connected: boolean }
+  | { type: "disconnect" };
+
+/**
+ * @notice GitHub connect/retrieve. Connection is a phase of this machine.
+ * Connecting forces the disconnected phase so the connect form and the
+ * connected tools cannot show together. A status refresh during a task is ignored.
+ */
+export function githubRetrieveReducer(
+  state: GithubRetrieveState,
+  event: GithubRetrieveEvent,
+): GithubRetrieveState {
+  switch (event.type) {
+    case "begin":
+      if (event.task === "connecting") {
+        return {
+          status: "busy",
+          task: "connecting",
+          connection: "disconnected",
+        };
+      }
+      return {
+        status: "busy",
+        task: "retrieving",
+        connection:
+          state.connection === "connected" ? "connected" : "disconnected",
+      };
+    case "link":
+      if (state.status === "busy" && state.task === "retrieving") return state;
+      return {
+        status: "idle",
+        connection: event.connected ? "connected" : "disconnected",
+        error: null,
+        notice: state.status === "idle" ? state.notice : null,
+      };
+    case "disconnect":
+      return {
+        status: "idle",
+        connection: "disconnected",
+        error: null,
+        notice: null,
+      };
+    case "succeed":
+      return {
+        status: "idle",
+        connection:
+          state.connection === "connected" ? "connected" : "disconnected",
+        error: null,
+        notice: event.notice,
+      };
+    case "fail":
+      return {
+        status: "idle",
+        connection:
+          state.connection === "connected" ? "connected" : "disconnected",
+        error: event.message,
+        notice: null,
+      };
+    case "clear":
+      return {
+        status: "idle",
+        connection: state.connection,
+        error: null,
+        notice: null,
+      };
+    default:
+      return state;
+  }
+}
 
 export type ConnectionDrawerTask =
   | "connecting"
@@ -511,4 +643,290 @@ export function transitionSuggestion(
     throw new Error(`Suggestion is already ${from}.`);
   }
   return action === "approve" ? "approved" : "dismissed";
+}
+
+export type FetchResult<T> =
+  | { status: "loading" }
+  | { status: "ready"; data: T }
+  | { status: "failed"; message: string };
+
+export type FetchResultEvent<T> =
+  | { type: "load" }
+  | { type: "ready"; data: T }
+  | { type: "fail"; message: string };
+
+/**
+ * @notice A catalog fetch is loading, ready, or failed.
+ * Loading replaces any previous payload. Failure is not an empty catalog.
+ */
+export function fetchResultReducer<T>(
+  _state: FetchResult<T>,
+  event: FetchResultEvent<T>,
+): FetchResult<T> {
+  switch (event.type) {
+    case "load":
+      return { status: "loading" };
+    case "ready":
+      return { status: "ready", data: event.data };
+    case "fail":
+      return { status: "failed", message: event.message };
+    default:
+      return _state;
+  }
+}
+
+/**
+ * @notice Timestamps record when the current invitation phase was entered.
+ * Pending clears both. Accept keeps only acceptedAt. Revoke keeps only revokedAt.
+ */
+export function invitationPhaseStamps(
+  status: InvitationStatus,
+  enteredAt: string,
+): { acceptedAt?: string; revokedAt?: string } {
+  if (status === "accepted") return { acceptedAt: enteredAt };
+  if (status === "revoked") return { revokedAt: enteredAt };
+  return {};
+}
+
+export type StoredGithubConnection = {
+  accessToken: string;
+  username?: string;
+  orgs?: string[];
+  connectedAt: string;
+};
+
+/**
+ * @notice One GitHub connection. A nested token wins. A legacy token is copied
+ * in only when the nested token is missing. No token means disconnected.
+ */
+export function canonicalGithubConnection(input: {
+  nested?: {
+    accessToken?: string | null;
+    username?: string | null;
+    orgs?: string[] | null;
+    connectedAt?: string | null;
+  } | null;
+  legacyToken?: string | null;
+  legacyUsername?: string | null;
+  legacyOrgs?: string[] | null;
+  now: string;
+}): StoredGithubConnection | null {
+  const token =
+    input.nested?.accessToken?.trim() || input.legacyToken?.trim() || "";
+  if (!token) return null;
+  const username =
+    input.nested?.username?.trim() ||
+    input.legacyUsername?.trim() ||
+    undefined;
+  const nestedOrgs = (input.nested?.orgs || []).map((org) => org.trim()).filter(Boolean);
+  const legacyOrgs = (input.legacyOrgs || []).map((org) => org.trim()).filter(Boolean);
+  const orgs = nestedOrgs.length > 0 ? nestedOrgs : legacyOrgs;
+  return {
+    accessToken: token,
+    username,
+    orgs: orgs.length > 0 ? orgs : undefined,
+    connectedAt: input.nested?.connectedAt || input.now,
+  };
+}
+
+export type ConnectorSetupPhase = "completed" | "missing_access";
+
+/**
+ * @notice Build one phase per connector. An id in both lists is missing access.
+ */
+export function connectorSetupFromLists(
+  completed: string[] = [],
+  missing: string[] = [],
+): Record<string, ConnectorSetupPhase> {
+  const map: Record<string, ConnectorSetupPhase> = {};
+  for (const id of completed) {
+    const clean = id.trim();
+    if (clean) map[clean] = "completed";
+  }
+  for (const id of missing) {
+    const clean = id.trim();
+    if (clean) map[clean] = "missing_access";
+  }
+  return map;
+}
+
+/**
+ * @notice Replace one side of the map. An id named in both updates ends missing access.
+ */
+export function applyConnectorSetupUpdate(
+  current: Record<string, ConnectorSetupPhase>,
+  update: { completed?: string[]; missing?: string[] },
+): Record<string, ConnectorSetupPhase> {
+  const next = { ...current };
+  if (update.completed) {
+    for (const [id, phase] of Object.entries(next)) {
+      if (phase === "completed") delete next[id];
+    }
+    for (const id of update.completed) {
+      const clean = id.trim();
+      if (clean) next[clean] = "completed";
+    }
+  }
+  if (update.missing) {
+    for (const [id, phase] of Object.entries(next)) {
+      if (phase === "missing_access") delete next[id];
+    }
+    for (const id of update.missing) {
+      const clean = id.trim();
+      if (clean) next[clean] = "missing_access";
+    }
+  }
+  return next;
+}
+
+export function connectorSetupLists(
+  map: Record<string, ConnectorSetupPhase>,
+): {
+  completedConnectorIds: string[];
+  missingAccessConnectorIds: string[];
+} {
+  const completedConnectorIds: string[] = [];
+  const missingAccessConnectorIds: string[] = [];
+  for (const [id, phase] of Object.entries(map)) {
+    if (phase === "completed") completedConnectorIds.push(id);
+    else missingAccessConnectorIds.push(id);
+  }
+  return { completedConnectorIds, missingAccessConnectorIds };
+}
+
+export function readConnectorSetup(inv: {
+  connectorSetup?: Record<string, ConnectorSetupPhase> | null;
+  completedConnectorIds?: string[] | null;
+  missingAccessConnectorIds?: string[] | null;
+}): Record<string, ConnectorSetupPhase> {
+  if (inv.connectorSetup) {
+    const clean: Record<string, ConnectorSetupPhase> = {};
+    for (const [id, phase] of Object.entries(inv.connectorSetup)) {
+      if (phase === "completed" || phase === "missing_access") {
+        clean[id] = phase;
+      }
+    }
+    if (Object.keys(clean).length > 0) return clean;
+  }
+  return connectorSetupFromLists(
+    inv.completedConnectorIds || [],
+    inv.missingAccessConnectorIds || [],
+  );
+}
+
+export type AccessRequestStatus = "open" | "resolved";
+
+/**
+ * @notice An access request leaves open once. A second resolve is rejected.
+ */
+export function transitionAccessRequest(
+  from: AccessRequestStatus,
+  action: "resolve",
+): AccessRequestStatus {
+  if (from !== "open") {
+    throw new Error(`Access request is already ${from}.`);
+  }
+  return action === "resolve" ? "resolved" : from;
+}
+
+export function accessRequestIdentity(input: {
+  cardId: string;
+  requesterEmail: string;
+  requestType: string;
+  connectorName?: string | null;
+  resourceName?: string | null;
+}): string {
+  return [
+    input.cardId,
+    input.requesterEmail.trim().toLowerCase(),
+    input.requestType,
+    input.connectorName?.trim() || "",
+    input.resourceName?.trim() || "",
+  ].join("\n");
+}
+
+export type OnboardingStep = "account" | "organisation" | "done";
+
+/**
+ * @notice Setup progress is one step. A stored step is clamped so "done"
+ * requires a name, a role, and an organisation. The old boolean is only a
+ * fallback for rows that have not been rewritten.
+ */
+export function onboardingStepFromRecord(input: {
+  onboardingStep?: string | null;
+  onboardingCompleted?: boolean | null;
+  name?: string | null;
+  role?: string | null;
+  activeOrgId?: string | null;
+}): OnboardingStep {
+  const profile = Boolean(input.name?.trim() && input.role?.trim());
+  const org = Boolean(input.activeOrgId);
+  const stored = input.onboardingStep;
+  const step: OnboardingStep =
+    stored === "done" || stored === "organisation" || stored === "account"
+      ? stored
+      : input.onboardingCompleted
+        ? "organisation"
+        : "account";
+  if (!profile || step === "account") return "account";
+  return org ? "done" : "organisation";
+}
+
+export function onboardingCompletedFromStep(step: OnboardingStep): boolean {
+  return step !== "account";
+}
+
+/**
+ * @notice Finishing the profile moves account → organisation, or → done when an org is already active.
+ */
+export function completeOnboardingProfile(input: {
+  name?: string | null;
+  role?: string | null;
+  activeOrgId?: string | null;
+}): OnboardingStep {
+  if (!input.name?.trim() || !input.role?.trim()) return "account";
+  return input.activeOrgId ? "done" : "organisation";
+}
+
+/**
+ * @notice Gaining or losing an organisation moves organisation ↔ done.
+ * The account step stays put until the profile is finished.
+ */
+export function onboardingAfterOrgChange(
+  step: OnboardingStep,
+  activeOrgId?: string | null,
+): OnboardingStep {
+  if (step === "account") return "account";
+  return activeOrgId ? "done" : "organisation";
+}
+
+/**
+ * @notice A share code is on only when a code string is stored and the old
+ * switch is not explicitly off. A missing switch does not invent a code.
+ */
+export function readableInviteCode(org: {
+  inviteCode?: string | null;
+  inviteCodeEnabled?: boolean | null;
+}): string | null {
+  const code = org.inviteCode?.trim() || "";
+  if (!code || org.inviteCodeEnabled === false) return null;
+  return code;
+}
+
+/**
+ * @notice Next stored code. Disabling drops the string. Regenerating replaces it.
+ * Turning the code on keeps the current code, or mints one when none is active.
+ */
+export function nextInviteCode(input: {
+  inviteCode?: string | null;
+  inviteCodeEnabled?: boolean | null;
+  enable?: boolean;
+  regenerate?: boolean;
+  mint: () => string;
+}): string | undefined {
+  if (input.enable === false) return undefined;
+  const current = readableInviteCode(input) || undefined;
+  if (input.regenerate) return input.mint();
+  if (input.enable === true) return current || input.mint();
+  return current;
 }
