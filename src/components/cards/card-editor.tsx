@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { McpServerFields } from "@/components/cards/mcp-server-fields";
 import {
   DocumentAttachments,
   type AttachedDocument,
@@ -18,6 +19,7 @@ import {
 import type {
   CapabilityCard,
   CardConcept,
+  CardMcpServer,
   CardRule,
   ReferenceDoc,
 } from "@/lib/types";
@@ -44,6 +46,14 @@ export function CardEditor({
   const [summary, setSummary] = useState(card.summary || "");
   const [outOfScope, setOutOfScope] = useState(card.outOfScope || "");
   const [docs, setDocs] = useState<ReferenceDoc[]>(card.referenceDocs || []);
+  const [mcpServers, setMcpServers] = useState<CardMcpServer[]>(
+    (card.mcpServers || []).map((server) => ({
+      ...server,
+      headers: (server.headers || []).map((header) => ({ ...header })),
+      env: (server.env || []).map((item) => ({ ...item })),
+      args: [...(server.args || [])],
+    })),
+  );
   const [newDocs, setNewDocs] = useState<AttachedDocument[]>([]);
   const [rules, setRules] = useState<CardRule[]>(
     (card.rules || []).map((rule) => ({ ...rule })),
@@ -101,6 +111,7 @@ export function CardEditor({
           relatedConceptNames: concept.relatedConceptNames || [],
         })),
       referenceDocs,
+      mcpServers,
     };
   };
 
@@ -132,6 +143,7 @@ export function CardEditor({
             concepts: after.concepts,
             rules: after.rules,
             referenceDocs: after.referenceDocs,
+            mcpServers: after.mcpServers || [],
           },
         }),
       });
@@ -440,6 +452,8 @@ export function CardEditor({
           </div>
         ))}
       </div>
+
+      <McpServerFields servers={mcpServers} onChange={setMcpServers} />
 
       <label className="block space-y-1">
         <span className="text-xs font-semibold text-ink">

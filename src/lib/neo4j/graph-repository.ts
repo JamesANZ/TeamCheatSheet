@@ -77,6 +77,7 @@ import {
   userHasProvenDomain,
 } from "@/lib/auth/domain-verification";
 import { sendDomainVerificationEmail } from "@/lib/email/resend";
+import { normalizeMcpServers, withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { snapshotFromCard, snapshotsEqual } from "@/lib/cards/version-snapshot";
 
 interface PersistedGraphState {
@@ -3155,7 +3156,7 @@ export function isPublishedPublicCard(card: CapabilityCard): boolean {
 export function toPublicCardView(card: CapabilityCard): CapabilityCard {
   const { selfTest: _selfTest, ...rest } = card;
   return {
-    ...rest,
+    ...withoutMcpSecrets(rest),
     ownerEmail: card.ownerEmail,
     contributors: (card.contributors || []).map((c) => ({
       userId: c.userId,
@@ -3172,10 +3173,31 @@ export function toPublicCardView(card: CapabilityCard): CapabilityCard {
  * @notice Loads a published public card by id/slug without requiring a session.
  */
 export function getPublicCardById(cardId: string): CapabilityCard | null {
+  const record = getPublishedCardRecord(cardId);
+  return record ? toPublicCardView(record) : null;
+}
+
+/**
+ * @notice Full published card, including MCP secrets, for server-side chat only.
+ */
+export function getPublishedCardRecord(cardId: string): CapabilityCard | null {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
   if (!card || !isPublishedPublicCard(card)) return null;
-  return toPublicCardView(card);
+  return card;
+}
+
+export async function resolvePublishedCardRecord(
+  cardId: string,
+): Promise<CapabilityCard | null> {
+  let card = getPublishedCardRecord(cardId);
+  if (card) return card;
+  await ensureGraphHydrated(true);
+  card = getPublishedCardRecord(cardId);
+  if (card) return card;
+  await new Promise((r) => setTimeout(r, 400));
+  await ensureGraphHydrated(true);
+  return getPublishedCardRecord(cardId);
 }
 
 export async function resolvePublicCardById(
@@ -3739,6 +3761,7 @@ export async function updateCapabilityCard(input: {
       | "rules"
       | "exampleQuestions"
       | "toolConnectors"
+      | "mcpServers"
       | "bookmarks"
       | "skills"
       | "systemPrompts"
@@ -3808,6 +3831,9 @@ export async function updateCapabilityCard(input: {
       ...t,
       id: t.id || `conn-${crypto.randomUUID().slice(0, 8)}`,
     }));
+  }
+  if (input.patch.mcpServers !== undefined) {
+    card.mcpServers = normalizeMcpServers(input.patch.mcpServers);
   }
   if (input.patch.bookmarks !== undefined) {
     card.bookmarks = input.patch.bookmarks.map((b) => ({
@@ -3985,6 +4011,9 @@ export async function rollbackCapabilityCard(input: {
     Array.isArray(snap.systemPrompts)
   ) {
     patch.systemPrompts = snap.systemPrompts;
+  }
+  if (hasSnapshotKey(snap, "mcpServers") && Array.isArray(snap.mcpServers)) {
+    patch.mcpServers = snap.mcpServers;
   }
 
   const updated = await updateCapabilityCard({

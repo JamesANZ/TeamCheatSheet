@@ -25,6 +25,7 @@ import {
   updateCapabilityCard,
   updateUserProfile,
 } from "@/lib/neo4j/graph-repository";
+import { summarizeMcpForContext } from "@/lib/cards/mcp-config";
 import { TOOL_CONNECTOR_CATALOG } from "@/lib/catalog/templates-and-tools";
 import {
   citationsFromCards,
@@ -83,6 +84,9 @@ function formatCardMarkdown(card: CapabilityCard): string {
       ? `\n## Domain Topics & Architecture\n${card.concepts
           .map((c) => `- **${c.name}**: ${c.summary} — ${c.details}`)
           .join("\n")}`
+      : "",
+    summarizeMcpForContext(card.mcpServers)
+      ? `\n## MCP Servers\n${summarizeMcpForContext(card.mcpServers)}\nSkill chat calls enabled https servers with the saved environment. Secret values are not listed here.`
       : "",
     card.referenceDocs.length > 0
       ? `\n## Attached Reference Notes\n${card.referenceDocs

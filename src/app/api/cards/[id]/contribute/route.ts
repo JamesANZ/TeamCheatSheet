@@ -4,6 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
+import { withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { appendContributorContext } from "@/lib/neo4j/graph-repository";
 import { ToolKey } from "@/lib/types";
 
@@ -31,7 +32,12 @@ export async function POST(
       content: body.content || "",
       toolKey: body.toolKey,
     });
-    return NextResponse.json({ card });
+    const owner =
+      card.ownerId === user.id ||
+      card.ownerEmail.toLowerCase() === user.email.toLowerCase();
+    return NextResponse.json({
+      card: owner ? card : withoutMcpSecrets(card),
+    });
   } catch (err) {
     return NextResponse.json(
       {

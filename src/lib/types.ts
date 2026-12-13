@@ -305,6 +305,53 @@ export interface CardToolConnector {
 }
 
 /**
+ * @notice Where a saved environment value is sent when the skill chat calls an HTTP MCP server.
+ *         `placeholder` only fills `{{KEY}}` in the URL or headers.
+ */
+export type CardMcpEnvInject = "placeholder" | "header" | "query" | "bearer";
+
+/**
+ * @notice Environment value the card owner saves so visitors can use the MCP server without setup.
+ *         Secret values stay on the server and are omitted from public card views.
+ */
+export interface CardMcpEnvVar {
+  id: string;
+  key: string;
+  value: string;
+  secret: boolean;
+  inject: CardMcpEnvInject;
+  description?: string;
+}
+
+/**
+ * @notice Extra HTTP header sent with skill-chat calls. The value may contain `{{ENV_KEY}}`.
+ */
+export interface CardMcpHeader {
+  id: string;
+  name: string;
+  value: string;
+  secret: boolean;
+}
+
+/**
+ * @notice MCP server attached to a Skill Card.
+ *         `http` is a public HTTPS endpoint the skill chat calls.
+ *         `stdio` is an install command for Cursor or Claude, with env filled in for the owner.
+ */
+export interface CardMcpServer {
+  id: string;
+  name: string;
+  transport: "http" | "stdio";
+  url?: string;
+  command?: string;
+  args?: string[];
+  headers?: CardMcpHeader[];
+  env: CardMcpEnvVar[];
+  /** Skill chat calls enabled HTTPS servers. Local commands are install-only. */
+  enabled: boolean;
+}
+
+/**
  * @notice Specific repo, folder, channel, or URL bookmark telling teammates what lives where.
  */
 export interface CardBookmark {
@@ -389,6 +436,8 @@ export interface CapabilityCard {
   rules: CardRule[];
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
+  /** Live MCP servers and the environment visitors use without extra setup. */
+  mcpServers?: CardMcpServer[];
   bookmarks?: CardBookmark[];
   skills?: CardSkill[];
   systemPrompts?: CardSystemPrompt[];
@@ -454,6 +503,7 @@ export interface CardVersionSnapshot {
   rules: CardRule[];
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
+  mcpServers?: CardMcpServer[];
   department?: Department;
   tagline?: string;
   outOfScope?: string;
@@ -691,6 +741,7 @@ export type AuditCitationKind =
   | "prompt"
   | "live_github"
   | "live_connector"
+  | "mcp"
   | "attachment";
 
 /**

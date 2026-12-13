@@ -36,6 +36,7 @@ import {
 } from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { CardEditor } from "@/components/cards/card-editor";
+import { McpServerSummary } from "@/components/cards/mcp-server-fields";
 import { CardVersionHistory } from "@/components/cards/card-history";
 import {
   SelfTestPanel,
@@ -834,6 +835,8 @@ function CardDetailContent({ id }: { id: string }) {
               </div>
             </section>
           )}
+
+          <McpServerSummary servers={card.mcpServers || []} />
 
           {/* 2. Bookmarks + 3. Owner Notes side-by-side */}
           <div className="grid gap-5 lg:grid-cols-2">
