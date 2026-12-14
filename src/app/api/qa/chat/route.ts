@@ -6,6 +6,7 @@ import {
   createUIMessageStreamResponse,
   generateText,
   Output,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   UIMessage,
@@ -74,23 +75,37 @@ export async function POST(req: Request) {
         orgId: card.orgId,
         ownerId: card.ownerId,
       })),
-      citations: citationsFromContext({
-        packet: prepared.contextPacket,
-        cards: prepared.cardsToQueryLive.map((card) => ({
-          id: card.id,
-          title: card.title,
-          orgId: card.orgId,
-          ownerId: card.ownerId,
+      citations: [
+        ...citationsFromContext({
+          packet: prepared.contextPacket,
+          cards: prepared.cardsToQueryLive.map((card) => ({
+            id: card.id,
+            title: card.title,
+            orgId: card.orgId,
+            ownerId: card.ownerId,
+          })),
+          attachmentTitles: prepared.guestAttachments.map((doc) => doc.title),
+        }),
+        ...prepared.mcpCalls.map((call) => ({
+          kind: "mcp" as const,
+          label: `${call.serverName}: ${call.toolName}`,
+          why: call.ok
+            ? "Live MCP tool called with the environment saved on this Skill Card."
+            : "Live MCP tool failed.",
+          summary: call.summary,
         })),
-        attachmentTitles: prepared.guestAttachments.map((doc) => doc.title),
-      }),
+      ],
     });
   };
 
+  const hasMcpTools = Object.keys(prepared.mcpTools).length > 0;
   const result = streamText({
     model: getPrimaryChatModel(),
     instructions: prepared.instructions,
     messages: prepared.modelMessages,
+    ...(hasMcpTools
+      ? { tools: prepared.mcpTools, stopWhen: stepCountIs(5) }
+      : {}),
     onError: async ({ error }) => {
       await writeAskAudit({
         status: "error",

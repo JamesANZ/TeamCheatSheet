@@ -34,7 +34,6 @@ function sampleCard(): CapabilityCard {
     ownerEmail: "ada@example.com",
     ownerRole: "Owner",
     visibility: "private",
-    status: "published",
     version: 3,
     concepts: [
       {

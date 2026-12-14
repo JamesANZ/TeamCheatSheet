@@ -6,6 +6,7 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   UIMessage,
@@ -13,10 +14,12 @@ import {
 import { getPrimaryChatModel, getPrimaryChatModelId } from "@/lib/ai/models";
 import type { AuditCitationDraft } from "@/lib/audit/citations";
 import { mapFinishReason, recordAuditEvent } from "@/lib/audit/record";
+import { prepareMcpChat } from "@/lib/cards/mcp-chat";
+import { summarizeMcpForContext } from "@/lib/cards/mcp-config";
 import {
   ensureGraphHydrated,
   isPublishedPublicCard,
-  resolvePublicCardById,
+  resolvePublishedCardRecord,
 } from "@/lib/neo4j/graph-repository";
 import { CapabilityCard } from "@/lib/types";
 
@@ -85,6 +88,9 @@ function formatPublicCardContext(
     prompts ? `System prompts:\n${prompts}` : "System prompts: (none)",
     bookmarks ? `Bookmarks:\n${bookmarks}` : "Bookmarks: (none)",
     docs ? `Documents:\n${docs}` : "Documents: (none)",
+    summarizeMcpForContext(card.mcpServers)
+      ? `MCP servers:\n${summarizeMcpForContext(card.mcpServers)}`
+      : "MCP servers: (none)",
   ].join("\n\n");
 }
 
@@ -101,7 +107,7 @@ export async function POST(req: Request) {
   }
 
   await ensureGraphHydrated(true);
-  const card = await resolvePublicCardById(cardId);
+  const card = await resolvePublishedCardRecord(cardId);
   if (!card || !isPublishedPublicCard(card)) {
     return new Response("This card is not available for public Q&A.", {
       status: 404,
@@ -118,21 +124,24 @@ export async function POST(req: Request) {
 
   const latestQuestion = extractLatestUserText(body.messages);
   const cardContext = formatPublicCardContext(card, guestAttachments);
+  const mcp = await prepareMcpChat([card]);
 
   const instructions = `You are the public Q&A agent for the Skill Card "${card.title}" from TeamCheatSheet.
 You are answering an outsider who was given a share link. They do not have workplace logins.
 
 STYLE:
 1. Lead with a concise, direct, plain-English answer. Never use em-dashes.
-2. Answer only from the card context and guest attachments below.
-3. If the answer is not in those sources, say what is missing and stay inside the card's out-of-scope boundary.
-4. End with a short "Sources used" footer naming the card title and any document titles you relied on.
+2. Answer from the card context, guest attachments, and any MCP tool results.
+3. When an MCP tool can answer, call it. The owner already saved the environment, so do not ask the visitor for keys or say that live lookup is outside your scope.
+4. If the answer is not in those sources and no tool can fetch it, say what is missing and stay inside the card's out-of-scope boundary.
+5. End with a short "Sources used" footer naming the card title, any document titles, and any MCP server you called.
 
 === PUBLIC CARD CONTEXT ===
 ${cardContext}
 
 === LATEST QUESTION ===
-${latestQuestion || "(new conversation)"}`;
+${latestQuestion || "(new conversation)"}
+${mcp.prompt}`;
 
   const auditStarted = Date.now();
   const modelId = getPrimaryChatModelId();
@@ -172,7 +181,7 @@ ${latestQuestion || "(new conversation)"}`;
           kind: "card",
           cardId: card.id,
           label: card.title,
-          why: "Public question was answered from this published Skill Card only. Private connectors were not queried.",
+          why: "Public question was answered from this published Skill Card. Configured MCP servers were available to the chat.",
         },
         ...(card.rules || []).map((rule): AuditCitationDraft => ({
           kind: "rule",
@@ -190,14 +199,27 @@ ${latestQuestion || "(new conversation)"}`;
           summary: doc.content.slice(0, 2000),
           why: "Reference note published on this Skill Card.",
         })),
+        ...mcp.calls.map(
+          (call): AuditCitationDraft => ({
+            kind: "mcp",
+            cardId: card.id,
+            label: `${call.serverName}: ${call.toolName}`,
+            summary: call.summary,
+            why: call.ok
+              ? "Live MCP tool called with the environment saved on this Skill Card."
+              : "Live MCP tool failed.",
+          }),
+        ),
       ],
     });
   };
 
+  const hasMcpTools = Object.keys(mcp.tools).length > 0;
   const result = streamText({
     model: getPrimaryChatModel(),
     instructions,
     messages: await convertToModelMessages(body.messages),
+    ...(hasMcpTools ? { tools: mcp.tools, stopWhen: stepCountIs(5) } : {}),
     onError: async ({ error }) => {
       await writePublicAudit({
         status: "error",

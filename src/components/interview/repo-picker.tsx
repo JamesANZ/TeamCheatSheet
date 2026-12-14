@@ -4,7 +4,8 @@
  */
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import { fetchResultReducer } from "@/lib/state/machines";
 import { AlertTriangle, Loader2, Lock, RefreshCw } from "lucide-react";
 
 export type PickerRepo = {
@@ -38,34 +39,39 @@ export function InterviewRepoPicker({
   onToggle: (repo: PickerRepo, checked: boolean) => void;
   onClearSelection?: () => void;
 }) {
-  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [catalogState, dispatchCatalog] = useReducer(
+    fetchResultReducer<CatalogResponse>,
+    { status: "loading" },
+  );
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(true);
+  const loading = catalogState.status === "loading";
+  const catalog =
+    catalogState.status === "ready" ? catalogState.data : null;
+  const loadError =
+    catalogState.status === "failed" ? catalogState.message : null;
 
   const load = () => {
-    setLoading(true);
+    dispatchCatalog({ type: "load" });
     fetch("/api/connectors/github?mode=catalog")
-      .then(async (res) => (res.ok ? res.json() : null))
-      .then((data: CatalogResponse | null) => {
-        setCatalog(
-          data || {
-            githubConnected: false,
-            repos: [],
-            gates: [],
-            hasRepoScope: false,
-          },
-        );
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error("Could not load repositories from GitHub.");
+        }
+        return res.json() as Promise<CatalogResponse>;
       })
-      .catch(() =>
-        setCatalog({
-          githubConnected: false,
-          repos: [],
-          gates: [],
-          hasRepoScope: false,
-        }),
-      )
-      .finally(() => setLoading(false));
+      .then((data) => {
+        dispatchCatalog({ type: "ready", data });
+      })
+      .catch((err: unknown) => {
+        dispatchCatalog({
+          type: "fail",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Could not load repositories from GitHub.",
+        });
+      });
   };
 
   useEffect(() => {
@@ -145,6 +151,10 @@ export function InterviewRepoPicker({
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading repositories from GitHub...
             </div>
+          )}
+
+          {loadError && (
+            <p className="text-[11px] font-medium text-amber-800">{loadError}</p>
           )}
 
           {!loading && catalog && !catalog.githubConnected && (

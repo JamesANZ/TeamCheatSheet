@@ -15,6 +15,7 @@ import {
   toPublicCardView,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
+import { McpConfigError, withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { CapabilityCard, CardVisibility } from "@/lib/types";
 
 /**
@@ -63,10 +64,17 @@ export async function GET(
         { status: 403 },
       );
     }
+    const openRequest = getCardDetailsBundle(access.card.id)?.accessRequests.some(
+      (request) =>
+        request.status === "open" &&
+        request.requestType === "card_invite" &&
+        request.requesterEmail.toLowerCase() === user.email.toLowerCase(),
+    );
     return NextResponse.json(
       {
         error:
           "This Capability Card is private. Request an invitation from the card owner to view it.",
+        accessRequest: openRequest ? "sent" : "idle",
         stub:
           access.card.visibility === "org_stub_requestable"
             ? {
@@ -108,7 +116,7 @@ export async function GET(
       ? toPublicCardView(bundle.card)
       : access.isOwner
         ? bundle.card
-        : { ...bundle.card, selfTest: undefined },
+        : { ...withoutMcpSecrets(bundle.card), selfTest: undefined },
     creatorConnections:
       access.isOwner || access.canContribute
         ? getCardCreatorConnectionsSummary(bundle.card)
@@ -155,6 +163,7 @@ export async function PATCH(
         | "rules"
         | "exampleQuestions"
         | "toolConnectors"
+        | "mcpServers"
         | "bookmarks"
         | "skills"
         | "systemPrompts"
@@ -191,9 +200,10 @@ export async function PATCH(
     }
     return NextResponse.json({ card: updated });
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Update failed";
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Update failed" },
-      { status: 403 },
+      { error: message },
+      { status: err instanceof McpConfigError ? 400 : 403 },
     );
   }
 }

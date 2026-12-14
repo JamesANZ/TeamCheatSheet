@@ -43,7 +43,6 @@ function card(overrides: Partial<CapabilityCard> = {}): CapabilityCard {
     ownerEmail: "ada@example.com",
     ownerRole: "Finance owner",
     visibility: "private",
-    status: "published",
     version: 1,
     concepts: [
       {

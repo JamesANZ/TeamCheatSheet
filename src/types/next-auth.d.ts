@@ -29,9 +29,8 @@ declare module "next-auth" {
     verifiedEmails?: string[];
     role?: string;
     department?: Department;
-    onboardingCompleted?: boolean;
+    onboardingStep?: "account" | "organisation" | "done";
     activeOrgId?: string | null;
-    githubToken?: string;
     githubUsername?: string;
     githubOrgs?: string[];
   }
@@ -45,9 +44,8 @@ declare module "next-auth/jwt" {
     verifiedEmails?: string[];
     role?: string;
     department?: Department;
-    onboardingCompleted?: boolean;
+    onboardingStep?: "account" | "organisation" | "done";
     activeOrgId?: string | null;
-    githubToken?: string;
     githubUsername?: string;
     githubOrgs?: string[];
   }

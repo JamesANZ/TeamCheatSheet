@@ -29,7 +29,9 @@ export async function GET() {
   }
 
   const ghToken = getGithubAccessToken(user);
-  if (ghToken && !user.githubOrgs) {
+  const knownGithubOrgs =
+    user.connections?.github?.orgs || user.githubOrgs || [];
+  if (ghToken && knownGithubOrgs.length === 0) {
     const [orgs, emailInfo] = await Promise.all([
       listUserGitHubOrgs(ghToken),
       fetchVerifiedGitHubEmails(ghToken),

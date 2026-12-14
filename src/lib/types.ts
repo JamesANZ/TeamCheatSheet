@@ -161,6 +161,14 @@ export interface WorkUser {
   personalSkills?: CardSkill[];
   personalSystemPrompts?: CardSystemPrompt[];
   connections?: UserStoredConnections;
+  /**
+   * Setup progress. `account` until the profile intake finishes, then
+   * `organisation` until an org is active, then `done`.
+   */
+  onboardingStep?: "account" | "organisation" | "done";
+  /**
+   * @deprecated Derived from `onboardingStep`. Still read on old rows.
+   */
   onboardingCompleted?: boolean;
   activeOrgId?: string;
   image?: string;
@@ -201,7 +209,12 @@ export interface Organization {
   allowedDomain?: string;
   allowedGithubOrg?: string;
   domainJoinPolicy?: DomainJoinPolicy;
+  /** Present only while the share code is on. Absence means disabled. */
   inviteCode?: string;
+  /**
+   * @deprecated Old switch. A stored `false` disables `inviteCode` until the
+   * next save clears the string. Missing does not mean enabled by itself.
+   */
   inviteCodeEnabled?: boolean;
   ownerId: string;
   members: OrgMember[];
@@ -305,6 +318,53 @@ export interface CardToolConnector {
 }
 
 /**
+ * @notice Where a saved environment value is sent when the skill chat calls an HTTP MCP server.
+ *         `placeholder` only fills `{{KEY}}` in the URL or headers.
+ */
+export type CardMcpEnvInject = "placeholder" | "header" | "query" | "bearer";
+
+/**
+ * @notice Environment value the card owner saves so visitors can use the MCP server without setup.
+ *         Secret values stay on the server and are omitted from public card views.
+ */
+export interface CardMcpEnvVar {
+  id: string;
+  key: string;
+  value: string;
+  secret: boolean;
+  inject: CardMcpEnvInject;
+  description?: string;
+}
+
+/**
+ * @notice Extra HTTP header sent with skill-chat calls. The value may contain `{{ENV_KEY}}`.
+ */
+export interface CardMcpHeader {
+  id: string;
+  name: string;
+  value: string;
+  secret: boolean;
+}
+
+/**
+ * @notice MCP server attached to a Skill Card.
+ *         `http` is a public HTTPS endpoint the skill chat calls.
+ *         `stdio` is an install command for Cursor or Claude, with env filled in for the owner.
+ */
+export interface CardMcpServer {
+  id: string;
+  name: string;
+  transport: "http" | "stdio";
+  url?: string;
+  command?: string;
+  args?: string[];
+  headers?: CardMcpHeader[];
+  env: CardMcpEnvVar[];
+  /** Skill chat calls enabled HTTPS servers. Local commands are install-only. */
+  enabled: boolean;
+}
+
+/**
  * @notice Specific repo, folder, channel, or URL bookmark telling teammates what lives where.
  */
 export interface CardBookmark {
@@ -382,13 +442,15 @@ export interface CapabilityCard {
   ownerEmail: string;
   ownerRole: string;
   contributors?: CardContributor[];
+  /** Who can open the card. There is no separate draft/published phase. */
   visibility: CardVisibility;
-  status: "draft" | "published";
   version: number;
   concepts: CardConcept[];
   rules: CardRule[];
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
+  /** Live MCP servers and the environment visitors use without extra setup. */
+  mcpServers?: CardMcpServer[];
   bookmarks?: CardBookmark[];
   skills?: CardSkill[];
   systemPrompts?: CardSystemPrompt[];
@@ -418,6 +480,10 @@ export interface CardInvitation {
   invitedByName: string;
   status: "pending" | "accepted" | "revoked";
   selectedPlatform: WorkAIPlatform;
+  /**
+   * One phase per connector. The id lists below are a projection of this map.
+   */
+  connectorSetup?: Record<string, "completed" | "missing_access">;
   completedConnectorIds: string[];
   missingAccessConnectorIds: string[];
   createdAt: string;
@@ -458,6 +524,7 @@ export interface CardVersionSnapshot {
   rules: CardRule[];
   exampleQuestions: ExampleQuestion[];
   toolConnectors: CardToolConnector[];
+  mcpServers?: CardMcpServer[];
   department?: Department;
   tagline?: string;
   outOfScope?: string;
@@ -873,6 +940,7 @@ export type AuditCitationKind =
   | "prompt"
   | "live_github"
   | "live_connector"
+  | "mcp"
   | "attachment";
 
 /**

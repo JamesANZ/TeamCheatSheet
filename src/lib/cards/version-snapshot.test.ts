@@ -21,7 +21,6 @@ function sampleCard(overrides: Partial<CapabilityCard> = {}): CapabilityCard {
     ownerEmail: "ada@example.com",
     ownerRole: "Owner",
     visibility: "private",
-    status: "published",
     version: 2,
     concepts: [
       {
@@ -179,6 +178,40 @@ describe("card version snapshots", () => {
 
     const renamed = snapshotFromCard(sampleCard({ title: "A+ FAQ revised" }));
     assert.equal(snapshotsEqual(left, renamed), false);
+  });
+
+  it("records an MCP server without writing secret values into the history line", () => {
+    const secret = "super-secret-value";
+    const withServer = snapshotFromCard(
+      sampleCard({
+        mcpServers: [
+          {
+            id: "mcp-evm0001",
+            name: "EVM",
+            transport: "http",
+            url: "https://mcp.example.com/mcp",
+            env: [
+              {
+                id: "env-key0001",
+                key: "API_KEY",
+                value: secret,
+                secret: true,
+                inject: "header",
+              },
+            ],
+            enabled: true,
+          },
+        ],
+      }),
+    );
+    const lines = versionChangeLines(withServer, snapshotFromCard(sampleCard()));
+    assert.ok(lines.some((line) => /MCP server added/i.test(line) && line.includes("EVM")));
+    assert.ok(!lines.some((line) => line.includes(secret)));
+
+    const legacy = snapshotFromCard(sampleCard());
+    delete legacy.mcpServers;
+    assert.equal(snapshotsEqual(snapshotFromCard(sampleCard()), legacy), true);
+    assert.equal(snapshotsEqual(withServer, legacy), false);
   });
 
   it("does not read a missing attachment list as zero attachments", () => {

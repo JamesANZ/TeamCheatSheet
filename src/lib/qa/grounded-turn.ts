@@ -5,6 +5,8 @@
 import {
   convertToModelMessages,
   generateText,
+  stepCountIs,
+  type Tool,
   type UIMessage,
 } from "ai";
 import { getPrimaryChatModel } from "@/lib/ai/models";
@@ -26,6 +28,8 @@ import type {
   GraphContextPacket,
   WorkUser,
 } from "@/lib/types";
+import { prepareMcpChat, type McpToolCallRecord } from "@/lib/cards/mcp-chat";
+import { summarizeMcpForContext } from "@/lib/cards/mcp-config";
 import { answerDeclines } from "@/lib/cards/self-test";
 import { buildGroundedInstructions } from "@/lib/qa/grounded-instructions";
 
@@ -43,6 +47,8 @@ export interface PreparedGroundedTurn {
   cardsToQueryLive: CapabilityCard[];
   guestAttachments: Array<{ title: string; content: string }>;
   sources: GroundedSource[];
+  mcpTools: Record<string, Tool>;
+  mcpCalls: McpToolCallRecord[];
 }
 
 function extractLatestUserText(messages: UIMessage[]): string {
@@ -140,6 +146,9 @@ function formatCardDump(card: CapabilityCard): string {
     prompts ? `  System Prompts:\n${prompts}` : "  System Prompts: (none)",
     rules ? `  Rules:\n${rules}` : "  Rules: (none)",
     docs ? `  Reference Docs:\n${docs}` : "  Reference Docs: (none)",
+    summarizeMcpForContext(card.mcpServers)
+      ? `  MCP servers:\n${summarizeMcpForContext(card.mcpServers)}`
+      : "  MCP servers: (none)",
   ].join("\n");
 }
 
@@ -328,14 +337,18 @@ export async function prepareGroundedTurn(input: {
     }),
   );
 
+  const mcp = await prepareMcpChat(cardsToQueryLive);
+
   return {
-    instructions,
+    instructions: `${instructions}${mcp.prompt}`,
     modelMessages: await convertToModelMessages(input.messages),
     latestQuestion,
     contextPacket,
     cardsToQueryLive,
     guestAttachments,
     sources,
+    mcpTools: mcp.tools,
+    mcpCalls: mcp.calls,
   };
 }
 
@@ -361,10 +374,14 @@ export async function answerGroundedQuestion(input: {
     selectedCardIds: [input.cardId],
   });
   try {
+    const hasMcpTools = Object.keys(prepared.mcpTools).length > 0;
     const { text } = await generateText({
       model: getPrimaryChatModel(),
       instructions: prepared.instructions,
       messages: prepared.modelMessages,
+      ...(hasMcpTools
+        ? { tools: prepared.mcpTools, stopWhen: stepCountIs(5) }
+        : {}),
     });
     const answer = text.trim();
     return {

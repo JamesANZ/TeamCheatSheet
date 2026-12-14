@@ -7,6 +7,7 @@ import type {
   CapabilityCard,
   CardBookmark,
   CardConcept,
+  CardMcpServer,
   CardRule,
   CardSkill,
   CardSystemPrompt,
@@ -61,6 +62,7 @@ export function snapshotFromCard(card: CapabilityCard): CardVersionSnapshot {
   const skills = structuredClone(card.skills || []);
   const systemPrompts = structuredClone(card.systemPrompts || []);
   const referenceDocs = structuredClone(card.referenceDocs || []);
+  const mcpServers = structuredClone(card.mcpServers || []);
 
   return {
     title: card.title,
@@ -77,6 +79,7 @@ export function snapshotFromCard(card: CapabilityCard): CardVersionSnapshot {
     rules,
     exampleQuestions,
     toolConnectors,
+    mcpServers,
     bookmarks,
     skills,
     systemPrompts,
@@ -120,7 +123,19 @@ export function snapshotsEqual(
       delete b[key];
     }
   }
-  return JSON.stringify(canonicalize(a)) === JSON.stringify(canonicalize(b));
+  const leftMcp = hasOwn(left, "mcpServers") ? left.mcpServers || [] : null;
+  const rightMcp = hasOwn(right, "mcpServers") ? right.mcpServers || [] : null;
+  delete a.mcpServers;
+  delete b.mcpServers;
+  if (JSON.stringify(canonicalize(a)) !== JSON.stringify(canonicalize(b))) {
+    return false;
+  }
+  if (leftMcp === null || rightMcp === null) {
+    return (leftMcp?.length ?? 0) === 0 && (rightMcp?.length ?? 0) === 0;
+  }
+  return (
+    JSON.stringify(canonicalize(leftMcp)) === JSON.stringify(canonicalize(rightMcp))
+  );
 }
 
 function namedLines<T>(
@@ -211,8 +226,21 @@ function firstStateLines(current: CardVersionSnapshot): string[] {
       ),
     );
   }
+  if (hasOwn(current, "mcpServers")) {
+    lines.push(...mcpStateLines(current.mcpServers));
+  }
 
   return lines;
+}
+
+function mcpStateLines(servers: CardMcpServer[] | undefined): string[] {
+  if (!servers || servers.length === 0) return ["No MCP servers."];
+  return servers.map((server) => {
+    const keys = (server.env || []).map((item) => item.key).filter(Boolean);
+    const kind = server.transport === "stdio" ? "local" : "https";
+    const state = server.enabled ? "on" : "off";
+    return `MCP server: ${server.name || "(untitled)"} (${kind}, ${state}${keys.length ? `, env ${keys.join(", ")}` : ""})`;
+  });
 }
 
 function itemKey(id: string | undefined, label: string): string {
@@ -327,6 +355,19 @@ function promptChanged(
     !sameText(before.title, after.title) ||
     !sameText(before.promptText, after.promptText) ||
     before.sourceTool !== after.sourceTool
+  );
+}
+
+function mcpChanged(before: CardMcpServer, after: CardMcpServer): boolean {
+  return (
+    !sameText(before.name, after.name) ||
+    before.transport !== after.transport ||
+    before.enabled !== after.enabled ||
+    !sameText(before.url, after.url) ||
+    !sameText(before.command, after.command) ||
+    JSON.stringify(before.args || []) !== JSON.stringify(after.args || []) ||
+    JSON.stringify(before.headers || []) !== JSON.stringify(after.headers || []) ||
+    JSON.stringify(before.env || []) !== JSON.stringify(after.env || [])
   );
 }
 
@@ -489,6 +530,24 @@ function diffLines(
         promptChanged,
       ),
     );
+  }
+  if (hasOwn(previous, "mcpServers") && hasOwn(current, "mcpServers")) {
+    lines.push(
+      ...diffList(
+        previous.mcpServers,
+        current.mcpServers,
+        "MCP server",
+        (server) => server.name,
+        mcpChanged,
+      ),
+    );
+  } else if (
+    !hasOwn(previous, "mcpServers") &&
+    (current.mcpServers || []).length > 0
+  ) {
+    for (const server of current.mcpServers || []) {
+      lines.push(`MCP server added: ${quote(server.name)}.`);
+    }
   }
   lines.push(
     ...diffList(

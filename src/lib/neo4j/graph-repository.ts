@@ -56,9 +56,24 @@ import { peerMayUseCard } from "@/lib/catalog/role-connectors";
 import { listUserGitHubOrgs } from "@/lib/connectors/github";
 import { cosineSim, embedText, embedTexts } from "@/lib/ai/models";
 import {
+  accessRequestIdentity,
+  applyConnectorSetupUpdate,
+  canonicalGithubConnection,
+  completeOnboardingProfile,
+  connectorSetupLists,
+  invitationPhaseStamps,
+  nextInviteCode,
+  onboardingAfterOrgChange,
+  onboardingCompletedFromStep,
+  onboardingStepFromRecord,
+  readConnectorSetup,
+  readableInviteCode,
+  transitionAccessRequest,
   transitionInvitation,
   transitionJoinRequest,
   transitionSuggestion,
+  type ConnectorSetupPhase,
+  type OnboardingStep,
 } from "@/lib/state/machines";
 import {
   DOMAIN_CODE_MAX_ATTEMPTS,
@@ -78,6 +93,7 @@ import {
   userHasProvenDomain,
 } from "@/lib/auth/domain-verification";
 import { sendDomainVerificationEmail } from "@/lib/email/resend";
+import { normalizeMcpServers, withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { snapshotFromCard, snapshotsEqual } from "@/lib/cards/version-snapshot";
 
 interface PersistedGraphState {
@@ -392,8 +408,12 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
               : [],
             onboardingCompleted: Boolean(p.onboardingCompleted),
             activeOrgId: p.activeOrgId ? String(p.activeOrgId) : undefined,
+            githubToken: p.githubToken ? String(p.githubToken) : undefined,
             githubUsername: p.githubUsername
               ? String(p.githubUsername)
+              : undefined,
+            githubOrgs: Array.isArray(p.githubOrgs)
+              ? p.githubOrgs.map(String)
               : undefined,
             personalMcpToken: `tcs_mcp_${crypto
               .createHash("sha256")
@@ -576,6 +596,7 @@ export async function ensureGraphHydrated(force = false): Promise<void> {
 }
 
 async function syncUserToNeo4j(user: WorkUser): Promise<void> {
+  canonicalizeUserGithub(user);
   await withNeo4jSession(async (session) => {
     await session.run(
       `
@@ -587,11 +608,12 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
           u.department = $department,
           u.whatIOwn = $whatIOwn,
           u.askMeAbout = $askMeAbout,
-          u.onboardingCompleted = $onboardingCompleted,
+          u.onboardingStep = $onboardingStep,
           u.activeOrgId = $activeOrgId,
           u.githubUsername = $githubUsername,
           u.githubOrgs = $githubOrgs,
           u.createdAt = $createdAt
+      REMOVE u.onboardingCompleted
       `,
       {
         id: user.id,
@@ -602,10 +624,11 @@ async function syncUserToNeo4j(user: WorkUser): Promise<void> {
         department: user.department,
         whatIOwn: user.whatIOwn ?? "",
         askMeAbout: user.askMeAbout ?? [],
-        onboardingCompleted: Boolean(user.onboardingCompleted),
+        onboardingStep: onboardingStepFromRecord(user),
         activeOrgId: user.activeOrgId ?? "",
-        githubUsername: user.githubUsername ?? "",
-        githubOrgs: user.githubOrgs ?? [],
+        githubUsername:
+          user.connections?.github?.username || user.githubUsername || "",
+        githubOrgs: user.connections?.github?.orgs || user.githubOrgs || [],
         createdAt: user.createdAt,
       },
     );
@@ -747,10 +770,10 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
             c.ownerEmail = $ownerEmail,
             c.ownerRole = $ownerRole,
             c.visibility = $visibility,
-            c.status = $status,
             c.version = $version,
             c.createdAt = $createdAt,
             c.updatedAt = $updatedAt
+        REMOVE c.status
         MERGE (owner)-[:OWNS]->(c)
         WITH c
         OPTIONAL MATCH (c)-[oldOrgRel:BELONGS_TO_ORG|BELONGS_TO_TEAM]->()
@@ -775,7 +798,6 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
           ownerEmail: card.ownerEmail.toLowerCase(),
           ownerRole: card.ownerRole,
           visibility: card.visibility,
-          status: card.status,
           version: card.version,
           createdAt: card.createdAt,
           updatedAt: card.updatedAt,
@@ -973,6 +995,7 @@ async function syncCardToNeo4j(card: CapabilityCard): Promise<boolean> {
 }
 
 async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
+  writeConnectorSetup(inv);
   await withNeo4jSession(async (session) => {
     await session.executeWrite(async (tx) => {
       await tx.run(
@@ -999,6 +1022,11 @@ async function syncInvitationToNeo4j(inv: CardInvitation): Promise<void> {
         FOREACH (_ IN CASE WHEN u IS NOT NULL AND $status = 'accepted' THEN [1] ELSE [] END |
           MERGE (u)-[:INVITED_TO]->(c)
           MERGE (u)-[:HAS_INVITATION]->(i)
+        )
+        WITH i, c
+        OPTIONAL MATCH (u2:User {email: toLower($invitedEmail)})-[rel:INVITED_TO]->(c)
+        FOREACH (_ IN CASE WHEN $status <> 'accepted' AND rel IS NOT NULL THEN [1] ELSE [] END |
+          DELETE rel
         )
         `,
         {
@@ -1093,16 +1121,104 @@ export async function syncFullGraphToNeo4jAura(): Promise<{
 // Users, Registration, Authentication & Personal Profile
 // ============================================================================
 
+function settleOnboarding(user: WorkUser, markProfileComplete?: boolean): void {
+  const step = markProfileComplete
+    ? completeOnboardingProfile({
+        name: user.name,
+        role: user.role,
+        activeOrgId: user.activeOrgId,
+      })
+    : onboardingStepFromRecord(user);
+  user.onboardingStep = step;
+  delete user.onboardingCompleted;
+}
+
+function placeUserInOrg(user: WorkUser, orgId: string | undefined): void {
+  const step = onboardingStepFromRecord(user);
+  user.activeOrgId = orgId || undefined;
+  user.onboardingStep = onboardingAfterOrgChange(step, user.activeOrgId);
+  delete user.onboardingCompleted;
+}
+
 /**
- * @notice Canonical GitHub token: `connections.github.accessToken`.
- * Falls back to legacy top-level `githubToken` until all rows are migrated.
+ * @notice Copies a legacy top-level GitHub token into `connections.github`
+ * and drops the mirror fields so later reads have one connection.
+ */
+export function canonicalizeUserGithub(user: WorkUser): WorkUser {
+  const github = canonicalGithubConnection({
+    nested: user.connections?.github,
+    legacyToken: user.githubToken,
+    legacyUsername: user.githubUsername,
+    legacyOrgs: user.githubOrgs,
+    now: new Date().toISOString(),
+  });
+  user.connections = user.connections || {};
+  delete user.githubToken;
+  if (github) {
+    user.connections.github = github;
+    delete user.githubUsername;
+    delete user.githubOrgs;
+  } else {
+    delete user.connections.github;
+  }
+  settleOnboarding(user, false);
+  return user;
+}
+
+function commitInvitationPhase(
+  inv: {
+    status: "pending" | "accepted" | "revoked";
+    acceptedAt?: string;
+    revokedAt?: string;
+  },
+  event: "accept" | "revoke" | "reopen",
+): void {
+  const status = transitionInvitation(inv.status, event);
+  const stamps = invitationPhaseStamps(status, new Date().toISOString());
+  inv.status = status;
+  if (stamps.acceptedAt) inv.acceptedAt = stamps.acceptedAt;
+  else delete inv.acceptedAt;
+  if (stamps.revokedAt) inv.revokedAt = stamps.revokedAt;
+  else delete inv.revokedAt;
+}
+
+function writeConnectorSetup(
+  inv: CardInvitation,
+  update?: { completed?: string[]; missing?: string[] },
+): Record<string, ConnectorSetupPhase> {
+  const current = readConnectorSetup(inv);
+  const next = update ? applyConnectorSetupUpdate(current, update) : current;
+  const lists = connectorSetupLists(next);
+  inv.connectorSetup = next;
+  inv.completedConnectorIds = lists.completedConnectorIds;
+  inv.missingAccessConnectorIds = lists.missingAccessConnectorIds;
+  return next;
+}
+
+function resolveOpenCardInvites(
+  state: PersistedGraphState,
+  cardId: string,
+  email: string,
+): void {
+  const norm = email.trim().toLowerCase();
+  for (const req of state.accessRequests) {
+    if (
+      req.cardId === cardId &&
+      req.requesterEmail.toLowerCase() === norm &&
+      req.requestType === "card_invite" &&
+      req.status === "open"
+    ) {
+      req.status = transitionAccessRequest(req.status, "resolve");
+      void syncGraphRecordToNeo4j("accessRequests", req);
+    }
+  }
+}
+
+/**
+ * @notice Canonical GitHub token: `connections.github.accessToken` only.
  */
 export function getGithubAccessToken(user: WorkUser): string {
-  return (
-    user.connections?.github?.accessToken?.trim() ||
-    user.githubToken?.trim() ||
-    ""
-  );
+  return canonicalizeUserGithub(user).connections?.github?.accessToken || "";
 }
 
 export function isGithubConnected(user: WorkUser): boolean {
@@ -1112,9 +1228,10 @@ export function isGithubConnected(user: WorkUser): boolean {
 export function getUserConnectionsStatus(
   user: WorkUser,
 ): PublicConnectionStatus[] {
-  const c = user.connections || {};
-  const ghConnected = isGithubConnected(user);
-  const ghAccount = c.github?.username || user.githubUsername || null;
+  const canonical = canonicalizeUserGithub(user);
+  const c = canonical.connections || {};
+  const ghConnected = isGithubConnected(canonical);
+  const ghAccount = c.github?.username || null;
 
   return [
     {
@@ -1182,10 +1299,11 @@ export function getUserConnectionsStatus(
 }
 
 export function toPublicUserProfile(user: WorkUser) {
-  const ghConnected = isGithubConnected(user);
-  const ghUsername =
-    user.connections?.github?.username || user.githubUsername || null;
-  const ghOrgs = user.connections?.github?.orgs || user.githubOrgs || [];
+  const canonical = canonicalizeUserGithub(user);
+  const step = canonical.onboardingStep || onboardingStepFromRecord(canonical);
+  const ghConnected = isGithubConnected(canonical);
+  const ghUsername = canonical.connections?.github?.username || null;
+  const ghOrgs = canonical.connections?.github?.orgs || [];
 
   return {
     id: user.id,
@@ -1200,8 +1318,8 @@ export function toPublicUserProfile(user: WorkUser) {
     personalContextDocs: user.personalContextDocs || [],
     personalSkills: user.personalSkills || [],
     personalSystemPrompts: user.personalSystemPrompts || [],
-    connectionsStatus: getUserConnectionsStatus(user),
-    onboardingCompleted: Boolean(user.onboardingCompleted),
+    connectionsStatus: getUserConnectionsStatus(canonical),
+    onboardingCompleted: onboardingCompletedFromStep(step),
     activeOrgId: user.activeOrgId || null,
     githubConnected: ghConnected,
     githubUsername: ghUsername,
@@ -1270,7 +1388,7 @@ export async function registerWorkUser(input: {
       askMeAbout: [],
       preferredTools: [],
       personalContextDocs: [],
-      onboardingCompleted: false,
+      onboardingStep: "account",
       personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
       createdAt: new Date().toISOString(),
     };
@@ -1303,6 +1421,7 @@ export async function upsertWorkUser(input: {
   whatIOwn?: string;
   image?: string;
   onboardingCompleted?: boolean;
+  onboardingStep?: OnboardingStep;
   activeOrgId?: string;
   githubToken?: string;
   githubUsername?: string;
@@ -1337,12 +1456,14 @@ export async function upsertWorkUser(input: {
       ),
     ) ||
     (input.githubUsername
-      ? state.users.find(
-          (u) =>
-            u.githubUsername &&
-            u.githubUsername.toLowerCase() ===
-              input.githubUsername!.toLowerCase(),
-        )
+      ? state.users.find((u) => {
+          const name =
+            u.connections?.github?.username || u.githubUsername || "";
+          return (
+            name.length > 0 &&
+            name.toLowerCase() === input.githubUsername!.toLowerCase()
+          );
+        })
       : undefined);
 
   if (!user) {
@@ -1381,12 +1502,22 @@ export async function upsertWorkUser(input: {
       personalSkills: [],
       personalSystemPrompts: [],
       connections,
-      onboardingCompleted: Boolean(input.onboardingCompleted),
+      onboardingStep: input.onboardingStep
+        ? onboardingStepFromRecord({
+            onboardingStep: input.onboardingStep,
+            name: input.name,
+            role: input.role,
+            activeOrgId: input.activeOrgId,
+          })
+        : input.onboardingCompleted
+          ? completeOnboardingProfile({
+              name: input.name,
+              role: input.role,
+              activeOrgId: input.activeOrgId,
+            })
+          : "account",
       activeOrgId: input.activeOrgId || undefined,
       image: input.image,
-      githubToken: input.githubToken,
-      githubUsername: input.githubUsername,
-      githubOrgs: cleanGhOrgs,
       preferredGithubWorkOrg: input.preferredGithubWorkOrg?.trim() || undefined,
       personalMcpToken: `tcs_mcp_${crypto.randomBytes(12).toString("hex")}`,
       createdAt: now,
@@ -1402,12 +1533,11 @@ export async function upsertWorkUser(input: {
       user.whatIOwn = input.whatIOwn.trim();
     }
     if (input.image) user.image = input.image;
-    if (input.onboardingCompleted !== undefined) {
-      user.onboardingCompleted =
-        Boolean(user.onboardingCompleted) || Boolean(input.onboardingCompleted);
-    }
     if (input.activeOrgId && !user.activeOrgId) {
-      user.activeOrgId = input.activeOrgId;
+      placeUserInOrg(user, input.activeOrgId);
+    }
+    if (input.onboardingCompleted) {
+      settleOnboarding(user, true);
     }
     user.verifiedEmails = Array.from(
       new Set([
@@ -1427,34 +1557,30 @@ export async function upsertWorkUser(input: {
 
     if (input.githubToken !== undefined) {
       if (input.githubToken) {
-        // Canonical store is connections.github; mirror top-level for JWT rematerialize.
         user.connections.github = {
           accessToken: input.githubToken,
-          username: input.githubUsername || user.githubUsername,
-          orgs: cleanGhOrgs ?? user.githubOrgs ?? user.connections.github?.orgs,
+          username:
+            input.githubUsername || user.connections.github?.username,
+          orgs: cleanGhOrgs ?? user.connections.github?.orgs,
           connectedAt: now,
         };
-        user.githubToken = input.githubToken;
       } else {
         delete user.connections.github;
-        user.githubToken = "";
-        user.githubOrgs = [];
-        // Empty token means disconnect — drop the stale @username label too.
-        if (input.githubUsername === undefined || !input.githubUsername) {
-          user.githubUsername = "";
-        }
       }
     }
-    if (input.githubUsername !== undefined) {
-      user.githubUsername = input.githubUsername;
-      if (user.connections.github && input.githubUsername) {
-        user.connections.github.username = input.githubUsername;
-      }
+    if (
+      input.githubUsername &&
+      user.connections.github &&
+      input.githubToken !== ""
+    ) {
+      user.connections.github.username = input.githubUsername;
     }
     if (cleanGhOrgs !== undefined) {
-      user.githubOrgs = cleanGhOrgs;
       if (user.connections.github) {
         user.connections.github.orgs = cleanGhOrgs;
+        delete user.githubOrgs;
+      } else {
+        user.githubOrgs = cleanGhOrgs;
       }
     }
     if (input.preferredGithubWorkOrg !== undefined) {
@@ -1495,20 +1621,8 @@ export async function updateUserConnection<K extends ConnectionProviderKey>(
   user.connections = user.connections || {};
   if (value === null) {
     delete user.connections[provider];
-    if (provider === "github") {
-      // Keep legacy mirror cleared alongside the canonical nested token.
-      user.githubToken = "";
-      user.githubUsername = "";
-      user.githubOrgs = [];
-    }
   } else {
     user.connections[provider] = value;
-    if (provider === "github" && value) {
-      const ghVal = value as NonNullable<UserStoredConnections["github"]>;
-      user.githubToken = ghVal.accessToken;
-      user.githubUsername = ghVal.username || user.githubUsername;
-      if (ghVal.orgs) user.githubOrgs = ghVal.orgs;
-    }
   }
 
   saveGraphState(state);
@@ -1596,11 +1710,11 @@ export async function updateUserProfile(input: {
       addedAt: p.addedAt || now,
     }));
   }
-  if (input.onboardingCompleted !== undefined) {
-    user.onboardingCompleted = input.onboardingCompleted;
-  }
   if (input.activeOrgId !== undefined) {
-    user.activeOrgId = input.activeOrgId || undefined;
+    placeUserInOrg(user, input.activeOrgId || undefined);
+  }
+  if (input.onboardingCompleted) {
+    settleOnboarding(user, true);
   }
 
   // Membership rows keep their own copy of name, title, and email.
@@ -1987,7 +2101,6 @@ export async function createOrganization(input: {
       input.domainJoinPolicy ||
       (cleanDomain || cleanGithubOrg ? "auto_join" : "invite_only"),
     inviteCode: `join_${crypto.randomBytes(6).toString("hex")}`,
-    inviteCodeEnabled: true,
     ownerId: input.owner.id,
     members: [ownerMember],
     createdAt: now,
@@ -2034,7 +2147,7 @@ export async function createOrganization(input: {
 
   const userRecord = state.users.find((u) => u.id === input.owner.id);
   if (userRecord) {
-    userRecord.activeOrgId = orgId;
+    placeUserInOrg(userRecord, orgId);
   }
 
   saveGraphState(state);
@@ -2096,12 +2209,14 @@ export async function updateOrganization(input: {
   if (input.domainJoinPolicy !== undefined) {
     org.domainJoinPolicy = input.domainJoinPolicy;
   }
-  if (input.inviteCodeEnabled !== undefined) {
-    org.inviteCodeEnabled = input.inviteCodeEnabled;
-  }
-  if (input.regenerateInviteCode || !org.inviteCode) {
-    org.inviteCode = `join_${crypto.randomBytes(6).toString("hex")}`;
-  }
+  org.inviteCode = nextInviteCode({
+    inviteCode: org.inviteCode,
+    inviteCodeEnabled: org.inviteCodeEnabled,
+    enable: input.inviteCodeEnabled,
+    regenerate: input.regenerateInviteCode,
+    mint: () => `join_${crypto.randomBytes(6).toString("hex")}`,
+  });
+  delete org.inviteCodeEnabled;
   org.updatedAt = new Date().toISOString();
 
   saveGraphState(state);
@@ -2239,9 +2354,9 @@ export function discoverOrganizationsForUser(user: WorkUser) {
       : null;
   const workDomain = explicitWorkDomain || verifiedDomains[0] || null;
   const userGhOrgs = (
-    user.githubOrgs ||
-    user.connections?.github?.orgs ||
-    []
+    user.connections?.github?.orgs?.length
+      ? user.connections.github.orgs
+      : user.githubOrgs || []
   ).map((o) => o.trim());
   const userGhOrgsLower = new Set(userGhOrgs.map((o) => o.toLowerCase()));
   const personalGhLoginLower = (
@@ -2313,8 +2428,9 @@ export function discoverOrganizationsForUser(user: WorkUser) {
       }
       for (const m of org.members) {
         const memberUser = state.users.find((u) => u.id === m.userId);
-        const memberOrgs =
-          memberUser?.githubOrgs || memberUser?.connections?.github?.orgs || [];
+        const memberOrgs = memberUser?.connections?.github?.orgs?.length
+          ? memberUser.connections.github.orgs
+          : memberUser?.githubOrgs || [];
         for (const mo of memberOrgs) {
           const lower = mo.trim().toLowerCase();
           if (lower && lower !== personalGhLoginLower) {
@@ -2405,9 +2521,11 @@ export async function joinOrganizationByDomain(input: {
           githubOrgMatches = true;
           const userRec = state.users.find((u) => u.id === input.user.id);
           if (userRec) {
-            userRec.githubOrgs = liveOrgs;
             if (userRec.connections?.github) {
               userRec.connections.github.orgs = liveOrgs;
+              delete userRec.githubOrgs;
+            } else {
+              userRec.githubOrgs = liveOrgs;
             }
           }
         }
@@ -2458,7 +2576,7 @@ export async function joinOrganizationByDomain(input: {
 
   const userRecord = state.users.find((u) => u.id === input.user.id);
   if (userRecord) {
-    userRecord.activeOrgId = org.id;
+    placeUserInOrg(userRecord, org.id);
     await syncUserToNeo4j(userRecord);
   }
 
@@ -2494,7 +2612,7 @@ export async function joinOrganizationByCodeOrInvite(input: {
 
   // 2. Check workspace-level shareable inviteCode
   const org = state.organizations.find(
-    (o) => o.inviteCode === token && o.inviteCodeEnabled !== false,
+    (o) => readableInviteCode(o) === token,
   );
   if (!org) {
     throw new Error("Invalid or disabled invite code / link.");
@@ -2526,7 +2644,7 @@ export async function joinOrganizationByCodeOrInvite(input: {
 
   const userRecord = state.users.find((u) => u.id === input.user.id);
   if (userRecord) {
-    userRecord.activeOrgId = org.id;
+    placeUserInOrg(userRecord, org.id);
     await syncUserToNeo4j(userRecord);
   }
 
@@ -2651,7 +2769,7 @@ export async function reviewOrgJoinRequest(input: {
 
   const targetUser = state.users.find((u) => u.id === reqItem.userId);
   if (targetUser && !targetUser.activeOrgId) {
-    targetUser.activeOrgId = org.id;
+    placeUserInOrg(targetUser, org.id);
     await syncUserToNeo4j(targetUser);
   }
 
@@ -2673,7 +2791,7 @@ export async function setActiveOrganizationForUser(
     throw new Error("You are not a member of that organisation.");
   }
 
-  user.activeOrgId = org.id;
+  placeUserInOrg(user, org.id);
   saveGraphState(state);
   await syncUserToNeo4j(user);
   return user;
@@ -2700,8 +2818,14 @@ export function getOrganizationDetailsForUser(
   );
   const orgCards = state.cards.filter((c) => c.orgId === org.id);
 
+  const liveOrg = organizationWithLiveMembers(org, state.users);
+  const visibleCode = readableInviteCode(liveOrg) || undefined;
   return {
-    organization: organizationWithLiveMembers(org, state.users),
+    organization: {
+      ...liveOrg,
+      inviteCode: visibleCode,
+      inviteCodeEnabled: undefined,
+    },
     myRole,
     teams,
     orgInvitations:
@@ -2951,9 +3075,7 @@ export function getOrganizationByShareCode(code: string): {
   teams: Team[];
 } {
   const state = loadGraphState();
-  const org = state.organizations.find(
-    (o) => o.inviteCode === code && o.inviteCodeEnabled !== false,
-  );
+  const org = state.organizations.find((o) => readableInviteCode(o) === code);
   if (!org) return { teams: [] };
   const teams = state.teams.filter((t) => t.orgId === org.id);
   return { organization: org, teams };
@@ -3024,12 +3146,11 @@ export async function acceptOrgInvitation(input: {
     }
   }
 
-  inv.status = transitionInvitation(inv.status, "accept");
-  inv.acceptedAt = now;
+  commitInvitationPhase(inv, "accept");
 
   const userRecord = state.users.find((u) => u.id === input.user.id);
   if (userRecord) {
-    userRecord.activeOrgId = org.id;
+    placeUserInOrg(userRecord, org.id);
   }
 
   saveGraphState(state);
@@ -3064,8 +3185,7 @@ export async function revokeOrgInvitation(input: {
   );
   if (!inv) throw new Error("Invitation not found.");
 
-  inv.status = transitionInvitation(inv.status, "revoke");
-  inv.revokedAt = new Date().toISOString();
+  commitInvitationPhase(inv, "revoke");
   saveGraphState(state);
   await syncGraphRecordToNeo4j("orgInvitations", inv);
   return inv;
@@ -3139,7 +3259,7 @@ export async function removeOrgMember(input: {
       removedUser.id,
       removedUser.email,
     );
-    removedUser.activeOrgId = remaining[0]?.id;
+    placeUserInOrg(removedUser, remaining[0]?.id);
   }
 
   saveGraphState(state);
@@ -3152,7 +3272,7 @@ export async function removeOrgMember(input: {
 // ============================================================================
 
 export function isPublishedPublicCard(card: CapabilityCard): boolean {
-  return card.visibility === "public" && card.status === "published";
+  return card.visibility === "public";
 }
 
 /**
@@ -3161,7 +3281,7 @@ export function isPublishedPublicCard(card: CapabilityCard): boolean {
 export function toPublicCardView(card: CapabilityCard): CapabilityCard {
   const { selfTest: _selfTest, ...rest } = card;
   return {
-    ...rest,
+    ...withoutMcpSecrets(rest),
     ownerEmail: card.ownerEmail,
     contributors: (card.contributors || []).map((c) => ({
       userId: c.userId,
@@ -3178,10 +3298,31 @@ export function toPublicCardView(card: CapabilityCard): CapabilityCard {
  * @notice Loads a published public card by id/slug without requiring a session.
  */
 export function getPublicCardById(cardId: string): CapabilityCard | null {
+  const record = getPublishedCardRecord(cardId);
+  return record ? toPublicCardView(record) : null;
+}
+
+/**
+ * @notice Full published card, including MCP secrets, for server-side chat only.
+ */
+export function getPublishedCardRecord(cardId: string): CapabilityCard | null {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === cardId || c.slug === cardId);
   if (!card || !isPublishedPublicCard(card)) return null;
-  return toPublicCardView(card);
+  return card;
+}
+
+export async function resolvePublishedCardRecord(
+  cardId: string,
+): Promise<CapabilityCard | null> {
+  let card = getPublishedCardRecord(cardId);
+  if (card) return card;
+  await ensureGraphHydrated(true);
+  card = getPublishedCardRecord(cardId);
+  if (card) return card;
+  await new Promise((r) => setTimeout(r, 400));
+  await ensureGraphHydrated(true);
+  return getPublishedCardRecord(cardId);
 }
 
 export async function resolvePublicCardById(
@@ -3410,7 +3551,6 @@ export function getWorkspaceOverviewForUser(
           (c) =>
             c.orgId === activeOrg.id &&
             c.visibility === "org_stub_requestable" &&
-            c.status === "published" &&
             !accessibleIds.has(c.id),
         )
         .map((c) => ({
@@ -3688,7 +3828,6 @@ export async function createCapabilityCard(input: {
     ownerEmail: input.owner.email,
     ownerRole: input.owner.role,
     visibility,
-    status: "published",
     version: 1,
     concepts,
     rules,
@@ -3746,6 +3885,7 @@ export async function updateCapabilityCard(input: {
       | "rules"
       | "exampleQuestions"
       | "toolConnectors"
+      | "mcpServers"
       | "bookmarks"
       | "skills"
       | "systemPrompts"
@@ -3815,6 +3955,9 @@ export async function updateCapabilityCard(input: {
       ...t,
       id: t.id || `conn-${crypto.randomUUID().slice(0, 8)}`,
     }));
+  }
+  if (input.patch.mcpServers !== undefined) {
+    card.mcpServers = normalizeMcpServers(input.patch.mcpServers);
   }
   if (input.patch.bookmarks !== undefined) {
     card.bookmarks = input.patch.bookmarks.map((b) => ({
@@ -3994,6 +4137,9 @@ export async function rollbackCapabilityCard(input: {
     Array.isArray(snap.systemPrompts)
   ) {
     patch.systemPrompts = snap.systemPrompts;
+  }
+  if (hasSnapshotKey(snap, "mcpServers") && Array.isArray(snap.mcpServers)) {
+    patch.mcpServers = snap.mcpServers;
   }
 
   const updated = await updateCapabilityCard({
@@ -4194,9 +4340,10 @@ export async function createCardInvitation(input: {
   );
 
   if (existing) {
-    existing.status = transitionInvitation(existing.status, "reopen");
-    existing.revokedAt = undefined;
+    commitInvitationPhase(existing, "reopen");
     existing.invitedName = input.invitedName || existing.invitedName;
+    writeConnectorSetup(existing);
+    resolveOpenCardInvites(state, card.id, normEmail);
     saveGraphState(state);
     await syncInvitationToNeo4j(existing);
     return existing;
@@ -4214,12 +4361,14 @@ export async function createCardInvitation(input: {
     invitedByName: input.inviter.name,
     status: "pending",
     selectedPlatform: "claude_enterprise",
+    connectorSetup: {},
     completedConnectorIds: [],
     missingAccessConnectorIds: [],
     createdAt: new Date().toISOString(),
   };
 
   state.invitations.unshift(inv);
+  resolveOpenCardInvites(state, card.id, normEmail);
   saveGraphState(state);
   await syncInvitationToNeo4j(inv);
   return inv;
@@ -4268,17 +4417,22 @@ export async function updateInvitationProgress(input: {
   }
 
   if (input.accept && inv.status === "pending") {
-    inv.status = transitionInvitation(inv.status, "accept");
-    inv.acceptedAt = new Date().toISOString();
+    commitInvitationPhase(inv, "accept");
+    resolveOpenCardInvites(state, inv.cardId, inv.invitedEmail);
   }
   if (input.selectedPlatform) {
     inv.selectedPlatform = input.selectedPlatform;
   }
-  if (input.completedConnectorIds) {
-    inv.completedConnectorIds = input.completedConnectorIds;
-  }
-  if (input.missingAccessConnectorIds) {
-    inv.missingAccessConnectorIds = input.missingAccessConnectorIds;
+  if (
+    input.completedConnectorIds ||
+    input.missingAccessConnectorIds
+  ) {
+    writeConnectorSetup(inv, {
+      completed: input.completedConnectorIds,
+      missing: input.missingAccessConnectorIds,
+    });
+  } else {
+    writeConnectorSetup(inv);
   }
 
   saveGraphState(state);
@@ -4303,24 +4457,9 @@ export async function revokeCardInvitation(input: {
     throw new Error("Only the card owner can revoke access.");
   }
 
-  inv.status = transitionInvitation(inv.status, "revoke");
-  inv.revokedAt = new Date().toISOString();
+  commitInvitationPhase(inv, "revoke");
   saveGraphState(state);
-  await syncGraphRecordToNeo4j("invitations", inv);
-
-  await withNeo4jSession(async (session) => {
-    await session.run(
-      `
-      MATCH (i:Invitation {id: $invId})
-      SET i.status = 'revoked', i.revokedAt = $revokedAt
-      WITH i
-      OPTIONAL MATCH (u:User {email: toLower(i.invitedEmail)})-[rel:INVITED_TO]->(c:Card {id: i.cardId})
-      DELETE rel
-      `,
-      { invId: inv.id, revokedAt: inv.revokedAt },
-    );
-  });
-
+  await syncInvitationToNeo4j(inv);
   return inv;
 }
 
@@ -4336,6 +4475,20 @@ export function createAccessRequest(input: {
   const state = loadGraphState();
   const card = state.cards.find((c) => c.id === input.cardId);
   if (!card) throw new Error("Card not found.");
+
+  const identity = accessRequestIdentity({
+    cardId: card.id,
+    requesterEmail: input.requesterEmail,
+    requestType: input.requestType,
+    connectorName: input.connectorName,
+    resourceName: input.resourceName,
+  });
+  const existing = state.accessRequests.find(
+    (req) =>
+      req.status === "open" &&
+      accessRequestIdentity(req) === identity,
+  );
+  if (existing) return existing;
 
   const reqItem: AccessRequestItem = {
     id: `req-${crypto.randomUUID().slice(0, 8)}`,
@@ -4776,10 +4929,12 @@ export async function assembleGraphContextForQuestion(input: {
         userHasCompletedSetup:
           creatorHasLiveConnection ||
           isOwner ||
-          Boolean(inv?.completedConnectorIds.includes(conn.id)),
+          (inv
+            ? readConnectorSetup(inv)[conn.id] === "completed"
+            : false),
         userMarkedMissingAccess: creatorHasLiveConnection
           ? false
-          : Boolean(inv?.missingAccessConnectorIds.includes(conn.id)),
+          : Boolean(inv && readConnectorSetup(inv)[conn.id] === "missing_access"),
       });
     }
 

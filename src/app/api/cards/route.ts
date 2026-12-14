@@ -4,6 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { getCurrentWorkUser } from "@/lib/auth/session";
+import { withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import {
   createCapabilityCard,
   ensureGraphHydrated,
@@ -36,6 +37,10 @@ export async function GET() {
   return NextResponse.json({
     user: toPublicUserProfile(user),
     ...overview,
+    sharedCards: overview.sharedCards.map((item) => ({
+      ...item,
+      card: withoutMcpSecrets(item.card),
+    })),
   });
 }
 
