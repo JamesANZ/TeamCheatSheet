@@ -33,7 +33,7 @@ const res = await fetch("https://api.anthropic.com/v1/messages", {
   },
   body: JSON.stringify({
     model: process.env.JUDGE_MODEL || "claude-sonnet-5-5",
-    max_tokens: 800,
+    max_tokens: 4000,
     system: rubric,
     messages: [{ role: "user", content: `TITLE: ${title}\n\n${body}` }],
   }),
