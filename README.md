@@ -16,9 +16,9 @@ It is a great question, and our company AI could have answered it in seconds if 
 
 ## 1. The Problem
 
-Companies give employees **Claude Enterprise, ChatGPT, and Microsoft Copilot**, yet coworkers still spend all day asking basic cross-team questions on Slack:
+Companies give employees **Claude, ChatGPT, and Cursor**, yet coworkers still spend all day asking basic cross-team questions on Slack:
 
-- **Nobody knows which tools or folders other teams use.** Non-engineers do not know which GitHub repos matter. Engineers do not know which SharePoint folder Legal uses for active contracts or where Finance keeps spend rules.
+- **Nobody knows which tools or folders other teams use.** Non-engineers do not know which GitHub repos matter. Engineers do not know which Drive folder Legal uses for active contracts or where Finance keeps spend rules.
 - **Connecting a tool without context produces weak answers.** AI does not know which files are outdated or what unwritten company rules apply.
 - **People do not know what to ask.** Without examples from someone who knows the area, coworkers default back to Slack.
 
@@ -26,31 +26,31 @@ Companies give employees **Claude Enterprise, ChatGPT, and Microsoft Copilot**, 
 
 ## 2. How TeamCheatSheet Solves It
 
-1. **Teach once in plain English:** Anyone in Engineering, Legal, Marketing, Business Development, Finance, or Operations chats with the AI interviewer and selects which workplace tool connectors teammates should turn on.
-2. **Share privately by default:** Workplace cards stay private or org-discoverable. Only invited or authorized coworkers open them.
-3. **Optionally publish public Skill Cards:** Showcase a personal setup with public GitHub/other links via a shareable URL — viewable without login. Live private-tool access remains invite-gated.
-4. **Plug into any work AI:** Recipients follow a short checklist to connect recommended tools in **Claude Enterprise, ChatGPT, Microsoft Copilot**, or TeamCheatSheet's built-in Q&A chat.
+1. **Teach once in plain English:** Anyone chats with the interviewer, attaches the files and repos that matter, and publishes a Skill Card.
+2. **Share privately by default:** Workplace cards stay private or visible inside the organisation. Only invited or authorized coworkers open a private card. A creator can also publish a public card.
+3. **Use it where work already happens:** Teammates accept an invite in one step. They ask in TeamCheatSheet, or connect the same card in ChatGPT, Claude, or Cursor. Public cards can be asked from a share link, using the notes on the card.
 
 ```mermaid
 flowchart LR
     subgraph step1 [1. Capture]
         Creator["Team Expert"] --> Interview["Plain-English AI Interview"]
-        Creator --> PickTools["Select Tool Connectors"]
-        Interview --> GraphCard["Capability Card in Neo4j"]
-        PickTools --> GraphCard
+        Creator --> Connect["Connect GitHub, Drive, Slack, or Notion"]
+        Interview --> Card["Skill Card"]
+        Connect --> Card
     end
 
     subgraph step2 [2. Share]
-        GraphCard --> Invite["Private Invite (NextAuth)"]
-        Invite --> Setup["Guided Setup Checklist"]
-        Setup --> ConnectTools["Connect Tools & Check Access"]
+        Card --> Private["Private or organisation"]
+        Card --> Public["Public link"]
+        Private --> Invite["One-click invite"]
     end
 
-    subgraph step3 [3. Use & Improve]
-        ConnectTools --> ExternalAI["Claude, ChatGPT, or Copilot"]
-        ConnectTools --> BuiltInChat["Built-in Q&A Chat"]
-        ExternalAI --> Improve["Owner Approves Updates"]
-        BuiltInChat --> Improve
+    subgraph step3 [3. Use]
+        Invite --> Ask["Built-in Q&A"]
+        Invite --> Mcp["ChatGPT, Claude, or Cursor"]
+        Public --> PublicAsk["Public Ask"]
+        Ask --> Review["Owner reviews suggested updates"]
+        Mcp --> Review
     end
 ```
 
@@ -58,56 +58,40 @@ flowchart LR
 
 ## 3. Core Features
 
-1. **Conversational Card Creator:** Pick a department template (Engineering, Legal, Marketing, BD, Finance, Executive, Operations, or Custom), chat in plain English, upload optional notes, and review the generated card before publishing.
-2. **Tool Connector Guide & Discovery:** Recommend Required or Optional connectors (GitHub, Google Drive, SharePoint, Slack, Teams, Notion, Confluence, HubSpot, Salesforce, Linear/Jira, NetSuite/Ramp) and run live GitHub repo discovery while creating a card.
-3. **Readable Card Pages:** Every card clearly lists what it covers, who maintains it, required vs. optional tools, and clickable example questions.
-4. **Private Sharing & Safe Permissions:** Verified sign-in via NextAuth, instant access revocation, and zero permission bypass. Every user queries live tools with their own credentials. Public Skill Cards are an explicit opt-in for link-based viewing of public metadata only.
-5. **Public Skill Cards:** Creators can publish a card as public, copy a share link, and list public repos/bookmarks for anyone to browse.
-6. **Guided Setup Checklist:** Tailored steps for Claude Enterprise, ChatGPT, Microsoft Copilot, or built-in chat, including a one-click access request when a recipient lacks repo or folder permissions.
-7. **Cross-Team Card Combining:** Turn on multiple cards together (for example Engineering + Legal + BD). Neo4j retrieves only the connected concepts and rules needed for each question, keeping context windows small and accurate.
-8. **Maintainer Review Inbox & Version History:** Recurring uncovered questions become suggested improvements that owners can approve or dismiss, tracked with full version history.
+1. **Card studio:** Pick a department (Engineering, Legal, Marketing, Business Development, Finance, Product, Executive, Operations, or a custom role), talk or type in plain English, upload notes, and review the card before it is shared.
+2. **Live connections:** The creator connects GitHub, Google Drive, Slack, Notion, Claude, or ChatGPT. Recipients use what the creator attached. GitHub and Google Drive can be watched, and a daily check plus webhooks turn source changes into suggested card updates.
+3. **Readable card pages:** Every card lists what it covers, who maintains it, which tools it uses, example questions, skills, and prompts.
+4. **Sharing:** Sign in with NextAuth (work email, GitHub, Google, or Microsoft). Cards are private, requestable inside the organisation, or public. Owners can invite teammates, revoke access, and group cards by organisation and team.
+5. **Asking:** Turn on one card or several at once. Built-in chat answers from the card and from the creator's connected sources. ChatGPT, Claude, and Cursor connect through the card's MCP link. A markdown pack is there when a client cannot take MCP.
+6. **Public Skill Cards:** A public card has a share link and a public Ask page. Visitors see the card and can ask from its notes. They do not get the creator's private GitHub, Drive, Slack, or Notion access.
+7. **Owner review and history:** Suggested updates wait for the owner. Each save is kept, and the owner can restore an earlier version.
 
 ---
 
 ## 4. Common Edge Cases
 
-- **What if a creator connects zero external tools?** Cards built purely from the AI interview and pasted notes still work end to end.
-- **What if a recipient lacks GitHub or folder access?** They still get answers from the approved knowledge inside the card, plus a direct button to request tool access from the owner.
-- **What if someone publishes a public card that lists private repos?** Viewers see names/links as metadata only — they do not get live private-repo access. Prefer public repos or URLs for showcase cards.
-- **How does external AI sync work?** Claude and ChatGPT connect via a user-scoped MCP URL (`/api/mcp?token=...`), while Projects, Custom GPTs, and Copilot Agents can also use the generated setup pack. Anonymous public viewers get view-only pages (Ask/MCP stay signed-in).
+- **What if a creator connects no external tools?** A card built from the interview and uploaded notes still publishes and answers questions.
+- **What if a teammate has no GitHub or Drive account of their own?** They still use the card. Live reads run with the creator's connection, limited to the repos and files the creator attached.
+- **What if a public card names a private repo?** Visitors see the name as part of the card. Opening the repo still depends on that person's own access. Public Ask does not call the creator's private connections.
+- **What if a watched file changes?** GitHub and Drive updates become suggestions. Nothing on the card changes until the owner saves one.
 
 ---
 
 ## 5. Tech Stack
 
 - **App & API:** Node.js + Next.js (App Router, TypeScript, Tailwind CSS)
-- **Authentication:** NextAuth (`next-auth`) with work identity + GitHub, Google, and Microsoft Entra OAuth
-- **Knowledge & Permission Graph:** Neo4j Aura (`neo4j-driver` + 1536-dim Neo4j Vector Index)
-- **AI Layer:** Vercel AI SDK (`ai`)
-
-```mermaid
-flowchart LR
-    User["Signed-in Employee"] -->|"Active Invite"| Card["Capability Card"]
-    Card -->|"Covers"| ConceptA["Concept: Bank Onboarding"]
-    ConceptA -->|"Relates To"| ConceptB["Concept: Upgrade Security"]
-    ConceptA -->|"Governed By"| Rule["Rule: Multisig + 48h Timelock"]
-    ConceptB -->|"Check Live In"| Tool["Connector: GitHub / SharePoint"]
-```
+- **Authentication:** NextAuth (`next-auth`) with email plus GitHub, Google, and Microsoft sign-in
+- **Knowledge graph:** Neo4j Aura (`neo4j-driver` and a vector index)
+- **AI:** Vercel AI SDK (`ai`)
+- **Card access for other AI apps:** MCP endpoint, with OAuth for clients that need it
 
 ---
 
-## 6. V1 vs. Phase 2
-
-- **V1 (Included):** Conversational card studio across all departments, reference doc uploads, 12-tool connector catalog, live GitHub repo discovery and permission checks, private NextAuth invitations, guided setup checklist, multi-card Neo4j Q&A, live MCP endpoint, inline editing, suggestion inbox, and version history.
-- **Phase 2:** Live OAuth discovery for Google Drive, SharePoint, Slack, Notion, and HubSpot, plus automated Slack thread mining for recurring questions.
-
----
-
-## 7. Quick Start
+## 6. Quick Start
 
 ```bash
 npm install
 cp .env.example .env   # Add Neo4j Aura, NEXTAUTH_SECRET, and AI keys
-npm run db:init        # Optional: initializes Neo4j constraints & vector index
+npm run db:init        # Optional: initializes Neo4j constraints and the vector index
 npm run dev            # Runs at http://localhost:3000
 ```

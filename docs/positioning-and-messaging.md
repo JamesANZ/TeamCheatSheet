@@ -15,7 +15,7 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ## 2. Two-Sentence Pitch
 
-> Companies pay for Claude, ChatGPT, and Copilot, yet people still spend all day asking basic cross-team questions on Slack. TeamCheatSheet lets anyone share how their team works and which workplace tools to connect, so coworkers and their AI have everything needed to get real work done.
+> Companies pay for Claude, ChatGPT, and Cursor, yet people still spend all day asking basic cross-team questions on Slack. TeamCheatSheet lets anyone share how their team works and which files and repos matter, so coworkers and their AI have everything needed to get real work done.
 
 ---
 
@@ -23,16 +23,16 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ### The Problem
 
-1. **People do not know which tools or folders other teams use** (GitHub repos in Engineering, SharePoint folders in Legal, budget rules in Finance).
+1. **People do not know which files or repos other teams use** (GitHub repos in Engineering, Drive folders in Legal, budget rules in Finance).
 2. **Connecting a tool without background context leads to bad AI answers** because AI misses outdated files and unwritten rules.
 3. **Experts repeat themselves on Slack** instead of sharing their setup once.
 
 ### The Solution
 
-1. **Capture in plain English:** Chat with TeamCheatSheet for a few minutes to explain how your team works and pick which tools coworkers should connect.
-2. **Share privately by default:** Invite specific colleagues. Company repo and folder permissions are always respected.
-3. **Optionally publish a public Skill Card:** Share a cool personal setup (public GitHub links, bookmarks, skills) with anyone via a link — no invite required. Live private-tool access stays invite-gated.
-4. **Use anywhere:** Teammates follow a quick checklist for Claude, ChatGPT, Copilot, or built-in chat and get grounded answers right away.
+1. **Capture in plain English:** Chat with TeamCheatSheet for a few minutes, attach the repos and files that matter, and explain how the team works.
+2. **Share privately by default:** Invite specific colleagues. They accept in one step and use the sources the creator already connected.
+3. **Optionally publish a public Skill Card:** Share a setup with anyone via a link. Visitors can read it and ask from the notes on the card. They do not get the creator's private tool access.
+4. **Use where work already happens:** Ask in TeamCheatSheet, or connect the card in ChatGPT, Claude, or Cursor.
 
 ---
 
@@ -48,5 +48,5 @@ Plain-English copy focused on sharing the tools and context people need to work 
 
 ## 5. Copy Guardrails
 
-- **Use:** _tools to connect, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default, public Skill Cards for shareable setups._
+- **Use:** _files and repos that matter, team context, unwritten rules, work smoothly across teams, get more out of AI, private by default, public Skill Cards for shareable setups._
 - **Avoid:** _GraphRAG, ontology, knowledge fabric, vector embeddings, context orchestration, agentic mesh._
