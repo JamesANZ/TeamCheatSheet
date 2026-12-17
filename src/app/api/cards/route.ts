@@ -93,7 +93,7 @@ export async function POST(req: Request) {
 
   const personal = body.personal === true;
   let orgId = personal ? undefined : body.orgId?.trim() || undefined;
-  let teamId = personal ? undefined : body.teamId?.trim() || undefined;
+  const teamId = personal ? undefined : body.teamId?.trim() || undefined;
 
   if (personal && visibility === "org_stub_requestable") {
     return NextResponse.json(
