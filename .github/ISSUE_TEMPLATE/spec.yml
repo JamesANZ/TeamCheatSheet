@@ -1,0 +1,42 @@
+name: Spec (agent builds it)
+description: Write a spec. If it passes the spec check, Claude builds it and opens a PR.
+title: "[Spec] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should exist when this is done, and why? One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In scope
+      description: The concrete changes. Name files, routes, components or functions if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What the agent must NOT touch or build.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist a reviewer (or a test) can verify. One line each.
+      placeholder: |
+        - [ ] Given X, when Y, then Z
+        - [ ] `npm test` passes
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / context
+      description: Links, examples, gotchas. Optional.
+    validations:
+      required: false

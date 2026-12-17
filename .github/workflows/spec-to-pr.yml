@@ -1,0 +1,92 @@
+name: Spec to PR
+
+# Opening or editing an issue runs the spec check.
+# If it passes, the build job hands the issue to Claude, which opens a PR.
+# Both jobs live in one workflow on purpose: a label added with GITHUB_TOKEN
+# does not start a second workflow, so "label then trigger" would silently stall.
+
+on:
+  issues:
+    types: [opened, edited]
+
+jobs:
+  spec-check:
+    # Only your own issues spend API money, and skip ones already being built.
+    if: >
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
+      !contains(github.event.issue.labels.*.name, 'agent-building')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      passed: ${{ steps.judge.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: judge
+        run: node .github/scripts/spec-check.mjs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$N" --body-file feedback.md
+          if [ "${{ steps.judge.outputs.passed }}" = "true" ]; then
+            gh label create agent-building --color 1d76db --force
+            gh issue edit "$N" --add-label agent-building --remove-label needs-spec || true
+          else
+            gh label create needs-spec --color d93f0b --force
+            gh issue edit "$N" --add-label needs-spec
+          fi
+
+  build:
+    needs: spec-check
+    if: needs.spec-check.outputs.passed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Tests use --experimental-strip-types, so Node 22+.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            ISSUE: #${{ github.event.issue.number }}
+
+            The issue below is an approved spec. Build exactly what it asks, nothing more.
+            1. Read AGENTS.md and README.md first. This repo uses a newer Next.js than you know:
+               check node_modules/next/dist/docs/ before using Next.js APIs.
+            2. Create a branch named spec/${{ github.event.issue.number }}.
+            3. Implement the "In scope" items. Do not touch anything listed as "Out of scope".
+            4. Add tests for each acceptance criterion. The `test` script in package.json lists
+               test files explicitly, so add any new test file to it.
+               Then run `npm test`, `npm run typecheck` and `npm run lint` until they pass.
+            5. Commit, push, and open a PR with `gh pr create` whose body starts with
+               "Closes #${{ github.event.issue.number }}" and ticks off each acceptance criterion.
+            If the spec turns out to be impossible or contradictory, stop and comment on the issue instead.
+
+            TITLE: ${{ github.event.issue.title }}
+            ${{ github.event.issue.body }}
+          claude_args: |
+            --max-turns 60
+            --allowedTools "Edit,Write,Read,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh pr create:*),Bash(gh issue comment:*)"
