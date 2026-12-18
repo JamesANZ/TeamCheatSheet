@@ -1,0 +1,59 @@
+name: PR jury
+
+# Three models (Claude, GPT, Gemini) grade each PR against the acceptance criteria
+# of the spec issue it closes, then post one comment with the votes and agreement.
+# Advisory only: CI stays the hard gate.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  jury:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Find the spec and the diff
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # The build step writes "Closes #N" at the top of the PR body.
+          ISSUE=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          if [ -z "$ISSUE" ]; then
+            echo "No linked issue found; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh issue view "$ISSUE" --json body -q .body > spec.md
+          gh pr diff "$PR" > pr.diff
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Convene the jury
+        if: steps.inputs.outputs.skip == 'false'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node .github/scripts/pr-jury.mjs
+
+      - name: Post or update the comment
+        if: steps.inputs.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Edit the jury's previous comment on new pushes instead of piling up comments.
+          gh pr comment "$PR" --body-file jury.md --edit-last 2>/dev/null || gh pr comment "$PR" --body-file jury.md
