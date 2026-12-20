@@ -218,6 +218,8 @@ export interface Organization {
   inviteCodeEnabled?: boolean;
   ownerId: string;
   members: OrgMember[];
+  /** Visual identity applied to organisation Skill Cards. */
+  branding?: OrgBranding;
   createdAt: string;
   updatedAt: string;
 }
@@ -414,6 +416,75 @@ export interface ExampleQuestion {
  */
 export type CardVisibility = "private" | "org_stub_requestable" | "public";
 
+export type CardLayout = "classic" | "compact" | "magazine" | "split";
+
+export type CardHeaderStyle = "standard" | "banner" | "branded";
+
+export type CardDensity = "comfortable" | "compact";
+
+export type CardSectionId =
+  | "sources"
+  | "skills"
+  | "mcp"
+  | "bookmarks"
+  | "notes"
+  | "questions";
+
+/**
+ * @notice Per-card visual overrides. Missing keys inherit organisation branding
+ *         or the product defaults.
+ */
+export interface CardAppearance {
+  inheritOrgBranding?: boolean;
+  layout?: CardLayout;
+  headerStyle?: CardHeaderStyle;
+  density?: CardDensity;
+  accentColor?: string;
+  canvasColor?: string;
+  surfaceColor?: string;
+  inkColor?: string;
+  showOrgLogo?: boolean;
+  hiddenSections?: CardSectionId[];
+  sectionOrder?: CardSectionId[];
+}
+
+/**
+ * @notice Organisation-wide Skill Card branding. Cards inherit this unless
+ *         the owner turns inheritance off.
+ */
+export interface OrgBranding {
+  enabled?: boolean;
+  logoUrl?: string;
+  wordmark?: string;
+  accentColor?: string;
+  canvasColor?: string;
+  surfaceColor?: string;
+  inkColor?: string;
+  defaultLayout?: CardLayout;
+  defaultHeaderStyle?: CardHeaderStyle;
+  defaultDensity?: CardDensity;
+}
+
+/**
+ * @notice Fully resolved look used to render a Skill Card.
+ */
+export interface ResolvedCardAppearance {
+  layout: CardLayout;
+  headerStyle: CardHeaderStyle;
+  density: CardDensity;
+  accentColor: string;
+  canvasColor: string;
+  surfaceColor: string;
+  inkColor: string;
+  accentInk: string;
+  logoUrl?: string;
+  wordmark?: string;
+  showOrgLogo: boolean;
+  hiddenSections: CardSectionId[];
+  sectionOrder: CardSectionId[];
+  source: "default" | "organisation" | "card";
+}
+
 /**
  * @notice Teammate who connected a relevant source and added context to a shared card.
  */
@@ -455,6 +526,8 @@ export interface CapabilityCard {
   skills?: CardSkill[];
   systemPrompts?: CardSystemPrompt[];
   referenceDocs: ReferenceDoc[];
+  /** Owner-chosen layout and colour overrides for this card. */
+  appearance?: CardAppearance;
   /** Owner-only self-test progress. Omitted from public card views. */
   selfTest?: CardSelfTestState;
   /**
@@ -533,6 +606,7 @@ export interface CardVersionSnapshot {
   skills?: CardSkill[];
   systemPrompts?: CardSystemPrompt[];
   referenceDocs?: ReferenceDoc[];
+  appearance?: CardAppearance;
   attachmentsCount?: number;
 }
 

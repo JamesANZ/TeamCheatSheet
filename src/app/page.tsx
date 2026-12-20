@@ -278,6 +278,15 @@ export default function HomePage() {
               <div
                 key={card.id}
                 className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 transition hover:bg-surface-subtle/50"
+                style={
+                  card.orgId && data.activeOrg?.branding?.enabled
+                    ? {
+                        boxShadow: `inset 3px 0 0 ${
+                          data.activeOrg.branding.accentColor || "#0b6e66"
+                        }`,
+                      }
+                    : undefined
+                }
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
