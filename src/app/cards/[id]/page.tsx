@@ -36,6 +36,7 @@ import {
 } from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { CardEditor } from "@/components/cards/card-editor";
+import { WorkflowExportPanel } from "@/components/cards/workflow-export-panel";
 import { McpServerSummary } from "@/components/cards/mcp-server-fields";
 import { CardVersionHistory } from "@/components/cards/card-history";
 import {
@@ -533,6 +534,8 @@ function CardDetailContent({ id }: { id: string }) {
           )}
         </div>
       </div>
+
+      {isOwner && !editing && <WorkflowExportPanel card={card} />}
 
       {isOwner && !editing && (
         <GapReviewPanel

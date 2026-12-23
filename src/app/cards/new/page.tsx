@@ -58,6 +58,7 @@ import {
   ToolKey,
   UserToolPreference,
 } from "@/lib/types";
+import { WorkflowExportPanel } from "@/components/cards/workflow-export-panel";
 import { VoiceTextInterviewer } from "@/components/interview/voice-text-interviewer";
 import { type PickerRepo } from "@/components/interview/repo-picker";
 import {
@@ -224,7 +225,7 @@ interface DraftCard {
 }
 
 function CreateCardStudioContent() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromProfile = searchParams.get("fromProfile") === "1";
@@ -320,8 +321,10 @@ function CreateCardStudioContent() {
   };
   const extracting = studio.status === "busy" && studio.task === "extracting";
   const publishing = studio.status === "busy" && studio.task === "publishing";
-  const resourcesLoading = studio.status === "busy" && studio.task === "listing";
-  const scanningSources = studio.status === "busy" && studio.task === "scanning";
+  const resourcesLoading =
+    studio.status === "busy" && studio.task === "listing";
+  const scanningSources =
+    studio.status === "busy" && studio.task === "scanning";
   const errorMsg = studio.status === "idle" ? studio.error : null;
   const sourceError = errorMsg;
 
@@ -1411,10 +1414,14 @@ function CreateCardStudioContent() {
                   messages={messages}
                   chatStatus={chatStatus}
                   onSendMessage={(text) => {
-                    if (activityRef.current && activityRef.current !== "chatting") {
+                    if (
+                      activityRef.current &&
+                      activityRef.current !== "chatting"
+                    ) {
                       return;
                     }
-                    if (!activityRef.current && !beginActivity("chatting")) return;
+                    if (!activityRef.current && !beginActivity("chatting"))
+                      return;
                     void sendMessage({ text });
                   }}
                   attachedDocs={docs.map((doc) => ({
@@ -1855,6 +1862,27 @@ function CreateCardStudioContent() {
                 Saves to{" "}
                 {cardPlacementLabel(placement, orgChoices, teamsByOrgId)}
               </p>
+
+              <WorkflowExportPanel
+                compact
+                card={{
+                  title: draft.title,
+                  department: draft.department,
+                  tagline: draft.tagline,
+                  summary: draft.summary,
+                  outOfScope: draft.outOfScope,
+                  ownerName: session?.user?.name || undefined,
+                  ownerEmail: session?.user?.email || undefined,
+                  concepts: draft.concepts,
+                  rules: draft.rules,
+                  exampleQuestions: draft.exampleQuestions,
+                  toolConnectors: draft.toolConnectors,
+                  bookmarks: draft.bookmarks,
+                  skills,
+                  systemPrompts,
+                  referenceDocs: docs,
+                }}
+              />
 
               <div>
                 <input

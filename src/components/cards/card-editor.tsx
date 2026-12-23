@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { McpServerFields } from "@/components/cards/mcp-server-fields";
+import { WorkflowExportPanel } from "@/components/cards/workflow-export-panel";
 import {
   DocumentAttachments,
   type AttachedDocument,
@@ -454,6 +455,30 @@ export function CardEditor({
       </div>
 
       <McpServerFields servers={mcpServers} onChange={setMcpServers} />
+
+      <WorkflowExportPanel
+        compact
+        card={{
+          ...card,
+          title,
+          tagline,
+          summary,
+          outOfScope,
+          rules,
+          concepts,
+          referenceDocs: [
+            ...docs,
+            ...newDocs.map((doc) => ({
+              id: doc.title,
+              title: doc.title,
+              content: doc.content,
+              docType: doc.docType,
+              addedAt: "",
+            })),
+          ],
+          mcpServers,
+        }}
+      />
 
       <label className="block space-y-1">
         <span className="text-xs font-semibold text-ink">
