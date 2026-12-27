@@ -1,0 +1,11 @@
+title = "TeamCheatSheet gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known placeholders and test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^src/lib/cards/export-markdown\.test\.ts$''',
+]
