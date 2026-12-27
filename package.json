@@ -8,8 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "node ./node_modules/typescript7/bin/tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts src/lib/audit/access.test.ts src/lib/cards/version-snapshot.test.ts src/lib/cards/export-markdown.test.ts src/lib/cards/markdown-filename.test.ts src/lib/cards/self-test.test.ts src/lib/cards/gap-finder.test.ts src/lib/cards/mcp-config.test.ts src/lib/cards/mcp-client.test.ts src/lib/cards/mcp-chat.test.ts src/lib/cards/appearance.test.ts tests/*.test.mjs",
-    "test:unit": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts src/lib/audit/access.test.ts src/lib/cards/version-snapshot.test.ts src/lib/cards/export-markdown.test.ts src/lib/cards/markdown-filename.test.ts src/lib/cards/self-test.test.ts src/lib/cards/gap-finder.test.ts src/lib/cards/mcp-config.test.ts src/lib/cards/mcp-client.test.ts src/lib/cards/mcp-chat.test.ts src/lib/cards/appearance.test.ts tests/github-live-repo-resolution.test.mjs",
+    "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts src/lib/audit/access.test.ts src/lib/cards/version-snapshot.test.ts src/lib/cards/export-markdown.test.ts src/lib/cards/markdown-filename.test.ts src/lib/cards/self-test.test.ts src/lib/cards/gap-finder.test.ts src/lib/cards/mcp-config.test.ts src/lib/cards/mcp-client.test.ts src/lib/cards/mcp-chat.test.ts src/lib/cards/appearance.test.ts src/lib/security/areas.test.ts src/lib/security/findings.test.ts tests/*.test.mjs",
+    "test:unit": "node --experimental-strip-types --import ./tests/register-alias.mjs --test src/lib/state/machines.test.ts src/lib/catalog/role-connectors.test.ts src/lib/connectors/github-repo-visibility.test.ts src/lib/onboarding/guided-intake.test.ts src/lib/audit/access.test.ts src/lib/cards/version-snapshot.test.ts src/lib/cards/export-markdown.test.ts src/lib/cards/markdown-filename.test.ts src/lib/cards/self-test.test.ts src/lib/cards/gap-finder.test.ts src/lib/cards/mcp-config.test.ts src/lib/cards/mcp-client.test.ts src/lib/cards/mcp-chat.test.ts src/lib/cards/appearance.test.ts src/lib/security/areas.test.ts src/lib/security/findings.test.ts tests/github-live-repo-resolution.test.mjs",
+    "security:audit": "npm audit --audit-level=high",
+    "security:areas": "node --experimental-strip-types scripts/security/areas.mjs",
     "db:init": "node --env-file=.env scripts/init-neo4j.mjs"
   },
   "dependencies": {
@@ -42,11 +44,12 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "typescript7": "npm:typescript@7.0.2",
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.4.6",
+    "eslint-plugin-security": "^4.2.1",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
-    "typescript": "npm:@typescript/typescript6@6.0.2"
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript7": "npm:typescript@7.0.2"
   }
 }
