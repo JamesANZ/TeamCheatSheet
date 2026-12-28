@@ -214,11 +214,13 @@ export function DocumentAttachments({
         </div>
       )}
 
-      <p className="flex items-center gap-1 text-[10px] text-slate-400">
-        <Plus className="h-3 w-3" />
+      <p className="flex min-w-0 items-start gap-1 text-[10px] leading-relaxed text-slate-400">
+        <Plus className="mt-0.5 h-3 w-3 shrink-0" />
+        <span className="min-w-0 break-words">
         {dragging
           ? "Release to attach"
           : "PDF, Word, Excel, PowerPoint, images, Markdown, TXT, CSV, JSON… up to 12MB each"}
+        </span>
       </p>
     </section>
   );

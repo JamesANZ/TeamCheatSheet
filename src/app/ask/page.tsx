@@ -186,7 +186,7 @@ function AskWorkspaceContent() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <div className="grid gap-5 lg:grid-cols-12">
-        <aside className="space-y-4 lg:col-span-4">
+        <aside className="space-y-4 min-w-0 lg:col-span-4">
           <div className="float-card overflow-hidden">
             <div className="border-b border-black/[0.04] flex items-center justify-between px-4 py-2.5">
               <div className="flex items-center gap-2">
@@ -278,7 +278,7 @@ function AskWorkspaceContent() {
           </div>
         </aside>
 
-        <section className="float-card flex h-[min(660px,calc(100dvh-12rem))] min-h-80 flex-col justify-between overflow-hidden lg:col-span-8">
+        <section className="float-card flex h-[min(660px,calc(100dvh-12rem))] min-h-80 flex-col justify-between overflow-hidden min-w-0 lg:col-span-8">
           <div className="border-b border-black/[0.04] flex items-center justify-between px-5 py-2.5">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-brand-600" />
@@ -445,8 +445,8 @@ function AskWorkspaceContent() {
       {syncModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
           <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl ring-1 ring-black/[0.06] bg-surface shadow-2xl">
-            <div className="border-b border-black/[0.04] flex items-start justify-between px-6 py-4">
-              <div>
+            <div className="border-b border-black/[0.04] flex items-start justify-between gap-3 px-6 py-4">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-ink">
                   Use Active Cards in Claude, ChatGPT &amp; Copilot
                 </h3>
@@ -458,7 +458,7 @@ function AskWorkspaceContent() {
               <button
                 type="button"
                 onClick={() => setSyncModalOpen(false)}
-                className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                className="shrink-0 rounded-lg p-1 text-ink-muted hover:bg-surface-subtle hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
