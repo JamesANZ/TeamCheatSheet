@@ -8,7 +8,8 @@ import {
   getOrganizationDetailsForUser,
   updateOrganization,
 } from "@/lib/neo4j/graph-repository";
-import { DomainJoinPolicy } from "@/lib/types";
+import { sanitizeOrgBranding } from "@/lib/cards/appearance";
+import { DomainJoinPolicy, OrgBranding } from "@/lib/types";
 
 export async function GET(
   _req: Request,
@@ -50,6 +51,7 @@ export async function PATCH(
       domainJoinPolicy?: DomainJoinPolicy;
       inviteCodeEnabled?: boolean;
       regenerateInviteCode?: boolean;
+      branding?: OrgBranding | null;
     };
 
     const updated = await updateOrganization({
@@ -62,6 +64,12 @@ export async function PATCH(
       domainJoinPolicy: body.domainJoinPolicy,
       inviteCodeEnabled: body.inviteCodeEnabled,
       regenerateInviteCode: body.regenerateInviteCode,
+      branding:
+        body.branding === undefined
+          ? undefined
+          : body.branding === null
+            ? null
+            : sanitizeOrgBranding(body.branding) || {},
     });
 
     return NextResponse.json({ organization: updated });

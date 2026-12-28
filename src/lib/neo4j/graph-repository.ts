@@ -28,6 +28,7 @@ import {
   ExampleQuestion,
   GraphContextPacket,
   Organization,
+  OrgBranding,
   OrgInvitation,
   OrgJoinRequest,
   OrgMember,
@@ -44,6 +45,11 @@ import {
   WorkAIPlatform,
   WorkUser,
 } from "@/lib/types";
+import {
+  resolveCardAppearance,
+  sanitizeCardAppearance,
+  sanitizeOrgBranding,
+} from "@/lib/cards/appearance";
 import {
   deleteStoredRecord,
   listStoredRecords,
@@ -1853,6 +1859,16 @@ function getOrgRoleForUser(
   return member ? member.orgRole : null;
 }
 
+export function getOrganizationById(orgId: string): Organization | null {
+  const state = loadGraphState();
+  return state.organizations.find((org) => org.id === orgId) || null;
+}
+
+export function appearanceForCard(card: CapabilityCard) {
+  const organization = card.orgId ? getOrganizationById(card.orgId) : null;
+  return resolveCardAppearance(card, organization);
+}
+
 export function listOrganizationsForUser(
   userId: string,
   userEmail?: string,
@@ -2172,6 +2188,7 @@ export async function updateOrganization(input: {
   domainJoinPolicy?: DomainJoinPolicy;
   inviteCodeEnabled?: boolean;
   regenerateInviteCode?: boolean;
+  branding?: OrgBranding | null;
 }): Promise<Organization> {
   const state = loadGraphState();
   const org = state.organizations.find((o) => o.id === input.orgId);
@@ -2217,6 +2234,12 @@ export async function updateOrganization(input: {
     mint: () => `join_${crypto.randomBytes(6).toString("hex")}`,
   });
   delete org.inviteCodeEnabled;
+  if (input.branding !== undefined) {
+    org.branding =
+      input.branding === null
+        ? undefined
+        : sanitizeOrgBranding(input.branding) || undefined;
+  }
   org.updatedAt = new Date().toISOString();
 
   saveGraphState(state);
@@ -3890,6 +3913,7 @@ export async function updateCapabilityCard(input: {
       | "skills"
       | "systemPrompts"
       | "referenceDocs"
+      | "appearance"
     >
   >;
 }): Promise<CapabilityCard | null> {
@@ -3987,6 +4011,9 @@ export async function updateCapabilityCard(input: {
       id: d.id || `doc-${crypto.randomUUID().slice(0, 8)}`,
       addedAt: d.addedAt || new Date().toISOString(),
     }));
+  }
+  if (input.patch.appearance !== undefined) {
+    card.appearance = sanitizeCardAppearance(input.patch.appearance) || {};
   }
 
   if (snapshotsEqual(before, snapshotFromCard(card))) {
@@ -4140,6 +4167,9 @@ export async function rollbackCapabilityCard(input: {
   }
   if (hasSnapshotKey(snap, "mcpServers") && Array.isArray(snap.mcpServers)) {
     patch.mcpServers = snap.mcpServers;
+  }
+  if (hasSnapshotKey(snap, "appearance")) {
+    patch.appearance = snap.appearance || {};
   }
 
   const updated = await updateCapabilityCard({

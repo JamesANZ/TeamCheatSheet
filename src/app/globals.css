@@ -179,6 +179,235 @@ h4 {
   }
 }
 
+/* Skill Card appearance: organisation branding and per-card layout */
+.skill-card-theme {
+  background: var(--card-canvas, #fbfbfc);
+  color: var(--card-ink, #111418);
+  min-height: calc(100vh - 4rem);
+}
+
+.skill-card-theme .text-ink,
+.skill-card-theme .text-ink-secondary,
+.skill-card-theme .text-ink-muted {
+  color: var(--card-ink, #111418);
+}
+
+.skill-card-theme .text-ink-secondary {
+  color: color-mix(in srgb, var(--card-ink, #111418) 72%, var(--card-canvas, #fbfbfc));
+}
+
+.skill-card-theme .text-ink-muted {
+  color: color-mix(in srgb, var(--card-ink, #111418) 52%, var(--card-canvas, #fbfbfc));
+}
+
+.skill-card-theme .bg-surface,
+.skill-card-theme .float-card,
+.skill-card-theme .attio-surface,
+.skill-card-theme [class*="bg-surface"]:not([class*="bg-surface-subtle"]) {
+  background: var(--card-surface, #ffffff);
+}
+
+.skill-card-theme .bg-surface-subtle,
+.skill-card-theme .bg-surface-subtle\/50,
+.skill-card-theme .bg-surface-subtle\/60,
+.skill-card-theme .bg-surface-subtle\/70,
+.skill-card-theme .bg-surface-subtle\/80,
+.skill-card-theme [class*="bg-surface-subtle"] {
+  background: color-mix(in srgb, var(--card-surface, #ffffff) 82%, var(--card-canvas, #fbfbfc));
+}
+
+.skill-card-theme input:not([type="checkbox"]):not([type="color"]):not([type="radio"]),
+.skill-card-theme textarea,
+.skill-card-theme select {
+  background: var(--card-surface, #ffffff);
+  color: var(--card-ink, #111418);
+  border-color: color-mix(in srgb, var(--card-ink, #111418) 16%, transparent);
+}
+
+.skill-card-theme .border-black\/\[0\.04\],
+.skill-card-theme .border-black\/\[0\.06\],
+.skill-card-theme .border-black\/\[0\.08\],
+.skill-card-theme .border-black\/\[0\.12\],
+.skill-card-theme .ring-black\/\[0\.05\],
+.skill-card-theme .ring-black\/\[0\.06\],
+.skill-card-theme .ring-black\/\[0\.08\] {
+  border-color: color-mix(in srgb, var(--card-ink, #111418) 12%, transparent);
+}
+
+.skill-card-theme .bg-brand-50,
+.skill-card-theme .bg-brand-50\/40,
+.skill-card-theme .hover\:bg-brand-50\/40:hover {
+  background: color-mix(in srgb, var(--card-accent, #0b6e66) 12%, var(--card-surface, #ffffff));
+}
+
+.skill-card-theme .bg-brand-600,
+.skill-card-theme .hover\:bg-brand-700:hover {
+  background-color: var(--card-accent, #0b6e66);
+  color: var(--card-accent-ink, #ffffff);
+}
+
+.skill-card-theme .text-brand-600,
+.skill-card-theme .text-brand-700,
+.skill-card-theme .hover\:text-brand-600:hover {
+  color: var(--card-accent, #0b6e66);
+}
+
+.skill-card-theme .border-brand-200,
+.skill-card-theme .border-brand-300,
+.skill-card-theme .border-brand-400,
+.skill-card-theme .ring-brand-100,
+.skill-card-theme .ring-brand-200 {
+  border-color: color-mix(in srgb, var(--card-accent, #0b6e66) 35%, transparent);
+}
+
+.skill-card-theme .skill-card-page {
+  margin-inline: auto;
+  max-width: 64rem;
+}
+
+.skill-card-theme[data-layout="magazine"] .skill-card-page {
+  max-width: 72rem;
+}
+
+.skill-card-theme[data-layout="compact"] .skill-card-page,
+.skill-card-theme[data-density="compact"] .skill-card-page {
+  max-width: 56rem;
+}
+
+.skill-card-theme[data-density="compact"] .float-card .p-5,
+.skill-card-theme[data-layout="compact"] .float-card .p-5 {
+  padding: 0.85rem 1rem;
+}
+
+.skill-card-theme[data-layout="magazine"] .skill-card-header h1 {
+  font-size: 2.15rem;
+  letter-spacing: -0.04em;
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-header,
+.skill-card-theme[data-header="branded"] .skill-card-header {
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--card-accent, #0b6e66) 92%, #000) 0%,
+      var(--card-accent, #0b6e66) 58%,
+      color-mix(in srgb, var(--card-accent, #0b6e66) 70%, #fff) 100%
+    );
+  color: var(--card-accent-ink, #ffffff);
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-header .text-ink,
+.skill-card-theme[data-header="banner"] .skill-card-header .text-ink-secondary,
+.skill-card-theme[data-header="banner"] .skill-card-header .text-ink-muted,
+.skill-card-theme[data-header="branded"] .skill-card-header .text-ink,
+.skill-card-theme[data-header="branded"] .skill-card-header .text-ink-secondary,
+.skill-card-theme[data-header="branded"] .skill-card-header .text-ink-muted,
+.skill-card-theme[data-header="banner"] .skill-card-header h1,
+.skill-card-theme[data-header="branded"] .skill-card-header h1 {
+  color: var(--card-accent-ink, #ffffff);
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-tabs,
+.skill-card-theme[data-header="branded"] .skill-card-tabs {
+  background: color-mix(in srgb, var(--card-accent, #0b6e66) 12%, var(--card-surface, #ffffff));
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-header button.bg-surface,
+.skill-card-theme[data-header="branded"] .skill-card-header button.bg-surface,
+.skill-card-theme[data-header="banner"] .skill-card-header .bg-surface,
+.skill-card-theme[data-header="branded"] .skill-card-header .bg-surface {
+  background: color-mix(in srgb, var(--card-accent-ink, #ffffff) 16%, transparent);
+  color: var(--card-accent-ink, #ffffff);
+  border-color: color-mix(in srgb, var(--card-accent-ink, #ffffff) 35%, transparent);
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-header button.bg-surface .text-ink,
+.skill-card-theme[data-header="branded"] .skill-card-header button.bg-surface .text-ink,
+.skill-card-theme[data-header="banner"] .skill-card-header button.bg-brand-600,
+.skill-card-theme[data-header="branded"] .skill-card-header button.bg-brand-600,
+.skill-card-theme[data-header="banner"] .skill-card-header a.bg-brand-600,
+.skill-card-theme[data-header="branded"] .skill-card-header a.bg-brand-600 {
+  color: var(--card-accent-ink, #ffffff);
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-header button.bg-brand-600,
+.skill-card-theme[data-header="branded"] .skill-card-header button.bg-brand-600,
+.skill-card-theme[data-header="banner"] .skill-card-header a.bg-brand-600,
+.skill-card-theme[data-header="branded"] .skill-card-header a.bg-brand-600 {
+  background: color-mix(in srgb, var(--card-accent-ink, #ffffff) 18%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--card-accent-ink, #ffffff) 35%, transparent);
+}
+
+.skill-card-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.skill-card-theme[data-density="compact"] .skill-card-sections,
+.skill-card-theme[data-layout="compact"] .skill-card-sections {
+  gap: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+  .skill-card-theme[data-layout="split"] .skill-card-page {
+    display: grid;
+    max-width: 78rem;
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .skill-card-theme[data-layout="split"] .skill-card-header-shell {
+    position: sticky;
+    top: 5.5rem;
+  }
+
+  .skill-card-theme[data-layout="split"] .skill-card-header .flex-wrap.items-start {
+    flex-direction: column;
+  }
+
+  .skill-card-theme[data-layout="split"] .skill-card-header .flex-wrap.items-center {
+    width: 100%;
+  }
+
+  .skill-card-theme[data-layout="split"] .skill-card-header button,
+  .skill-card-theme[data-layout="split"] .skill-card-header a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.skill-card-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.skill-card-brand-mark img,
+.skill-card-brand-monogram {
+  height: 2rem;
+  width: 2rem;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+
+.skill-card-brand-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card-accent, #0b6e66);
+  color: var(--card-accent-ink, #ffffff);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.skill-card-theme[data-header="banner"] .skill-card-brand-monogram,
+.skill-card-theme[data-header="branded"] .skill-card-brand-monogram {
+  background: color-mix(in srgb, var(--card-accent-ink, #ffffff) 18%, transparent);
+  color: var(--card-accent-ink, #ffffff);
+}
+
 /* Demo page motion */
 @keyframes demo-rise {
   from {

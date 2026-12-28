@@ -8,15 +8,28 @@ import { getCurrentWorkUser } from "@/lib/auth/session";
 import {
   ensureCardVersionHistory,
   ensureGraphHydrated,
+  appearanceForCard,
   getCardCreatorConnectionsSummary,
   getCardDetailsBundle,
+  getOrganizationById,
   resolveCardAccessForUser,
   resolvePublicCardById,
   toPublicCardView,
   updateCapabilityCard,
 } from "@/lib/neo4j/graph-repository";
+import { sanitizeCardAppearance } from "@/lib/cards/appearance";
 import { McpConfigError, withoutMcpSecrets } from "@/lib/cards/mcp-config";
 import { CapabilityCard, CardVisibility } from "@/lib/types";
+
+function appearancePayload(card: CapabilityCard) {
+  const organization = card.orgId ? getOrganizationById(card.orgId) : null;
+  return {
+    appearance: appearanceForCard(card),
+    cardAppearance: card.appearance || {},
+    orgBranding: organization?.branding || null,
+    orgName: organization?.name || null,
+  };
+}
 
 /**
  * @notice Loads a single Capability Card if the signed-in user is authorized,
@@ -36,6 +49,7 @@ export async function GET(
     }
     return NextResponse.json({
       card: toPublicCardView(publicCard),
+      ...appearancePayload(publicCard),
       creatorConnections: {},
       isOwner: false,
       canContribute: false,
@@ -111,12 +125,15 @@ export async function GET(
     !access.isOwner &&
     !access.canContribute;
 
+  const visibleCard = isPublicOnlyViewer
+    ? toPublicCardView(bundle.card)
+    : access.isOwner
+      ? bundle.card
+      : { ...withoutMcpSecrets(bundle.card), selfTest: undefined };
+
   return NextResponse.json({
-    card: isPublicOnlyViewer
-      ? toPublicCardView(bundle.card)
-      : access.isOwner
-        ? bundle.card
-        : { ...withoutMcpSecrets(bundle.card), selfTest: undefined },
+    card: visibleCard,
+    ...appearancePayload(bundle.card),
     creatorConnections:
       access.isOwner || access.canContribute
         ? getCardCreatorConnectionsSummary(bundle.card)
@@ -168,9 +185,21 @@ export async function PATCH(
         | "skills"
         | "systemPrompts"
         | "referenceDocs"
+        | "appearance"
       >
     >;
   };
+
+  if (body.patch?.appearance !== undefined) {
+    const sanitized = sanitizeCardAppearance(body.patch.appearance);
+    if (!sanitized) {
+      return NextResponse.json(
+        { error: "Invalid card appearance." },
+        { status: 400 },
+      );
+    }
+    body.patch.appearance = sanitized;
+  }
 
   if (
     body.patch.visibility !== undefined &&

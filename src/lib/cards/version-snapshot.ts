@@ -16,6 +16,7 @@ import type {
   ExampleQuestion,
   ReferenceDoc,
 } from "@/lib/types";
+import { sanitizeCardAppearance } from "@/lib/cards/appearance";
 
 const OPTIONAL_SNAPSHOT_KEYS = [
   "department",
@@ -26,6 +27,7 @@ const OPTIONAL_SNAPSHOT_KEYS = [
   "skills",
   "systemPrompts",
   "referenceDocs",
+  "appearance",
   "attachmentsCount",
 ] as const;
 
@@ -63,6 +65,7 @@ export function snapshotFromCard(card: CapabilityCard): CardVersionSnapshot {
   const systemPrompts = structuredClone(card.systemPrompts || []);
   const referenceDocs = structuredClone(card.referenceDocs || []);
   const mcpServers = structuredClone(card.mcpServers || []);
+  const appearance = sanitizeCardAppearance(card.appearance);
 
   return {
     title: card.title,
@@ -84,6 +87,7 @@ export function snapshotFromCard(card: CapabilityCard): CardVersionSnapshot {
     skills,
     systemPrompts,
     referenceDocs,
+    ...(appearance ? { appearance } : {}),
   };
 }
 
@@ -166,6 +170,10 @@ function firstStateLines(current: CardVersionSnapshot): string[] {
         `Attachment: ${doc.title || "(untitled)"} (${doc.docType || "notes"}, ${count} characters)`,
       );
     }
+  }
+
+  if (hasOwn(current, "appearance") && current.appearance) {
+    lines.push("Card look: custom layout or colours.");
   }
 
   lines.push(
@@ -469,6 +477,15 @@ function diffLines(
       "quoted",
     );
     if (line) lines.push(line);
+  }
+
+  if (hasOwn(previous, "appearance") && hasOwn(current, "appearance")) {
+    if (
+      JSON.stringify(previous.appearance || {}) !==
+      JSON.stringify(current.appearance || {})
+    ) {
+      lines.push("Card look changed.");
+    }
   }
 
   if (hasOwn(previous, "referenceDocs") && hasOwn(current, "referenceDocs")) {

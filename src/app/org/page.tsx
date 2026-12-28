@@ -22,6 +22,7 @@ import {
   XCircle,
   Link2,
   RefreshCw,
+  Palette,
 } from "lucide-react";
 import {
   getDepartmentBadgeClasses,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/types";
 import { orgActivityReducer } from "@/lib/state/machines";
 import { DomainEmailProof } from "@/components/org/domain-email-proof";
+import { OrgBrandingForm } from "@/components/org/org-branding-form";
 import { parseCompanyMail } from "@/lib/auth/company-mail";
 
 interface OrgBundleResponse {
@@ -84,7 +86,9 @@ export default function OrgManagementPage() {
     }>
   >([]);
 
-  const [tab, setTab] = useState<"members" | "teams" | "settings">("members");
+  const [tab, setTab] = useState<"members" | "teams" | "branding" | "settings">(
+    "members",
+  );
   const [noOrgMode, setNoOrgMode] = useState<"join" | "create">("join");
   const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -893,6 +897,20 @@ export default function OrgManagementPage() {
               {isAdmin && (
                 <button
                   type="button"
+                  onClick={() => setTab("branding")}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                    tab === "branding"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  Skill Card branding
+                </button>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
                   onClick={() => setTab("settings")}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
                     tab === "settings"
@@ -1366,6 +1384,15 @@ export default function OrgManagementPage() {
                 })}
               </div>
             </div>
+          )}
+
+          {tab === "branding" && isAdmin && (
+            <OrgBrandingForm
+              orgId={bundle.organization.id}
+              orgName={bundle.organization.name}
+              initialBranding={bundle.organization.branding}
+              onSaved={() => loadAll(bundle.organization.id)}
+            />
           )}
 
           {tab === "settings" && isAdmin && (

@@ -29,6 +29,7 @@ import {
   Lock as LockIcon,
   Link2,
   Pencil,
+  Palette,
 } from "lucide-react";
 import {
   ConnectionDrawer,
@@ -36,6 +37,13 @@ import {
 } from "@/components/connectors/connection-drawer";
 import { CardContributorPanel } from "@/components/connectors/card-contributor-panel";
 import { CardEditor } from "@/components/cards/card-editor";
+import { CardAppearanceEditor } from "@/components/cards/card-appearance-editor";
+import { SkillCardBrand } from "@/components/cards/skill-card-brand";
+import {
+  appearanceCssVars,
+  DEFAULT_CARD_APPEARANCE,
+  sectionIsVisible,
+} from "@/lib/cards/appearance";
 import { McpServerSummary } from "@/components/cards/mcp-server-fields";
 import { CardVersionHistory } from "@/components/cards/card-history";
 import {
@@ -54,12 +62,16 @@ import {
 import {
   AccessRequestItem,
   CapabilityCard,
+  CardAppearance,
   CardInvitation,
+  CardSectionId,
   CardSkill,
   CardSystemPrompt,
   CardVersion,
   CardVisibility,
   ConnectionProviderKey,
+  OrgBranding,
+  ResolvedCardAppearance,
   UpdateSuggestion,
   WorkAIPlatform,
 } from "@/lib/types";
@@ -79,6 +91,10 @@ interface CardBundleResponse {
   suggestions: UpdateSuggestion[];
   accessRequests: AccessRequestItem[];
   isPublicView?: boolean;
+  appearance?: ResolvedCardAppearance;
+  cardAppearance?: CardAppearance;
+  orgBranding?: OrgBranding | null;
+  orgName?: string | null;
 }
 
 function CardDetailContent({ id }: { id: string }) {
@@ -127,6 +143,7 @@ function CardDetailContent({ id }: { id: string }) {
   const savingVisibility =
     cardView.status === "ready" && cardView.visibility === "saving";
   const [editing, setEditing] = useState(false);
+  const [customising, setCustomising] = useState(false);
   const [openDrawerProvider, setOpenDrawerProvider] =
     useState<ConnectionProviderKey | null>(null);
 
@@ -343,7 +360,13 @@ function CardDetailContent({ id }: { id: string }) {
     versions,
     suggestions,
     isPublicView,
+    appearance: resolvedAppearance,
+    cardAppearance,
+    orgBranding,
+    orgName,
   } = bundle;
+  const appearance = resolvedAppearance || DEFAULT_CARD_APPEARANCE;
+  const sectionOrder = appearance.sectionOrder;
   const pendingSuggestions = suggestions.filter((s) => s.status === "pending");
   const bookmarks = card.bookmarks || [];
   const isAnonymousPublic = Boolean(
@@ -358,14 +381,26 @@ function CardDetailContent({ id }: { id: string }) {
       ? `${window.location.origin}/cards/${card.id}/ask`
       : `/cards/${card.id}/ask`;
 
+  const sectionStyle = (section: CardSectionId) => ({
+    order: sectionOrder.indexOf(section),
+  });
+
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
+    <div
+      className="skill-card-theme"
+      data-layout={appearance.layout}
+      data-header={appearance.headerStyle}
+      data-density={appearance.density}
+      style={appearanceCssVars(appearance)}
+    >
+    <div className="skill-card-page space-y-5 px-4 py-8 sm:px-6">
       {/* Crisp Attio Record Header */}
-      <div className="float-card overflow-hidden">
-        <div className="p-4 sm:p-6">
+      <div className="skill-card-header-shell float-card overflow-hidden">
+        <div className="skill-card-header p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <SkillCardBrand appearance={appearance} />
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
                   {card.teamName || card.department}
@@ -425,12 +460,27 @@ function CardDetailContent({ id }: { id: string }) {
                   type="button"
                   onClick={() => {
                     setEditing(true);
+                    setCustomising(false);
                     setActiveTab("card");
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit card
+                </button>
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setCustomising(true);
+                    setActiveTab("card");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.12] bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  Customise look
                 </button>
               )}
               {isOwner && (
@@ -472,11 +522,12 @@ function CardDetailContent({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-3 py-2 sm:px-4">
+        <div className="skill-card-tabs flex flex-wrap gap-1 border-t border-black/[0.06] bg-surface-subtle/70 px-3 py-2 sm:px-4">
           <button
             type="button"
             onClick={() => {
               setEditing(false);
+              setCustomising(false);
               setActiveTab("card");
             }}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
@@ -492,6 +543,7 @@ function CardDetailContent({ id }: { id: string }) {
               type="button"
               onClick={() => {
                 setEditing(false);
+                setCustomising(false);
                 setActiveTab("sharing");
               }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
@@ -514,6 +566,7 @@ function CardDetailContent({ id }: { id: string }) {
               type="button"
               onClick={() => {
                 setEditing(false);
+                setCustomising(false);
                 setActiveTab("updates");
               }}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
@@ -570,10 +623,26 @@ function CardDetailContent({ id }: { id: string }) {
         />
       ) : null}
 
-      {activeTab === "card" && !editing && (
-        <div className="space-y-5">
+      {customising && isOwner && !editing ? (
+        <CardAppearanceEditor
+          cardId={card.id}
+          orgId={card.orgId}
+          orgName={orgName}
+          orgBranding={orgBranding}
+          initialAppearance={cardAppearance}
+          onCancel={() => setCustomising(false)}
+          onSaved={async () => {
+            setCustomising(false);
+            await loadCard();
+          }}
+        />
+      ) : null}
+
+      {activeTab === "card" && !editing && !customising && (
+        <div className="skill-card-sections">
           {/* 1. Creator-Powered Connected Sources + MCP Sync */}
-          <section className="float-card overflow-hidden">
+          {sectionIsVisible(appearance, "sources") && (
+          <section className="float-card overflow-hidden" style={sectionStyle("sources")}>
             <div className="border-b border-black/[0.04] flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="flex min-w-0 items-start gap-2">
                 <Plug className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
@@ -698,12 +767,17 @@ function CardDetailContent({ id }: { id: string }) {
               )}
             </div>
           </section>
+          )}
 
           {/* AI Skills & System Prompts Section */}
-          {(isOwner ||
+          {sectionIsVisible(appearance, "skills") &&
+            (isOwner ||
             (card.skills && card.skills.length > 0) ||
             (card.systemPrompts && card.systemPrompts.length > 0)) && (
-            <section className="float-card overflow-hidden">
+            <section
+              className="float-card overflow-hidden"
+              style={sectionStyle("skills")}
+            >
               <div className="border-b border-black/[0.04] flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-brand-600" />
@@ -852,10 +926,30 @@ function CardDetailContent({ id }: { id: string }) {
             </section>
           )}
 
-          <McpServerSummary servers={card.mcpServers || []} />
+          {sectionIsVisible(appearance, "mcp") && (
+            <div style={sectionStyle("mcp")}>
+              <McpServerSummary servers={card.mcpServers || []} />
+            </div>
+          )}
 
           {/* 2. Bookmarks + 3. Owner Notes side-by-side */}
-          <div className="grid gap-5 lg:grid-cols-2">
+          {(sectionIsVisible(appearance, "bookmarks") ||
+            sectionIsVisible(appearance, "notes")) && (
+          <div
+            className={`grid gap-5 ${
+              sectionIsVisible(appearance, "bookmarks") &&
+              sectionIsVisible(appearance, "notes")
+                ? "lg:grid-cols-2"
+                : ""
+            }`}
+            style={{
+              order: Math.min(
+                sectionOrder.indexOf("bookmarks"),
+                sectionOrder.indexOf("notes"),
+              ),
+            }}
+          >
+            {sectionIsVisible(appearance, "bookmarks") && (
             <section className="float-card overflow-hidden">
               <div className="border-b border-black/[0.04] flex items-center gap-2 px-5 py-3">
                 <Bookmark className="h-4 w-4 text-brand-600" />
@@ -916,7 +1010,9 @@ function CardDetailContent({ id }: { id: string }) {
                 )}
               </div>
             </section>
+            )}
 
+            {sectionIsVisible(appearance, "notes") && (
             <section className="float-card overflow-hidden">
               <div className="border-b border-black/[0.04] flex items-center gap-2 px-5 py-3">
                 <StickyNote className="h-4 w-4 text-brand-600" />
@@ -963,7 +1059,9 @@ function CardDetailContent({ id }: { id: string }) {
                 ))}
               </div>
             </section>
+            )}
           </div>
+          )}
 
           {canContribute && !isAnonymousPublic && (
             <CardContributorPanel
@@ -975,8 +1073,12 @@ function CardDetailContent({ id }: { id: string }) {
           )}
 
           {/* Starter Questions */}
-          {card.exampleQuestions.length > 0 && (
-            <section className="float-card overflow-hidden">
+          {sectionIsVisible(appearance, "questions") &&
+            card.exampleQuestions.length > 0 && (
+            <section
+              className="float-card overflow-hidden"
+              style={sectionStyle("questions")}
+            >
               <div className="border-b border-black/[0.04] px-5 py-2.5 text-xs font-semibold text-ink">
                 {isAnonymousPublic
                   ? "Example Questions"
@@ -1341,6 +1443,7 @@ function CardDetailContent({ id }: { id: string }) {
           }
         />
       )}
+    </div>
     </div>
   );
 }

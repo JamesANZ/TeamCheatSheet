@@ -60,7 +60,7 @@ flowchart LR
 
 1. **Card studio:** Pick a department (Engineering, Legal, Marketing, Business Development, Finance, Product, Executive, Operations, or a custom role), talk or type in plain English, upload notes, and review the card before it is shared.
 2. **Live connections:** The creator connects GitHub, Google Drive, Slack, Notion, Claude, or ChatGPT. Recipients use what the creator attached. GitHub and Google Drive can be watched, and a daily check plus webhooks turn source changes into suggested card updates.
-3. **Readable card pages:** Every card lists what it covers, who maintains it, which tools it uses, example questions, skills, and prompts.
+3. **Readable card pages:** Every card lists what it covers, who maintains it, which tools it uses, example questions, skills, and prompts. Owners can change a card’s layout, colours, and section order. Organisation admins can brand every card with a logo, palette, and default layout.
 4. **Sharing:** Sign in with NextAuth (work email, GitHub, Google, or Microsoft). Cards are private, requestable inside the organisation, or public. Owners can invite teammates, revoke access, and group cards by organisation and team.
 5. **Asking:** Turn on one card or several at once. Built-in chat answers from the card and from the creator's connected sources. ChatGPT, Claude, and Cursor connect through the card's MCP link. A markdown pack is there when a client cannot take MCP.
 6. **Public Skill Cards:** A public card has a share link and a public Ask page. Visitors see the card and can ask from its notes. They do not get the creator's private GitHub, Drive, Slack, or Notion access.
