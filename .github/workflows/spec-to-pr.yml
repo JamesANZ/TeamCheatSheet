@@ -23,7 +23,7 @@ jobs:
       passed: ${{ steps.judge.outputs.passed }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - id: judge
@@ -61,7 +61,7 @@ jobs:
         with:
           fetch-depth: 0
       # Tests use --experimental-strip-types, so Node 22+.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
