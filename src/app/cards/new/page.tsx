@@ -1262,11 +1262,11 @@ function CreateCardStudioContent() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Voice+Text Interview + Manual Connectors / Bookmarks / Notes */}
         <div
-          className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7 ${
+          className={`flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-7 ${
             leftTab === "interview" ? "h-[min(760px,calc(100dvh-11rem))]" : ""
           }`}
         >
-          <div className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2">
+          <div className="flex min-w-0 overflow-x-auto border-b border-slate-200 px-3 pt-2">
             <button
               type="button"
               onClick={() => setLeftTab("sources")}
@@ -1817,7 +1817,7 @@ function CreateCardStudioContent() {
         </div>
 
         {/* Right: Clean Skill Card Preview */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:col-span-5">
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:col-span-5">
           {!draft ? (
             <div className="flex h-full min-h-[420px] flex-col items-center justify-center text-center">
               <Sparkles className="h-8 w-8 text-brand-500" />
@@ -1825,14 +1825,15 @@ function CreateCardStudioContent() {
                 Skill Card Preview
               </h3>
               <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
-                Talk or type in the interview on the left, then click{" "}
+                Talk or type in the interview
+                <span className="lg:hidden"> above</span>, then click{" "}
                 <strong>Build Skill Card</strong> to review your Connectors,
                 Bookmarks, and Notes.
               </p>
             </div>
           ) : (
             <div className="max-h-[580px] space-y-4 overflow-y-auto pr-1">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <span className="text-xs font-bold text-brand-600">
                   Review Skill Card
                 </span>

@@ -539,7 +539,7 @@ function AddQuestion({
         setQuestion("");
       }}
     >
-      <label className="min-w-[16rem] flex-1 text-xs font-semibold text-ink">
+      <label className="min-w-0 flex-[1_1_16rem] text-xs font-semibold text-ink">
         Add a question
         <input
           value={question}

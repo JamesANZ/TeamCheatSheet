@@ -285,7 +285,7 @@ export function AppNavbar() {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                  className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium ${
                     active ? "text-brand-700" : "text-ink-secondary"
                   }`}
                 >
@@ -294,7 +294,7 @@ export function AppNavbar() {
                       active ? "text-brand-600" : "text-ink-muted"
                     }`}
                   />
-                  {item.label}
+                  <span className="max-w-full truncate">{item.label}</span>
                 </Link>
               );
             })}

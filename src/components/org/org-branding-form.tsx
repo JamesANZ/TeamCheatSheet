@@ -133,7 +133,7 @@ export function OrgBrandingForm({
       onSubmit={(event) => void save(event)}
       className="grid gap-6 lg:grid-cols-12"
     >
-      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-7">
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs min-w-0 lg:col-span-7">
         <div>
           <h2 className="text-base font-bold text-slate-900">
             Skill Card branding
@@ -307,7 +307,7 @@ export function OrgBrandingForm({
         </button>
       </div>
 
-      <div className="lg:col-span-5">
+      <div className="min-w-0 lg:col-span-5">
         <div
           className="skill-card-theme overflow-hidden rounded-2xl ring-1 ring-black/[0.06]"
           data-layout={preview.layout}

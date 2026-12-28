@@ -536,7 +536,7 @@ export default function OrgManagementPage() {
             {pendingMyInvites.map((inv) => (
               <div
                 key={inv.id}
-                className="flex items-center justify-between rounded-xl bg-white p-3 text-xs"
+                className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 text-xs"
               >
                 <div>
                   <strong>{inv.orgName}</strong> • Invited by{" "}
@@ -602,7 +602,7 @@ export default function OrgManagementPage() {
                   {domainMatchedOrgs.map((org) => (
                     <div
                       key={org.id}
-                      className="flex items-center justify-between rounded-xl bg-white p-3 text-xs"
+                      className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 text-xs"
                     >
                       <div>
                         <div className="font-bold text-slate-900">
@@ -928,7 +928,7 @@ export default function OrgManagementPage() {
           {tab === "members" && (
             <div className="grid gap-6 lg:grid-cols-12">
               {isAdmin && (
-                <div className="space-y-5 lg:col-span-5">
+                <div className="space-y-5 min-w-0 lg:col-span-5">
                   {/* Shareable Invite Link / Code */}
                   {bundle.organization.inviteCode && (
                     <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5">
@@ -1109,7 +1109,7 @@ export default function OrgManagementPage() {
               )}
 
               <div
-                className={`space-y-5 ${
+                className={`min-w-0 space-y-5 ${
                   isAdmin ? "lg:col-span-7" : "lg:col-span-12"
                 }`}
               >
@@ -1249,7 +1249,7 @@ export default function OrgManagementPage() {
 
           {tab === "teams" && (
             <div className="grid gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs min-w-0 lg:col-span-5">
                 <h2 className="text-base font-bold text-slate-900">
                   Create a Team
                 </h2>
@@ -1306,7 +1306,7 @@ export default function OrgManagementPage() {
                 </form>
               </div>
 
-              <div className="space-y-3 lg:col-span-7">
+              <div className="space-y-3 min-w-0 lg:col-span-7">
                 {bundle.teams.map((team) => {
                   const expanded = editingTeamId === team.id;
                   return (

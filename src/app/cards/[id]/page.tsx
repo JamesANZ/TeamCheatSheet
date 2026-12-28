@@ -1107,7 +1107,7 @@ function CardDetailContent({ id }: { id: string }) {
 
       {activeTab === "sharing" && isOwner && (
         <div className="grid gap-5 lg:grid-cols-12">
-          <div className="float-card space-y-5 p-6 lg:col-span-5">
+          <div className="float-card space-y-5 p-6 min-w-0 lg:col-span-5">
             <div>
               <h2 className="text-sm font-bold text-ink">Visibility</h2>
               <p className="mt-1 text-xs text-ink-muted">
@@ -1225,7 +1225,7 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
           </div>
 
-          <div className="float-card p-6 lg:col-span-7">
+          <div className="float-card p-6 min-w-0 lg:col-span-7">
             <h2 className="text-sm font-bold text-ink">
               Shared Teammates ({invitations.length})
             </h2>
@@ -1287,7 +1287,7 @@ function CardDetailContent({ id }: { id: string }) {
       {activeTab === "updates" && !editing && (
         <div className="grid gap-5 lg:grid-cols-12">
           {isOwner && (
-            <div className="float-card p-6 lg:col-span-12">
+            <div className="float-card p-6 min-w-0 lg:col-span-12">
               <h2 className="text-sm font-bold text-ink">
                 Suggested Card Additions ({pendingSuggestions.length})
               </h2>
@@ -1333,7 +1333,7 @@ function CardDetailContent({ id }: { id: string }) {
             </div>
           )}
 
-          <div className="float-card p-6 lg:col-span-12">
+          <div className="float-card p-6 min-w-0 lg:col-span-12">
             <CardVersionHistory
               card={card}
               versions={versions}
