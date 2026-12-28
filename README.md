@@ -95,3 +95,15 @@ cp .env.example .env   # Add Neo4j Aura, NEXTAUTH_SECRET, and AI keys
 npm run db:init        # Optional: initializes Neo4j constraints and the vector index
 npm run dev            # Runs at http://localhost:3000
 ```
+
+---
+
+## Agent-first execution
+
+Changes to this repo start as a written spec and end as a reviewed pull request:
+
+1. **Write the spec.** A Skill Card creator opens an issue with the spec template: the goal, what is in and out of scope, and `- [ ]` acceptance criteria.
+2. **Spec check.** A judge model scores the issue against a rubric and this repo's Skill Card context in `.github/skill-card-context.md` (purpose, where to look, what to ignore, CI steps). A vague spec, or one that revives ignored work, gets feedback and no code is written.
+3. **Claude builds.** When the spec passes, Claude implements it on a new branch and opens a pull request that starts with `Closes #N`.
+4. **CI.** Tests, type checks, and lint must pass. CI is the hard gate.
+5. **Jury review.** Three models grade the pull request against the spec's acceptance criteria and post one comment. The jury is advisory; a person still decides whether to merge.
