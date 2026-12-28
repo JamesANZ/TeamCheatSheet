@@ -15,7 +15,7 @@
     "db:init": "node --env-file=.env scripts/init-neo4j.mjs"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.107",
+    "@ai-sdk/anthropic": "^4.0.128",
     "@ai-sdk/google": "^4.0.124",
     "@ai-sdk/openai": "^4.0.144",
     "@ai-sdk/react": "^4.0.183",
